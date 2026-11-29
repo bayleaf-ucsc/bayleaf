@@ -296,6 +296,10 @@ counts, never raw exception messages, URLs, response bodies, names, titles, or I
   records these in a `chat_file` table for permission checks, but the table
   is not exposed through the API and the files are not reachable through
   the UI. They are safe to delete.
+- **Dry-run orphan counts are conservative**: a dry run deletes no chats, so
+  its reference scan still sees chats it would have expired. Files referenced
+  only by those chats count as referenced, and `files_would_delete` can be
+  lower than what a live run deletes.
 - **Why pure-API**: consistent with the rest of the cleanup job's design;
   the retention service does not hold DB credentials and does not require
   database firewall exceptions. Trade-off: orphan detection cost scales
