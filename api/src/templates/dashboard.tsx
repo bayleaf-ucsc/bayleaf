@@ -57,8 +57,8 @@ const KeyCard: FC<{ hasKey: boolean }> = ({ hasKey }) => {
         <h2>Your API Key</h2>
         <div id="keyDisplaySlot" />
         <p style="margin-top: 0.5rem; font-size: 0.9em; color: #555;">
-          This key authenticates the inference and sandbox services below. A personal key is
-          required for sandbox access, including on campus.
+          This key works for inference and the sandbox API. Campus Pass does not
+          include sandbox access.
         </p>
         <button type="button" class={btnDangerStyle} style="margin-top: 0.75rem;" onclick="revokeKey()">Revoke this API key</button>
         <p>Sandbox access is separate. Manage it in <a href="https://sandbox.bayleaf.dev/">BayLeaf Sandboxes</a>.</p>
@@ -358,8 +358,10 @@ const SandboxCard: FC<{ sandboxInfo: SandboxInfo | null }> = ({ sandboxInfo }) =
   -H "Authorization: Bearer YOUR_API_KEY"`}</code></pre>
           <p style="margin-top: 0.75rem; font-size: 0.9em; color: #555;">
             {sandboxInfo?.idlePauseMinutes != null
-              ? `Your workspace pauses after ${sandboxInfo.idlePauseMinutes} minutes idle. Files and processes are kept; work resumes when the workspace wakes.`
-              : `Sandboxes auto-stop after ${sandboxInfo?.autoStopInterval ?? 60} min idle and auto-archive after ${sandboxInfo?.autoArchiveInterval ?? 1440} min stopped. The first request after idle may take a few seconds while the sandbox restarts.`}
+              ? `Your sandbox pauses after ${sandboxInfo.idlePauseMinutes} minutes idle. Files and processes are kept; work resumes when the sandbox wakes.`
+              : (sandboxInfo?.autoStopInterval ?? 0) > 0
+                ? `This sandbox stops after ${sandboxInfo?.autoStopInterval} minutes idle. Stopping ends processes and keeps files.`
+                : 'New sandboxes pause after about an hour idle, preserving files and processes. An explicit stop ends processes and keeps files.'}
           </p>
         </div>
       </details>
@@ -390,7 +392,7 @@ curl -s https://api.bayleaf.dev/docs/gws-oauth-client.json \\
         <pre><code>{`gws gmail users messages list --params \\
   '{"userId":"me","maxResults":5,"q":"in:inbox"}'`}</code></pre>
         <p style="margin-top: 0.75rem; font-size: 0.9em; color: #555;">
-          BayLeaf's shared Google Cloud project supplies API quota. Your OAuth token still
+          BayLeaf's shared Google Cloud project supplies API capacity. Your OAuth token still
           controls access to your own Workspace data.
         </p>
         <p style="margin-top: 0.75rem; font-size: 0.9em; color: #555;">
@@ -536,7 +538,7 @@ const DashboardScripts: FC<{ bayleafToken: string }> = ({ bayleafToken }) => (
       }
 
       async function revokeKey() {
-        if (!confirm('Revoke this API key and its temporary inference tokens? Sandbox access will keep working. You can create a new API key afterward.')) return;
+        if (!confirm('Revoke this API key and its app tokens? Sandbox access will keep working. You can create a new API key afterward.')) return;
         const res = await fetch('/key', { method: 'DELETE' });
         if (res.ok) {
           location.reload();

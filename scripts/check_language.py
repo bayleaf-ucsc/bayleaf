@@ -10,6 +10,7 @@ PUBLIC_COPY = (
     "landing/index.html", "landing/llms.txt", "sandbox/page.tsx",
     "sandbox/README.md", "api/README.md", "api/RETENTION.md", "api/sandbox-cli/SKILL.md",
     "api/src/apiReference.ts", "api/src/routes/docs.ts", "api/src/routes/llms.ts",
+    "api/src/templates/dashboard.tsx", "api/src/templates/landing.tsx",
 )
 RETIRED = re.compile(
     r"\b(?:lanes?|facets?|credits|quotas?|asleep|sleeps?|vms?"
