@@ -6,8 +6,8 @@
     "fingerprint": "fce9977148c002637d709772c98dcfe8a06dc6245ab244346bb9b6e5a3acb582"
   },
   "retention-cleanup": {
-    "image": "ghcr.io/bayleaf-ucsc/bayleaf-chat:retention-cleanup-0cf7a52b3cda",
-    "digest": "sha256:73155771c61164206400f9e04a04e5bd263c9f1700f735daae2212c3d34e90f6",
-    "fingerprint": "0cf7a52b3cdaa377354e33e8eba4b635225b4ef019cb775e038db9b559528b50"
+    "image": "ghcr.io/bayleaf-ucsc/bayleaf-chat:retention-cleanup-536797ae4857",
+    "digest": "sha256:9db5ad3091f1a413e7d09957f385180f2b138977d505dddba8f46714824dc41b",
+    "fingerprint": "536797ae48578864b052bdfde5eee6716466988c838137e12a8ca56ddd729df7"
   }
 }
