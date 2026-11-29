@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /** Real Worker/D1 authority and accounting, synthetic Daytona v2 and providers only. */
 import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
@@ -30,6 +31,11 @@ const bundle = await build({absWorkingDir:root,stdin:{resolveDir:root,contents:`
         }
       }catch{return new Response('synthetic operation failed',{status:503});}
     }
+    if(req.headers.has('X-Harness-Origin')){
+      // Miniflare rejects foreign Origin headers at its entry; restore them inside.
+      const headers=new Headers(req.headers);headers.set('Origin',headers.get('X-Harness-Origin'));headers.delete('X-Harness-Origin');
+      req=new Request(req,{headers});
+    }
     return app.fetch(req,env,ctx);
   }};
 `},bundle:true,write:false,format:'esm',platform:'browser',external:['cloudflare:workers'],loader:{'.py':'text','.md':'text'}});
@@ -39,6 +45,7 @@ const one = 'sbx_one', other = 'sbx_other', v2Id = 'sbx_credential-fixture';
 const interruptedName = `BAYLEAF_SANDBOX_${'A'.repeat(32)}`;
 let failAttachment = false, loseCreateResponse = false, failDeletion = false;
 let minted = 0, discarded = 0, rejectInference = false;
+const standbyCalls = [];
 const machine = (id, owner = email) => {
   if (!mounts.has(id)) mounts.set(id, { secrets: [], status: 'applied', revision: 1 });
   return { id, status: 'stopped', labels: { synthetic: owner } };
@@ -68,6 +75,10 @@ const mf = new Miniflare(convertV4MiniflareOptions({workers:[{name:'credentials'
         const m=machines.get(decodeURIComponent(id));
         if(!m)return new Response('',{status:404});
         if(sub===undefined)return Response.json(m);
+        if(['pause','stop','resume','start'].includes(sub) && req.method==='POST'){
+          standbyCalls.push(sub);m.status={pause:'paused',stop:'stopped',resume:'running',start:'running'}[sub];return Response.json({});
+        }
+        if(sub==='reset-idle-timer' && req.method==='POST'){standbyCalls.push(sub);return Response.json({});}
         const mount=mounts.get(m.id), etag=`"mount-${mount.revision}"`;
         if(sub==='secrets' && req.method==='GET')return Response.json({secrets:mount.secrets,status:mount.status},{headers:{ETag:etag}});
         if(sub==='secrets' && req.method==='PUT'){
@@ -150,6 +161,32 @@ try{
   assert.equal((await req('/usage','dtns_'+setup.secret_name)).status,401,'placeholder alone never authenticates at BayLeaf');
   for(const path of ['/usage','/v1/models','/sandbox','/sandbox/.well-known/opencode/config'])await ok(await req(path,bearer));
   await ok(await req('/web/search',bearer,{query:'synthetic'}));
+  // Owner machine controls: ordinary key, the guest's own credential, or a same-origin session.
+  {
+    const session=[{alg:'HS256',typ:'JWT'},{email,name:'Synthetic',exp:Math.floor(Date.now()/1000)+3600}]
+      .map(x=>Buffer.from(JSON.stringify(x)).toString('base64url')).join('.');
+    const cookie='bayleaf_session='+session+'.'+createHmac('sha256','synthetic-signing').update(session).digest('base64url');
+    const m=machines.get(one);Object.assign(m,{status:'running',persistent:true});
+    for(const path of ['/sandbox/pause','/sandbox/stop','/sandbox/poke'])
+      assert.ok([401,403].includes((await req(path,'campus',{})).status),'Campus Pass has no machine to control');
+    assert.equal((await req('/sandbox/stop',null,{})).status,401);
+    assert.equal((await req('/sandbox/stop',null,{},{Cookie:cookie,'X-Harness-Origin':'https://evil.example'})).status,403,'cross-origin session refused');
+    assert.deepEqual(standbyCalls,[],'refusals never reach Daytona');
+    assert.deepEqual(await ok(await req('/sandbox/pause',bearer,{})),{id:one,state:'paused',changed:true},'a guest may pause its own machine');
+    assert.deepEqual(await ok(await req('/sandbox/stop',null,{},{Cookie:cookie,'X-Harness-Origin':'https://api.bayleaf.dev'})),{id:one,state:'stopped',changed:true});
+    assert.deepEqual(standbyCalls,['pause','resume','stop']);
+    assert.deepEqual(await ok(await req('/sandbox/stop',ordinary,{})),{id:one,state:'stopped',changed:false});
+    assert.deepEqual(await ok(await req('/sandbox/pause',bearer,{})),{id:one,state:'stopped',changed:false},'pause never wakes a stopped machine');
+    assert.equal(standbyCalls.length,3,'already in standby makes no provider call');
+    // Guest wake is exact-ID and never creates; a session wakes only an existing machine.
+    assert.deepEqual(await ok(await req('/sandbox/poke',bearer,{})),{id:one,state:'started',poked:true});
+    assert.deepEqual(standbyCalls.slice(-2),['start','reset-idle-timer'],'guest wake confirms startup, then refreshes');
+    const otherCookie='bayleaf_session='+(()=>{const v=[{alg:'HS256',typ:'JWT'},{email:'nobody@example.test',name:'Synthetic',exp:Math.floor(Date.now()/1000)+3600}]
+      .map(x=>Buffer.from(JSON.stringify(x)).toString('base64url')).join('.');return v+'.'+createHmac('sha256','synthetic-signing').update(v).digest('base64url');})();
+    assert.equal((await req('/sandbox/poke',null,{},{Cookie:otherCookie,'X-Harness-Origin':'https://api.bayleaf.dev'})).status,404,'session wake never creates');
+    m.status='stopped';
+    m.status='stopped';delete m.persistent;
+  }
   const grant=await ok(await req('/grants',ordinary,{model:'test/open',expires_in:300}));
   // Sandbox agents mint app tokens with plain HTTP (SCOPES.md exposure decisions).
   const appToken=await ok(await req('/grants',bearer,{scopes:['usage.read'],expires_in:300}));
@@ -204,7 +241,7 @@ try{
     assert.equal(vault.size,0,'failed/ambiguous provisioning cleans exact owned secret');
     assert.equal(await credentialCount('revoked'),0);
   }
-  console.log('PASS sandbox credential identity, custody, revocation, shared accounting, mint/heal races, rotation, deletion and partial-provision cleanup');
+  console.log('PASS sandbox credential identity, custody, revocation, shared accounting, mint/heal races, rotation, deletion, owner standby auth and partial-provision cleanup');
 
   // Legacy v0 rows and sandbox IDs fail closed and leave no outbox behind.
   const legacyBearer='sk-bayleaf-sandbox-'+'b'.repeat(64), legacyHash=(await import('node:crypto')).createHash('sha256').update(legacyBearer).digest('hex');

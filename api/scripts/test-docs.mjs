@@ -93,6 +93,10 @@ try {
   for (const [path, method] of [['/v1/decisions', 'post'], ['/v1/chat/completions', 'post'], ['/v1/responses', 'post'], ['/v1/models', 'get'], ['/web/search', 'post'], ['/web/fetch', 'post']]) {
     assert.deepEqual(spec.paths[path][method].security, [{ Bearer: [] }, {}]);
   }
+  for (const path of ['/sandbox/pause', '/sandbox/stop']) {
+    assert.deepEqual(spec.paths[path].post.security, [{ Bearer: [] }, { BrowserSession: [] }]);
+    assert.ok(spec.paths[path].post.description.includes('app tokens and Campus Pass are refused'));
+  }
   assert.deepEqual(spec.paths['/usage'].get.security, [{ Bearer: [] }]);
   assert.deepEqual(spec.paths['/whoami'].get.security, [{ Bearer: [] }, {}]);
   assert.deepEqual(spec.paths['/directory/{cruzid}'].get.security, [{ Bearer: [] }]);

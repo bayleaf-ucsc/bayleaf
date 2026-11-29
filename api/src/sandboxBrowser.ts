@@ -359,6 +359,24 @@ export class SandboxBrowser {
           return response({ state: 'starting' });
         });
       }
+      // The API's owner Stop reports a full stop of one machine. Like wake-existing's
+      // stopped branch, retire ready records whose processes are gone; pause never
+      // calls this. Fenced: only while that exact machine is still stopped, so a
+      // late notice cannot retire apps on a replacement or a newer boot.
+      if (req.method === 'POST' && u.pathname === '/machine-stopped') {
+        return await this.exclusive(async () => {
+          const id = req.headers.get('X-BayLeaf-Sandbox') ?? '';
+          const current = id ? await machine(this.env, id) : null;
+          if (!current || current.labels?.[this.env.DAYTONA_DEPLOYMENT_LABEL] !== email ||
+              !['stopped', 'stopping'].includes(current.state)) return response({ retired: 0 });
+          let retired = 0;
+          for (const op of await this.operations()) {
+            if (op.phase === 'ready' && op.sandboxId === id) { await this.retire(op, 'stopped'); retired++; }
+          }
+          await this.arm();
+          return response({ retired });
+        });
+      }
       if (req.method === 'POST' && ['/access/revoke', '/access/rotate'].includes(u.pathname)) {
         return await this.exclusive(async () => {
           const row = await getAccountRow(email, this.env);

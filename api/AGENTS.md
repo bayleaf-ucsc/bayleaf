@@ -131,7 +131,7 @@ src/
     llms.ts             llmsRoutes: /llms.txt and the agent-facing skill prose
     proxy.ts            proxyRoutes: POST /responses, POST /chat/completions, /v1/* catch-all
     sealed.ts           sealedRoutes: BayLeaf Sealed EHBP ciphertext relay (issue #55, enabled; fails closed)
-    sandbox.ts          sandboxRoutes: GET / (status), POST /exec, POST /poke, GET|PUT /files/* (app-token folder check), DELETE /
+    sandbox.ts          sandboxRoutes: GET / (status), POST /exec, POST /poke|pause|stop, GET|PUT /files/* (app-token folder check), DELETE /
     web.ts              webRoutes: POST /search, POST /fetch (OpenAPI-documented)
     wellknown.ts        Standard + opt-in Sealed OpenCode discovery and curated remote configs
 migrations/             D1 schema, applied in order (0001 user_keys … 0010 preview access policy)

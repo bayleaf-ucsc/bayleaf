@@ -80,7 +80,8 @@ const bundle = await build({ absWorkingDir: root, stdin: { resolveDir: root, con
     if(u.pathname.startsWith('/__test/')) {
       const owner=req.headers.get('X-Test-Owner')||'owner@example.test';
       return env.SANDBOX_BROWSER.get(env.SANDBOX_BROWSER.idFromName(owner)).fetch('https://controller/'+u.pathname.slice(8)+u.search,
-        {method:req.method,headers:{'X-BayLeaf-Owner':owner,'X-Test-Clock':String(clock)}});
+        {method:req.method,headers:{'X-BayLeaf-Owner':owner,'X-Test-Clock':String(clock),
+          ...(req.headers.has('X-BayLeaf-Sandbox')?{'X-BayLeaf-Sandbox':req.headers.get('X-BayLeaf-Sandbox')}:{})}});
     }
     const headers=new Headers(req.headers);
     if(headers.has('X-Test-Origin')) {headers.set('Origin',headers.get('X-Test-Origin'));headers.delete('X-Test-Origin');}
@@ -521,6 +522,21 @@ try {
     assert.equal((await (await wake()).json()).state,'opening','wake joins ongoing setup without changing it');
     ready=await finish();assert.equal(ready.phase,'ready');
     assert.equal(launches,before.launches+1,'only deliberate setup restores the app');
+  });
+  await check('owner Stop retires ready apps without waking, creating or installing',async()=>{
+    assert.equal((await status()).phase,'ready');
+    const before={creates,executions,launches,previewCalls,wakes};
+    assert.equal((await req('/sandbox/browser/machine-stopped',{method:'POST'})).status,404,'not publicly routed');
+    const notice=id=>req('/__test/machine-stopped',{method:'POST',headers:{'X-BayLeaf-Sandbox':id}});
+    assert.equal((await (await notice(machineId)).json()).retired,0,'a late notice never retires apps on a running boot');
+    assert.equal((await status()).phase,'ready');
+    const running=state;state='stopped';
+    assert.equal((await (await notice('sbx_some-other-machine')).json()).retired,0,'fenced to the stopped machine');
+    assert.equal((await (await notice(machineId)).json()).retired,1);
+    state=running;
+    const after=await status();
+    assert.equal(after.phase,'stopped');assert.equal(after.url,undefined,'a cold-stopped app never looks ready');
+    assert.deepEqual({creates,executions,launches,previewCalls,wakes},before);
   });
   await check('passive status rediscovers a machine replaced by Chat/API without inheriting application readiness',async()=>{
     const before={creates,wakes,executions,previewCalls};

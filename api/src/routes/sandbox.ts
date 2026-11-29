@@ -12,7 +12,9 @@
  * Routes (mounted at /sandbox):
  *   GET  /              Report sandbox status without side effects (keyed only)
  *   POST /exec         Execute a bash command (keyed only)
- *   POST /poke         Refresh the inactivity timer to prevent auto-stop (keyed only)
+ *   POST /poke         Wake, or refresh the inactivity timer (key, sandbox credential or session)
+ *   POST /pause        Pause now, keeping live state (key, sandbox credential or session)
+ *   POST /stop         Stop, keeping disk and clearing live state (key, sandbox credential or session)
  *   POST /expose       Wrap an already-running HTTP service (keyed only, gated POC)
  *   DELETE /expose/:slot Revoke the caller's preview (keyed only)
  *   GET  /files/*      Download a file by absolute path (keyed, or app token in bound folders)
@@ -37,7 +39,13 @@ import {
   deleteSandbox,
   createSignedPreview,
   lookupOwnedV2Sandbox,
+  standbySandbox,
+  wakeOwnedSandbox,
+  SandboxStateError,
+  SandboxGoneError,
+  type StandbyAction,
 } from '../daytona';
+import { getV2Sandbox } from '../daytonaV2';
 import { previewsEnabled, registerUserPreview, revokeUserPreview } from './previews';
 import { grantError, insideSandboxDirs, requireScope, storedGrantSandboxDirs, type GrantScope } from '../grants';
 import {
@@ -47,6 +55,7 @@ import {
   SandboxDeleteResponseSchema,
   SandboxStatusResponseSchema,
   SandboxPokeResponseSchema,
+  SandboxStandbyResponseSchema,
   ApiErrorSchema,
   SandboxExposeRequestSchema,
   SandboxExposeSlotSchema,
@@ -559,11 +568,12 @@ const pokeRoute = createRoute({
   tags: ['Sandbox'],
   summary: 'Keep the sandbox alive',
   description:
-    'Refreshes the sandbox\'s inactivity timer to prevent it from auto-stopping ' +
-    '(new sandboxes: 1 hour idle). If the sandbox is stopped or archived, it is ' +
-    'started first — so a poke both wakes a sleeping sandbox and keeps a running ' +
-    'one awake. Cheaper than a no-op `exec`. Requires a BayLeaf API key (`sk-bayleaf-...`).',
-  security: [{ Bearer: [] }],
+    'Refreshes the sandbox\'s inactivity timer so it does not pause when idle ' +
+    '(new sandboxes: 1 hour). A paused sandbox resumes with its processes intact; a stopped ' +
+    'one wakes from stopped with files kept and processes ended. So a poke both wakes a sleeping sandbox and keeps a running one awake, ' +
+    'and is cheaper than a no-op `exec`. With a personal API key it creates a sandbox if none ' +
+    'exists; a sandbox credential (its own machine only) or BayLeaf dashboard session never creates one.',
+  security: [{ Bearer: [] }, { BrowserSession: [] }] as Record<string, string[]>[],
   responses: {
     200: {
       description: 'Inactivity timer refreshed',
@@ -579,7 +589,15 @@ const pokeRoute = createRoute({
       content: { 'application/json': { schema: ApiErrorSchema } },
     },
     403: {
-      description: 'Poke requires a BayLeaf API key',
+      description: 'Requires an API key, sandbox credential, or same-origin dashboard session',
+      content: { 'application/json': { schema: ApiErrorSchema } },
+    },
+    404: {
+      description: 'No sandbox exists (sandbox credentials and dashboard sessions never create one)',
+      content: { 'application/json': { schema: ApiErrorSchema } },
+    },
+    409: {
+      description: 'The sandbox cannot wake now (for example, a competing stop); retry when stable',
       content: { 'application/json': { schema: ApiErrorSchema } },
     },
     502: {
@@ -590,29 +608,156 @@ const pokeRoute = createRoute({
 });
 
 sandboxRoutes.openapi(pokeRoute, async (c) => {
-  const auth = await resolveAuth(c);
-  if (auth instanceof Response) return auth as any;
-
-  if (auth.isCampusMode || !auth.userEmail) {
-    return c.json({
-      error: { message: 'Sandbox poke requires a BayLeaf API key.', code: 403 },
-    }, 403);
-  }
+  const owner = await machineOwner(c);
+  if (owner instanceof Response) return owner as any;
 
   try {
+    // Guest credentials and dashboard sessions wake only an existing machine
+    // (guests only their own); a personal key keeps poke's create-capable path.
+    if (owner.boundId || owner.session) {
+      const existing = await ownedMachine(owner, c.env);
+      if (!existing) return c.json({ error: { message: 'No sandbox found.', code: 404 } }, 404) as any;
+      await wakeOwnedSandbox(existing, owner.email, c.env);
+      return c.json({ id: existing.id, state: 'started', poked: true as const }, 200);
+    }
     // ensureSandbox() (via resolveSandboxId) starts a stopped/archived sandbox
     // and waits for 'started'. That lifecycle change already counts as activity;
     // refreshActivity() then resets the timer for an already-running sandbox.
-    const sandboxId = await resolveSandboxId(auth.userEmail, c.env);
+    const sandboxId = await resolveSandboxId(owner.email, c.env);
     await refreshActivity(sandboxId, c.env);
     return c.json({ id: sandboxId, state: 'started', poked: true as const }, 200);
   } catch (e) {
+    if (e instanceof SandboxGoneError) return c.json({ error: { message: 'No sandbox found.', code: 404 } }, 404) as any;
+    if (e instanceof SandboxStateError) return c.json({ error: { message: e.message, code: 409 } }, 409) as any;
     console.error('Sandbox poke error:', e);
     return c.json({
       error: { message: 'Failed to poke sandbox.', code: 502 },
     }, 502);
   }
 });
+
+// ── POST /pause, POST /stop ────────────────────────────────────────
+// Owner machine controls, matching Lathe's pause/stop. The guest-held sandbox
+// credential may use them too: an agent that can already rm -rf the workspace
+// gains nothing dangerous from rebooting it, and may need to ("die to live
+// another day"). A stop from inside ends the caller before the response.
+
+interface MachineOwner {
+  email: string;
+  /** Set for the guest-held sandbox credential: it may act only on its own machine. */
+  boundId?: string;
+  session?: true;
+}
+
+async function machineOwner(c: any): Promise<MachineOwner | Response> {
+  // A supplied credential takes precedence over cookies, including bad keys.
+  if (c.req.header('Authorization')) {
+    const auth = await resolveAuth(c);
+    if (auth instanceof Response) return auth;
+    if ((auth.credential !== 'key' && auth.credential !== 'sandbox') || !auth.userEmail) {
+      return c.json({ error: { message: 'Use your BayLeaf API key, sandbox credential, or the API dashboard.', code: 403 } }, 403);
+    }
+    // authenticateSandboxCredential verified this row's machine is the credential's.
+    const boundId = auth.credential === 'sandbox' ? auth.userKeyRow?.daytona_sandbox_id ?? undefined : undefined;
+    if (auth.credential === 'sandbox' && !boundId) return c.json({ error: { message: 'Invalid or revoked sandbox access.', code: 401 } }, 401);
+    return { email: auth.userEmail, boundId };
+  }
+  const session = await getSession(c);
+  if (!session) return c.json({ error: { message: 'Unauthorized', code: 401 } }, 401);
+  if (c.req.header('Origin') !== new URL(c.req.url).origin) {
+    return c.json({ error: { message: 'Submit from the BayLeaf dashboard.', code: 403 } }, 403);
+  }
+  return { email: session.email, session: true };
+}
+
+/** The owner's machine without creating one. A guest credential never falls back to label discovery. */
+async function ownedMachine(owner: MachineOwner, env: AppEnv['Bindings']): Promise<SandboxInfo | null> {
+  if (owner.boundId) {
+    const m = await getV2Sandbox(owner.boundId, env);
+    return m && m.labels?.[env.DAYTONA_DEPLOYMENT_LABEL] === owner.email ? m : null;
+  }
+  const row = await env.DB.prepare(
+    'SELECT daytona_sandbox_id FROM user_keys WHERE email = ?',
+  ).bind(owner.email).first<Pick<UserKeyRow, 'daytona_sandbox_id'>>();
+  return lookupOwnedV2Sandbox(owner.email, env, row?.daytona_sandbox_id);
+}
+
+/**
+ * A full stop ends managed apps; retire their ready records so status and Open
+ * do not trust them. Carries the stopped machine's ID: the controller acts only
+ * while that machine is still stopped, so a late notice never touches a newer boot.
+ */
+async function retireStoppedApps(email: string, sandboxId: string, env: AppEnv['Bindings']): Promise<void> {
+  if (!env.SANDBOX_BROWSER) return;
+  try {
+    const stub = env.SANDBOX_BROWSER.get(env.SANDBOX_BROWSER.idFromName(email));
+    const r = await stub.fetch('https://controller/machine-stopped', {
+      method: 'POST', headers: { 'X-BayLeaf-Owner': email, 'X-BayLeaf-Sandbox': sandboxId },
+    });
+    await r.body?.cancel();
+    if (!r.ok) console.error(`Managed app retirement after stop returned ${r.status}`);
+  } catch (e) {
+    console.error('Managed app retirement after stop failed:', e instanceof Error ? e.message : 'unknown');
+  }
+}
+
+const standbyResponses = (verb: string) => ({
+  200: { description: `Sandbox ${verb} or already in standby`, content: { 'application/json': { schema: SandboxStandbyResponseSchema } } },
+  401: { description: 'Missing, invalid, or revoked credential', content: { 'application/json': { schema: ApiErrorSchema } } },
+  403: { description: 'Requires an API key, sandbox credential, or same-origin dashboard session', content: { 'application/json': { schema: ApiErrorSchema } } },
+  404: { description: 'No sandbox exists', content: { 'application/json': { schema: ApiErrorSchema } } },
+  409: { description: 'The sandbox is mid-transition or otherwise cannot change now; retry when stable', content: { 'application/json': { schema: ApiErrorSchema } } },
+  502: { description: 'Sandbox backend failure', content: { 'application/json': { schema: ApiErrorSchema } } },
+});
+
+const pauseRoute = createRoute({
+  method: 'post', path: '/pause', operationId: 'sandboxPause', tags: ['Sandbox'],
+  summary: 'Pause sandbox',
+  description:
+    'Pauses the owner\'s sandbox now. Disk, memory and running processes are kept, but work ' +
+    'freezes until the next wake (`POST /sandbox/poke`, `exec`, a file operation, or a Chat tool call). ' +
+    'Never creates or wakes a machine; an already paused or stopped sandbox is left as is. ' +
+    'API key, the machine\'s own sandbox credential, or a BayLeaf dashboard session; app tokens and Campus Pass are refused. ' +
+    'Called from inside the sandbox, stop ends its caller and pause freezes it, so the response may never arrive.',
+  security: [{ Bearer: [] }, { BrowserSession: [] }] as Record<string, string[]>[],
+  responses: standbyResponses('paused'),
+});
+
+const stopRoute = createRoute({
+  method: 'post', path: '/stop', operationId: 'sandboxStop', tags: ['Sandbox'],
+  summary: 'Stop sandbox',
+  description:
+    'Stops the owner\'s sandbox. Disk files and settings are kept; running processes, memory and ' +
+    'interpreter state are lost across Chat, managed apps and API use. The next wake boots it fresh, ' +
+    'so stop and wake is how to reboot a stuck machine without deleting it. A paused sandbox briefly ' +
+    'resumes so Daytona can stop it. Does not need a working guest shell. Never creates a machine. ' +
+    'API key, the machine\'s own sandbox credential, or a BayLeaf dashboard session; app tokens and Campus Pass are refused. ' +
+    'Called from inside the sandbox, stop ends its caller and pause freezes it, so the response may never arrive.',
+  security: [{ Bearer: [] }, { BrowserSession: [] }] as Record<string, string[]>[],
+  responses: standbyResponses('stopped'),
+});
+
+async function standby(c: any, action: StandbyAction) {
+  c.header('Cache-Control', 'no-store');
+  const owner = await machineOwner(c);
+  if (owner instanceof Response) return owner;
+  try {
+    const sandbox = await ownedMachine(owner, c.env);
+    if (!sandbox) return c.json({ error: { message: 'No sandbox found.', code: 404 } }, 404);
+    const result = await standbySandbox(sandbox, action, owner.email, c.env);
+    // Also on an already-stopped retry, so a missed notice reconciles.
+    if (result.state === 'stopped') await retireStoppedApps(owner.email, result.id, c.env);
+    return c.json(result, 200);
+  } catch (e) {
+    if (e instanceof SandboxGoneError) return c.json({ error: { message: 'No sandbox found.', code: 404 } }, 404);
+    if (e instanceof SandboxStateError) return c.json({ error: { message: e.message, code: 409 } }, 409);
+    console.error(`Sandbox ${action} error:`, e);
+    return c.json({ error: { message: `Failed to ${action} sandbox.`, code: 502 } }, 502);
+  }
+}
+
+sandboxRoutes.openapi(pauseRoute, (c) => standby(c, 'pause'));
+sandboxRoutes.openapi(stopRoute, (c) => standby(c, 'stop'));
 
 // ── DELETE / ───────────────────────────────────────────────────────
 

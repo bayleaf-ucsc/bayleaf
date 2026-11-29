@@ -10,6 +10,7 @@ import { getAuthIP, isCampusPassEligible } from '../utils/ip';
 import { inspectCounter, parseLimit } from '../utils/campusRpd';
 import { getActiveRow, resolveOrKeyInfo } from '../provision';
 import { lookupOwnedV2Sandbox, type SandboxInfo } from '../daytona';
+import { getAccountRow } from '../sandboxCredentials';
 import { LandingPage, type CampusUsage } from '../templates/landing';
 import { DashboardPage, type AltBackendUsage } from '../templates/dashboard';
 import { renderPage } from '../templates/layout';
@@ -92,9 +93,11 @@ dashboardRoutes.get('/dashboard', async (c) => {
 
   // Fetch sandbox status (non-blocking — don't fail the page if this errors).
   let sandboxInfo: SandboxInfo | null = null;
-  if (row && c.env.DAYTONA_API_KEY && c.env.SANDBOX_MIGRATION_READONLY !== 'true') {
+  // A revoked ordinary key does not revoke the sandbox: look it up from the account row.
+  const account = row ?? await getAccountRow(session.email, c.env);
+  if (account && c.env.DAYTONA_API_KEY && c.env.SANDBOX_MIGRATION_READONLY !== 'true') {
     try {
-      sandboxInfo = await lookupOwnedV2Sandbox(session.email, c.env, row.daytona_sandbox_id);
+      sandboxInfo = await lookupOwnedV2Sandbox(session.email, c.env, account.daytona_sandbox_id);
     } catch (e) {
       console.error('Failed to fetch sandbox status:', e);
     }

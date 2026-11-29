@@ -1234,11 +1234,13 @@ File I/O (keyed users; app tokens only in their bound ${bt}~/bayleaf-apps${bt} f
 - ${bt}GET /sandbox/files/{path}${bt} returns raw file bytes.
 - ${bt}PUT /sandbox/files/{path}${bt} uploads bytes (parent dirs auto-created).
 
-Lifecycle (keyed users only):
+Lifecycle (API key or sandbox credential; the dashboard offers the same controls):
 
 - ${bt}GET /sandbox${bt} reports status without side effects (${bt}state: "none"${bt} if none exists).
-- ${bt}POST /sandbox/poke${bt} refreshes the inactivity timer (new sandboxes stop after 1 hour idle) and wakes a stopped sandbox. Cheaper than a no-op exec.
-- ${bt}DELETE /sandbox${bt} destroys the sandbox.
+- ${bt}POST /sandbox/poke${bt} refreshes the inactivity timer (new sandboxes pause after 1 hour idle) and wakes a paused or stopped sandbox. Cheaper than a no-op exec. With a personal key it creates a sandbox if none exists; a sandbox credential never does.
+- ${bt}POST /sandbox/pause${bt} freezes the sandbox now, keeping files, memory and processes; the next wake continues where it left off. Never wakes a stopped sandbox.
+- ${bt}POST /sandbox/stop${bt} keeps files but ends every process and clears memory, including the user's open apps and other agents' work. The next wake is a fresh boot: use stop, then poke, to reboot a stuck sandbox without deleting it. Ask the user first. Called from inside the sandbox, stop ends the caller before any response; pause freezes the caller, whose request may time out before something wakes the sandbox.
+- ${bt}DELETE /sandbox${bt} destroys the sandbox and its files permanently. Ask the user first.
 
 Browser access (when enabled; ordinary personal keys only):
 

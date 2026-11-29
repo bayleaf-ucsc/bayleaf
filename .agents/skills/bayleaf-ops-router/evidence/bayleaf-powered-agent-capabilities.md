@@ -3,6 +3,16 @@
 Dated record of past runs of [`bayleaf-powered-agent-capabilities.md`](../playbooks/bayleaf-powered-agent-capabilities.md), newest first unless noted.
 Consult for diagnosis; current procedure lives in the linked file.
 
+- 2026-11-28 (owner sandbox pause/stop, after Lathe 2.1.1): `POST /sandbox/pause|stop`
+  plus API dashboard Pause/Stop/Wake; poke now also accepts the dashboard session.
+  Matrix (Adam): API+dashboard expose; in-guest sandbox credential expose for pause,
+  stop and (already) delete, "die to live another day", since the guest can already
+  destroy its files; Chat not applicable (Lathe's own pause/stop); desktop via
+  `llms.txt` lines with ask-first guidance; Sandboxes copy only, controls stay on the
+  API dashboard. Deferred: in-guest discovery through a sandbox-plugin skill note
+  (separate repo/pin; revisit when the plugin is next touched). Synthetic suites
+  pass after three independent review rounds; deployed API `455f56f1`, Sandboxes `755f94d7`. Adam's live dashboard trial passed.
+
 - 2026-11-11 (Rooms #159): Skills only, no MCP tools, by decision. A skill-only capability
   must still be gated in the sandbox plugin (it loads every `skills/` folder); unlike
   Inboxes it stays under shared MCP. Matrix in `rooms/QUALIFICATION.md`. Desktop discovery

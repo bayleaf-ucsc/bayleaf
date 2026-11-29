@@ -6,10 +6,10 @@ import { build } from 'esbuild';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const bundle = await build({ absWorkingDir: root, stdin: { resolveDir: root,
-  contents: `export { ensureSandbox, lookupOwnedV2Sandbox, createSignedPreview, refreshActivity, execCommand } from './src/daytona';
+  contents: `export { ensureSandbox, lookupOwnedV2Sandbox, createSignedPreview, refreshActivity, execCommand, standbySandbox, wakeOwnedSandbox, SandboxStateError, SandboxGoneError } from './src/daytona';
     export { createV2Sandbox, findV2Sandbox, getV2Sandbox, v2Toolbox } from './src/daytonaV2';` },
   format: 'esm', platform: 'browser', bundle: true, write: false });
-const { ensureSandbox, lookupOwnedV2Sandbox, createSignedPreview, refreshActivity, execCommand,
+const { ensureSandbox, lookupOwnedV2Sandbox, createSignedPreview, refreshActivity, execCommand, standbySandbox, wakeOwnedSandbox, SandboxStateError, SandboxGoneError,
   createV2Sandbox, findV2Sandbox, getV2Sandbox, v2Toolbox } =
   await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].text).toString('base64'));
 
@@ -213,4 +213,88 @@ for (const [failure, expected] of [
 }
 assert.equal(executed.length, 4); // Failed upload was cleaned up without executing.
 assert.equal(cleanupPaths.size, 5);
-console.log('Daytona v2 checks passed: ownership, idempotency, pause/resume, idle timer, preview and Toolbox file-backed exec.');
+// Owner standby: pause keeps live state; stop resumes a paused machine first.
+// Every observation rechecks ownership; standby never creates or wakes for its own sake.
+{
+  let status, calls, owner;
+  const advance = { resume: 'running', pause: 'paused', stop: 'stopped' };
+  handler = (url, r) => {
+    if (r.method === 'POST') {
+      const action = url.pathname.slice(get.length + 1);
+      calls.push(action);
+      if (status === 'pausing') return new Response(null, { status: 409 });
+      status = advance[action];
+      return Response.json({});
+    }
+    assert.equal(url.pathname, get);
+    return Response.json({ ...target, status, labels: { 'chat.example.test': owner } });
+  };
+  const run = async (from, action) => {
+    status = from; calls = []; owner = email;
+    const m = await getV2Sandbox(id, env);
+    return standbySandbox(m, action, email, env);
+  };
+  assert.deepEqual(await run('running', 'pause'), { id, state: 'paused', changed: true });
+  assert.deepEqual(calls, ['pause']);
+  assert.deepEqual(await run('running', 'stop'), { id, state: 'stopped', changed: true });
+  assert.deepEqual(calls, ['stop']);
+  assert.deepEqual(await run('paused', 'stop'), { id, state: 'stopped', changed: true });
+  assert.deepEqual(calls, ['resume', 'stop']);
+  for (const [from, action] of [['paused', 'pause'], ['stopped', 'pause'], ['stopped', 'stop']]) {
+    const result = await run(from, action);
+    assert.equal(result.changed, false);
+    assert.deepEqual(calls, [], `${from}+${action} must not call Daytona`);
+  }
+  await assert.rejects(run('booting', 'stop'), (e) => e instanceof SandboxStateError);
+  await assert.rejects(run('pausing', 'stop'), (e) => e instanceof SandboxStateError);
+  status = 'running'; calls = []; owner = email;
+  const m = await getV2Sandbox(id, env);
+  owner = 'other@example.test';
+  await assert.rejects(standbySandbox(m, 'stop', email, env), (e) => e instanceof SandboxGoneError);
+  // Vanishing mid-action is absence (404), not provider failure.
+  owner = email;
+  const vanish = handler;
+  handler = (url, r) => r.method === 'POST' ? Response.json({}) : new Response(null, { status: 404 });
+  await assert.rejects(standbySandbox(m, 'stop', email, env), (e) => e instanceof SandboxGoneError);
+  handler = (url, r) => r.method === 'POST' ? new Response(null, { status: 404 }) : vanish(url, r);
+  await assert.rejects(standbySandbox(m, 'stop', email, env), (e) => e instanceof SandboxGoneError);
+  // A concurrent stop that wins while we resume a paused machine is success, not a conflict.
+  handler = (url, r) => {
+    if (r.method === 'POST') { calls.push(url.pathname.slice(get.length + 1)); status = 'stopped'; return new Response(null, { status: 409 }); }
+    return Response.json({ ...target, status, labels: { 'chat.example.test': email } });
+  };
+  status = 'paused'; calls = [];
+  assert.deepEqual(await standbySandbox(await getV2Sandbox(id, env), 'stop', email, env), { id, state: 'stopped', changed: true });
+  assert.deepEqual(calls, ['resume'], 'goal reached during resume sends no stop');
+  // Exact-ID wake: never rediscovers or creates, and confirms startup before refreshing.
+  const wakeCalls = [];
+  handler = (url, r) => {
+    assert.ok(!url.pathname.startsWith('/sandboxes/search') && url.pathname !== '/sandboxes', 'wake never searches or creates');
+    if (r.method === 'POST') { wakeCalls.push(url.pathname.slice(get.length + 1)); status = 'running'; return Response.json({}); }
+    return Response.json({ ...target, status, labels: { 'chat.example.test': email } });
+  };
+  status = 'stopped';
+  await wakeOwnedSandbox(await getV2Sandbox(id, env), email, env);
+  assert.deepEqual(wakeCalls, ['start', 'reset-idle-timer']);
+  handler = (url, r) => {
+    assert.ok(!url.pathname.startsWith('/sandboxes/search') && url.pathname !== '/sandboxes', 'wake never searches or creates');
+    return r.method === 'POST' ? Response.json({}) : new Response(null, { status: 404 });
+  };
+  await assert.rejects(wakeOwnedSandbox({ ...m, state: 'paused' }, email, env), (e) => e instanceof SandboxGoneError);
+  // Vanishing at the wake or idle-reset POST is absence too.
+  handler = (url, r) => r.method === 'POST' ? new Response(null, { status: 404 }) : Response.json({ ...target, status, labels: { 'chat.example.test': email } });
+  status = 'paused';
+  await assert.rejects(wakeOwnedSandbox(await getV2Sandbox(id, env), email, env), (e) => e instanceof SandboxGoneError);
+  status = 'running';
+  await assert.rejects(wakeOwnedSandbox(await getV2Sandbox(id, env), email, env), (e) => e instanceof SandboxGoneError);
+  // A refused wake that never converges (a competing stop) is a conflict, not a two-minute 502.
+  handler = (url, r) => { if (r.method === 'POST') { status = 'stopping'; return new Response(null, { status: 409 }); }
+    return Response.json({ ...target, status, labels: { 'chat.example.test': email } }); };
+  status = 'paused';
+  const started = Date.now();
+  await assert.rejects(wakeOwnedSandbox(await getV2Sandbox(id, env), email, env), (e) => e instanceof SandboxStateError);
+  assert.ok(Date.now() - started < 15_000, 'refusal resolves within the grace period');
+  handler = vanish;
+  await assert.rejects(standbySandbox({ ...m, persistent: false }, 'stop', email, env), (e) => e instanceof SandboxStateError);
+}
+console.log('Daytona v2 checks passed: ownership, idempotency, pause/resume, owner standby and exact wake, idle timer, preview and Toolbox file-backed exec.');

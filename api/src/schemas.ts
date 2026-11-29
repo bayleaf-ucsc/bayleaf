@@ -288,6 +288,15 @@ export const SandboxPokeResponseSchema = z.object({
   }),
 }).openapi('SandboxPokeResponse');
 
+export const SandboxStandbyResponseSchema = z.object({
+  id: z.string().openapi({ description: 'Sandbox ID.' }),
+  state: z.string().openapi({
+    description: 'Sandbox state after the request: paused or stopped. A stop request on a stopped ' +
+      'machine, or a pause request on a paused or stopped machine, changes nothing.',
+  }),
+  changed: z.boolean().openapi({ description: 'False when the machine was already in the requested (or a deeper) standby state.' }),
+}).openapi('SandboxStandbyResponse');
+
 // ── Computer use ─────────────────────────────────────────────────
 // Computer-use handles travel in JSON, never URLs. All coordinates are native
 // display pixels, not scaled screenshot coordinates.

@@ -309,9 +309,21 @@ const SandboxCard: FC<{ sandboxInfo: SandboxInfo | null }> = ({ sandboxInfo }) =
       </div>
       {sandboxInfo ? (
         <div style="margin-top: 1rem; display: flex; gap: 0.5rem; flex-wrap: wrap;">
-          <button type="button" class={btnStyle} id="pokeBtn" onclick="pokeSandbox()">Keep Alive</button>
+          <button type="button" class={btnStyle} id="pokeBtn" onclick="pokeSandbox()">{state === 'started' ? 'Keep Alive' : 'Wake'}</button>
+          {state === 'started' && (
+            <button type="button" class={btnStyle} onclick="standbySandbox('pause')">Pause</button>
+          )}
+          {(state === 'started' || state === 'paused') && (
+            <button type="button" class={btnStyle} onclick="standbySandbox('stop')">Stop</button>
+          )}
           <button type="button" class={btnDangerStyle} onclick="deleteSandbox()">Delete Sandbox</button>
         </div>
+      ) : null}
+      {sandboxInfo ? (
+        <p id="sandboxStandbyStatus" role="status" aria-live="polite" style="margin-top: 0.5rem; font-size: 0.9em; color: #555;">
+          Pause freezes work and keeps everything. Stop keeps files but ends running apps and memory;
+          waking it again is a fresh boot, which can fix a stuck sandbox without deleting it.
+        </p>
       ) : (
         <p style="margin-top: 0.75rem; color: #555; font-size: 0.9em;">
           A sandbox will be created automatically on your first <code>POST /sandbox/exec</code> request.
@@ -543,6 +555,20 @@ const DashboardScripts: FC<{ bayleafToken: string }> = ({ bayleafToken }) => (
         }
       }
 
+      async function standbySandbox(action) {
+        if (action === 'stop' && !confirm('Stop your sandbox? Files and settings are kept. Running apps, processes and memory end for Chat, managed apps and the API. The next use starts it fresh.')) return;
+        const status = document.getElementById('sandboxStandbyStatus');
+        status.textContent = action === 'stop' ? 'Stopping…' : 'Pausing…';
+        try {
+          const res = await fetch('/sandbox/' + action, { method: 'POST' });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok) { location.reload(); return; }
+          status.textContent = (data.error && data.error.message) || ('Could not ' + action + ' the sandbox. Refresh and try again.');
+        } catch {
+          status.textContent = 'Could not reach BayLeaf.';
+        }
+      }
+
       async function changeSandboxAccess(action, confirmText) {
         if (confirmText && !confirm(confirmText)) return;
         const status = document.getElementById('sandboxAccessStatus');
@@ -576,10 +602,7 @@ const DashboardScripts: FC<{ bayleafToken: string }> = ({ bayleafToken }) => (
         btn.disabled = true;
         btn.textContent = 'Waking...';
         try {
-          const res = await fetch('/sandbox/poke', {
-            method: 'POST',
-            headers: { 'Authorization': 'Bearer ' + BAYLEAF_TOKEN }
-          });
+          const res = await fetch('/sandbox/poke', { method: 'POST' });
           if (!res.ok) throw new Error('poke failed');
           btn.textContent = 'Awake!';
           setTimeout(() => { location.reload(); }, 600);
@@ -760,7 +783,7 @@ export const DashboardPage: FC<{
 
       {row && sealedEnabled && sealedRecommendedModel && <SealedLlmCard recommendedModel={sealedRecommendedModel} usage={sealedUsage} />}
 
-      {row && <SandboxCard sandboxInfo={sandboxInfo ?? null} />}
+      {(row || sandboxInfo) && <SandboxCard sandboxInfo={sandboxInfo ?? null} />}
 
       {row && roomsEnabled && <RoomsCard />}
 

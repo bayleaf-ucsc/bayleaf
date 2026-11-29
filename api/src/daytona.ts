@@ -95,6 +95,97 @@ export async function wakeV2Sandbox(m: SandboxInfo, env: Bindings): Promise<void
   if (!r.ok && r.status !== 409) throw new Error(`Daytona wake failed (${r.status})`);
 }
 
+export type StandbyAction = 'pause' | 'stop';
+export interface StandbyResult { id: string; state: string; changed: boolean }
+/** The machine's current state does not admit the action; retrying later may. */
+export class SandboxStateError extends Error {}
+/** The machine vanished or changed owner while the action was in flight. */
+export class SandboxGoneError extends Error {}
+
+/**
+ * Pause (keeps memory and processes) or stop (keeps disk, clears live state)
+ * an owned sandbox. Mirrors Lathe's pause/stop: a paused machine briefly
+ * resumes so Daytona can stop it, a 409 is tolerated while the record still
+ * converges, and ownership is rechecked on every observation. Reaching the
+ * goal by any route (including a concurrent stop) is success. Never creates.
+ */
+export async function standbySandbox(
+  m: SandboxInfo, action: StandbyAction, email: string, env: Bindings,
+): Promise<StandbyResult> {
+  const goal = action === 'stop' ? 'stopped' : 'paused';
+  if (m.state === goal || m.state === 'stopped') return { id: m.id, state: m.state, changed: false };
+  if (m.persistent !== true) throw new SandboxStateError('Standby requires a persistent sandbox');
+  if (m.state === 'paused' && action === 'stop') {
+    if (await transition(m.id, 'resume', 'started', goal, email, env)) return { id: m.id, state: goal, changed: true };
+  } else if (m.state !== 'started') throw new SandboxStateError(`Sandbox cannot ${action} while ${m.state}`);
+  await transition(m.id, action, goal, goal, email, env);
+  return { id: m.id, state: goal, changed: true };
+}
+
+/**
+ * Wake exactly this machine and refresh its idle timer. Unlike ensureSandbox,
+ * never rediscovers or creates: disappearance or an owner change is absence.
+ */
+export async function wakeOwnedSandbox(m: SandboxInfo, email: string, env: Bindings): Promise<void> {
+  let wakeRequested = false, refusedUntil = 0;
+  const deadline = Date.now() + 120_000;
+  while (Date.now() < deadline) {
+    if (m.state === 'started') {
+      const r = await v2Call(env, `${v2SandboxPath(m.id)}/reset-idle-timer`, 'POST');
+      await r.body?.cancel();
+      if (r.status === 404) throw new SandboxGoneError('Sandbox no longer exists');
+      if (!r.ok) throw new Error(`Daytona idle timer reset failed (${r.status})`);
+      return;
+    }
+    if (refusedUntil && m.state !== 'starting' && Date.now() > refusedUntil) {
+      throw new SandboxStateError(`Daytona refused wake while the sandbox is ${m.state}`);
+    }
+    if ((m.state === 'paused' || m.state === 'stopped') && !wakeRequested) {
+      const r = await v2Call(env, `${v2SandboxPath(m.id)}/${m.state === 'paused' ? 'resume' : 'start'}`, 'POST');
+      await r.body?.cancel();
+      if (r.status === 404) throw new SandboxGoneError('Sandbox no longer exists');
+      // A 409 can mean a concurrent wake (it converges) or a competing stop (it cannot).
+      if (r.status === 409) refusedUntil = Date.now() + 5_000;
+      else if (!r.ok) throw new Error(`Daytona wake failed (${r.status})`);
+      wakeRequested = true;
+    } else if (!['starting', 'pausing', 'stopping', 'paused', 'stopped'].includes(m.state)) {
+      throw new SandboxStateError(`Sandbox cannot wake while ${m.state}`);
+    }
+    await sleep(1000);
+    const next = await getV2Sandbox(m.id, env);
+    if (!next || next.labels?.[env.DAYTONA_DEPLOYMENT_LABEL] !== email) throw new SandboxGoneError('Sandbox no longer exists');
+    m = next;
+  }
+  throw new Error('Timed out waking Daytona sandbox');
+}
+
+/** Returns true when the overall goal was reached instead of this step's target. */
+async function transition(
+  id: string, action: 'resume' | StandbyAction, target: string, goal: string, email: string, env: Bindings,
+): Promise<boolean> {
+  const r = await v2Call(env, `${v2SandboxPath(id)}/${action}`, 'POST');
+  await r.body?.cancel();
+  if (r.status === 404) throw new SandboxGoneError('Sandbox no longer exists');
+  const conflict = r.status === 409;
+  if (!r.ok && !conflict) throw new Error(`Daytona ${action} failed (${r.status})`);
+  // normalize() maps every v2 boot state to 'starting'.
+  const progress = { resume: 'starting', pause: 'pausing', stop: 'stopping' }[action];
+  const goalProgress = goal === 'stopped' ? 'stopping' : 'pausing';
+  let source: string | null = action === 'resume' ? 'paused' : 'started';
+  const deadline = Date.now() + 120_000;
+  while (Date.now() < deadline) {
+    const m = await getV2Sandbox(id, env);
+    if (!m || m.labels?.[env.DAYTONA_DEPLOYMENT_LABEL] !== email) throw new SandboxGoneError('Sandbox no longer exists');
+    if (m.state === target) return false;
+    if (m.state === goal) return true;
+    if (m.state === progress || m.state === goalProgress) source = null;
+    else if (conflict) throw new SandboxStateError(`Daytona refused ${action} while the sandbox is ${m.state}`);
+    else if (m.state !== source) throw new Error(`Daytona ${action} did not reach ${target} (state: ${m.state})`);
+    await sleep(1000);
+  }
+  throw new Error(`Daytona accepted ${action}, but the sandbox did not reach ${target}`);
+}
+
 /** Delete a sandbox entirely, confirming that Daytona no longer reports it. */
 export async function deleteSandbox(id: string, env: Bindings): Promise<void> {
   await revokeSandboxCredentials(env, id);
