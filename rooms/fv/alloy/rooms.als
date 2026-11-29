@@ -627,15 +627,19 @@ check F_R1 { traceFixed implies R1 } for 3 but 2 Owner, 2 Room, 3 Cred, 2 Princi
 check F_P6 { traceFixed implies P6 } for 3 but 2 Owner, 2 Room, 3 Cred, 2 Principal, 2 ApiCred, 2 Call, 1 Req, 1 Tkt, 1 Sock, 1..16 steps
 check F_A3a { traceFixed implies A3a } for 3 but 2 Owner, 2 Room, 3 Cred, 2 Principal, 2 ApiCred, 2 Call, 1 Req, 1 Tkt, 1 Sock, 1..16 steps
 check F_A4 { traceFixed implies A4 } for 3 but 2 Owner, 2 Room, 3 Cred, 2 Principal, 2 ApiCred, 2 Call, 1 Req, 1 Tkt, 1 Sock, 1..16 steps
-run F_V2 { traceFixed and eventually (some s: Sock | sockDeliver[s]) and eventually some Gone } for 3 but 2 Owner, 2 Room, 3 Cred, 2 Principal, 2 ApiCred, 2 Call, 1 Req, 1 Tkt, 1 Sock, 1..16 steps
+run F_V2 { traceFixed and some s: Sock, r: Room | eventually (
+    sockDeliver[s] and s.sr = r and after eventually r in Gone) } for 3 but 2 Owner, 2 Room, 3 Cred, 2 Principal, 2 ApiCred, 2 Call, 1 Req, 1 Tkt, 1 Sock, 1..16 steps
 
 -- Model validation: the mutant without the recheck must break revocation.
 check M1_A3a_noRecheck { traceNoRecheck implies A3a } for 3 but 2 Owner, 2 Room, 3 Cred, 2 Principal, 2 ApiCred, 2 Call, 1 Req, 1 Tkt, 1 Sock, 1..16 steps
 
--- Non-vacuity: each run must be satisfiable, or the checks above are hollow.
-run V1_appendThenRevoked { trace and eventually (some actRoom[Append] and eventually some Revoked) }
+-- Non-vacuity: each run must be satisfiable, or the checks above are hollow. Each
+-- witness binds its events to the same credential or room, in the stated order.
+run V1_appendThenRevoked { trace and some c: Cred, r: Room | eventually (
+    (some p: Principal | p -> c -> r -> Append in Ev.did) and after eventually c in Revoked) }
   for 3 but 2 Owner, 2 Room, 3 Cred, 2 Principal, 2 ApiCred, 2 Call, 1 Req, 1 Tkt, 1 Sock, 1..16 steps
-run V2_socketDeliveryThenDeleted { trace and eventually (some s: Sock | sockDeliver[s]) and eventually some Gone }
+run V2_socketDeliveryThenDeleted { trace and some s: Sock, r: Room | eventually (
+    sockDeliver[s] and s.sr = r and after eventually r in Gone) }
   for 3 but 2 Owner, 2 Room, 3 Cred, 2 Principal, 2 ApiCred, 2 Call, 1 Req, 1 Tkt, 1 Sock, 1..16 steps
 run V3_readOnlyExports { trace and eventually (some c: Cred | no c.scopes and c in actCred and Export in Room.(c.(Principal.(Ev.did)))) }
   for 3 but 2 Owner, 2 Room, 3 Cred, 2 Principal, 2 ApiCred, 2 Call, 1 Req, 1 Tkt, 1 Sock, 1..16 steps

@@ -6,7 +6,9 @@ Usage: python3 trace.py out/<command>/<command>-solution-0.txt
 import re, sys
 
 states, cur = [], None
-for line in open(sys.argv[1]):
+with open(sys.argv[1]) as f:
+    lines = f.readlines()
+for line in lines:
     line = line.rstrip("\n")
     m = re.match(r"-+State (\d+)( \(loop\))?-+", line)
     if m:
