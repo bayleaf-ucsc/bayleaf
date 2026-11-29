@@ -28,6 +28,10 @@ try {
   for (const panel of ['files', 'usage', 'trust', 'settings', 'terminal']) {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
     await ctx.route((url) => !url.href.startsWith(base), (r) => r.fulfill({ status: 503, body: 'offline in test' }));
+    await ctx.route('https://api.bayleaf.dev/campus-pass', route => route.fulfill({
+      json: { campus_network: false, quota: null },
+      headers: { 'Access-Control-Allow-Origin': '*' },
+    }));
     await ctx.addInitScript((p) => localStorage.setItem('pouch.layout', JSON.stringify({ panel: p })), panel);
     const page = await ctx.newPage();
     const errors = [];
@@ -37,6 +41,11 @@ try {
     await page.waitForTimeout(300); // the deferred panel renders run
     assert.deepEqual(errors, [], `page errors with ${panel} remembered`);
     assert.equal(await page.locator(`#rail button[data-panel="${panel}"]`).getAttribute('aria-pressed'), 'true', `${panel} panel restored`);
+    if (panel === 'usage') {
+      // pouch:A3: learn why Sealed needs a key here and find the way in.
+      await page.getByText(/not on the UCSC network.*Campus Pass.*sign in/i).waitFor({ state: 'visible' });
+      assert.ok(await page.getByRole('button', { name: /sign in/i }).first().isVisible());
+    }
     passed++; console.log('ok', panel, 'remembered: boots without errors');
     await ctx.close();
   }

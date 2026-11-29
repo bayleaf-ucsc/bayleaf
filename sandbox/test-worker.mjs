@@ -62,7 +62,14 @@ assert(html.includes('VS Code (code-server)'));
 assert(html.includes('A small computer in the cloud'));
 assert(html.includes('on your own computer'));
 assert(!html.includes('App help &amp; diagnostics'));
-assert(html.includes('class="callout"'), 'retention warning is outside disclosures');
+// sandbox:operator-access-stated and sandbox:deletion-rule-visible
+const entryNotice = html.split('<form method="post" action="/login">')[0];
+assert.match(entryNotice, /Daytona stores.*files.*app histories/i);
+assert.match(entryNotice, /operator can access/i);
+assert.match(entryNotice, /deleted after 30 days without recorded activity/i);
+// sandbox:sleep-told-truly
+assert.match(html, /paused, it keeps.*running programs/i);
+assert.match(html, /a stop.*ends running programs/i);
 for (const url of ['https://opencode.ai/docs/cli/web',
   'https://github.com/coder/code-server', 'https://jupyter.org/',
   'https://github.com/sigoden/dufs', 'https://tsl0922.github.io/ttyd/']) {
@@ -71,7 +78,7 @@ for (const url of ['https://opencode.ai/docs/cli/web',
 assert(!html.includes('id="dufs-start"'));
 assert(!html.includes('id="code-server-start"'));
 assert(!html.includes('browser-restart'));
-assert.match(html, /class="screen" aria-hidden="true"/);
+assert.match(html, /class="screen" aria-hidden="true"/); // pin: hero markup
 assert(!html.includes('screen-connect'), 'hero is decorative, not a sign-in or launch control');
 assert(!html.includes('<iframe') && !html.includes('id="screen-frame"') && !html.includes('id="screen-connect"'), 'signed-out screen never frames');
 assert(!response.headers.get('Content-Security-Policy').includes('frame-src'));

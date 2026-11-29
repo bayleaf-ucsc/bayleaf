@@ -151,7 +151,7 @@ import type { AppEnv, Bindings } from '../types';
 import { resolveAuth } from '../utils/auth';
 import { resolveBackendCredential } from '../utils/backend';
 import { healBackendKey } from '../provision';
-import { checkAndIncrement, parseLimit } from '../utils/campusRpd';
+import { campusAllowanceMessage, checkAndIncrement, parseLimit } from '../utils/campusRpd';
 import {
   SealedAttestationRequestSchema,
   SealedAttestationResponseSchema,
@@ -577,7 +577,7 @@ sealedRoutes.post('/v1/*', async (c) => {
   const encapsulatedKey = c.req.header(EHBP_ENCAPSULATED_KEY)?.trim().toLowerCase();
   if (!encapsulatedKey || !HEX_64.test(encapsulatedKey)) {
     return sealedError(
-      `The Sealed lane requires an end-to-end encrypted body. Missing or malformed ${EHBP_ENCAPSULATED_KEY}. Use a Tinfoil SDK with this endpoint as its base URL; there is no plaintext fallback.`,
+      `Sealed requires an end-to-end encrypted body. Missing or malformed ${EHBP_ENCAPSULATED_KEY}. Use a Tinfoil SDK with this endpoint as its base URL; there is no plaintext fallback.`,
       400,
     );
   }
@@ -600,7 +600,7 @@ sealedRoutes.post('/v1/*', async (c) => {
     const status = await checkAndIncrement(c.env.CAMPUS_RPD, auth.clientIp, limit);
     if (status) {
       return sealedError(
-        `Campus Pass daily request limit reached (${status.limit} requests). Resets at ${status.resetsAt}.`,
+        campusAllowanceMessage(status),
         429,
       );
     }
@@ -619,7 +619,7 @@ sealedRoutes.post('/v1/*', async (c) => {
     ).bind(today, today, ...callerAuthority(auth.userKeyRow).values, today, limit).run();
     if (result.meta.changes === 0) {
       return sealedError(
-        `Sealed daily request limit reached (${limit} requests). Resets at midnight UTC.`,
+        `Your API account’s Sealed daily allowance is used up (${limit} requests). Resets at midnight UTC. Standard inference has a separate allowance, and web tools still work.`,
         429,
       );
     }

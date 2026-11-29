@@ -11,9 +11,19 @@ import { createControl, createChanges, changesText, usageText, parseIn, parseCtl
 import { execScript, tagWrites, noting, commandsOf, stoppedAt } from '../src/tools.ts';
 import { Tasks, TaskFs } from '../src/ns/tasks.ts';
 import { serve, Client, OREAD } from '../src/ns/9p.ts';
+import { exhaustedText } from '../src/usage.ts';
 
 let passed = 0;
 async function test(name, fn) { await fn(); passed++; console.log('ok', name); }
+
+await test('pouch:A6: Sealed exhaustion names whose allowance and what remains available', () => {
+  const resetsAt = new Date('2026-11-30T00:00:00Z');
+  for (const [mode, owner] of [['campus', /network's shared Campus Pass/], ['key', /your API account/i]]) {
+    const message = exhaustedText({ mode, remaining: 0, limit: 100, resetsAt });
+    assert.match(message, owner);
+    assert.match(message, /resets at.*your time.*still work with your files and use a local model/i);
+  }
+});
 
 // ── The inventory: one row per acting Interface control ─────────────
 // op: the file write that performs it ({sid} 1, {ref} a2, {task} a /task id,

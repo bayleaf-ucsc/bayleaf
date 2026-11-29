@@ -51,7 +51,7 @@ and page fetching, and sandboxed code execution:
   authenticated users
 - **Code sandbox** — persistent Linux environments (backed by
   [Daytona](https://www.daytona.io/)) for running code, uploading/downloading
-  files, all authenticated with the same personal API key, including on campus
+  files, all authenticated with the same API key, including on campus
 - Leaves system and developer instructions under the API caller's control
 - **Plaintext inference via OpenRouter**, limited to models with a nonempty
   `hugging_face_id` and a resolving Hugging Face repository. Missing, negative,
@@ -82,7 +82,7 @@ every issue is read.
 ## Privacy
 
 All active LLM inference uses **zero-data-retention (ZDR)** providers. Chat and
-the API's plaintext lane use [OpenRouter](https://openrouter.ai/); API Sealed
+the API's Standard inference use [OpenRouter](https://openrouter.ai/); API Sealed
 uses Tinfoil, with the requested model and body encrypted from BayLeaf. No LLM
 provider stores prompts or completions. Vertex AI, AWS Bedrock, and NRP are
 disabled and carry no traffic. Non-AI features that require persistent storage,

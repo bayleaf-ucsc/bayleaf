@@ -20,7 +20,7 @@ them to Chat or Sandboxes.
 
 ## For agents
 
-- [BayLeaf API guide](https://api.bayleaf.dev/llms.txt): the integration reference. Covers coding-agent setup, API keys and keyless on-campus Campus Pass, OpenAI-compatible inference restricted to open-weight models, Sealed (attested, encrypted) inference, sandbox code execution and computer use, web search and fetch, inboxes, and direct Google Workspace and Canvas CLI integrations.
+- [BayLeaf API guide](https://api.bayleaf.dev/llms.txt): the integration reference. Covers coding-agent setup, API keys, Campus Pass, Standard inference restricted to open-weight models, Sealed (attested, encrypted) inference, sandbox code execution and computer use, web search and fetch, inboxes, and direct Google Workspace and Canvas CLI integrations.
 - [OpenAPI spec](https://api.bayleaf.dev/docs/openapi.json): exact HTTP contracts for the API.
 
 ## Policies

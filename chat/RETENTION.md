@@ -40,7 +40,10 @@ operation unlinks automation runs, deletes the `chat_message` rows, deletes the
 and are reclaimed by the Phase B sweep (§5) on a subsequent run, once the
 24-hour grace window has passed. Practical effect: an attachment outlives its
 conversation by up to roughly 48 hours (grace window plus the wait for the next
-daily run), not zero. This absence of a cascade is the reason Phase B exists.
+daily run) under normal operation. A live reference or an incomplete sweep can
+keep it longer. DigitalOcean’s [PostgreSQL recovery copies](https://docs.digitalocean.com/products/databases/postgresql/how-to/restore-from-backups/)
+can retain deleted chat rows for another seven days. Removal from the live
+database does not rewrite those copies.
 
 ### Account activity and deletion
 
@@ -93,13 +96,6 @@ Direct database writes and image patches were considered and declined
 (2026-11-14) in favor of an upstream admin route. Until then, these fields are
 retained with the account and users are told to clear them themselves.
 
-**Initial enforcement (2026-10-18 Pacific):** a read-only inventory found 11
-eligible ordinary accounts without stored profile content, saved settings, or
-group memberships. With operator approval and no extra rollout grace period,
-the account phase deleted those 11 accounts. A complete post-run inventory
-confirmed their absence and a reduction from 595 to 584 accounts. No identifying
-details are recorded in this public policy.
-
 ### Regulatory basis
 
 - UCSC Records & Information Management classifies chat/instant messages as
@@ -116,17 +112,6 @@ details are recorded in this public policy.
 - Membership data (email, name, group memberships such as course access) keeps
   the separate 18-month account clock so that course access provisioned early
   survives a whole academic year with slack.
-
-### 2a. Sunrise Grace Period
-
-The retention policy was announced on **April 28, 2026**. Existing
-conversations were treated as active on at least that date, giving every user
-a full 90-day window to export their data. This one-time grace period expired
-on **July 27, 2026**. The cleanup job no longer contains sunrise logic or reads
-`RETENTION_SUNRISE`; inactivity is measured directly from `updated_at`.
-
-Users were notified via email on April 28, 2026, with instructions to export
-via Settings > Data Controls > Export Chats.
 
 ### 2b. Shortening to 30 days (2026-11-14, no grace period)
 

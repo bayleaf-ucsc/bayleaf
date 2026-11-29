@@ -86,7 +86,7 @@ export const UsageResponseSchema = z.object({
 }).openapi('UsageResponse');
 
 export const WhoamiResponseSchema = z.object({
-  credential: z.enum(['key', 'sandbox', 'grant', 'campus']).describe('key: ordinary personal API key. sandbox: controller-managed sandbox credential, acting for its owner. grant: app token holding identity.read, reflecting the grantor who approved it. campus: anonymous Campus Pass; no person is identified.'),
+  credential: z.enum(['key', 'sandbox', 'grant', 'campus']).describe('key: API key. sandbox: controller-managed sandbox credential, acting for its owner. grant: app token holding identity.read, reflecting the grantor who approved it. campus: anonymous Campus Pass; no person is identified.'),
   email: z.string().nullable().describe('Account email the caller acts on behalf of, as recorded at sign-in. Null for Campus Pass.'),
 }).openapi('WhoamiResponse');
 
@@ -356,7 +356,7 @@ export const ComputerScreenshotResponseSchema = z.union([
 // ── Key management ───────────────────────────────────────────────
 //
 // POST|DELETE /key are dashboard plumbing (browser session-gated, called by the
-// dashboard JS to provision or revoke a personal key). They are intentionally
+// dashboard JS to provision or revoke an API key). They are intentionally
 // not part of the public OpenAPI surface, so no schemas are exported here.
 // Agent-facing budget introspection lives at /v1/auth/key, which works with
 // bearer tokens and reports every backend.

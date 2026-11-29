@@ -85,6 +85,7 @@ if (phase === "main") {
   const over = await owner(q, "/rooms", "POST", { label: "q20" });
   check(made.every((r) => r.status === 201) && over.body?.error === "limit", "20 rooms created, the 21st returns limit");
   const lim = (await owner(q, "/rooms/limits")).body;
+  // pin: deployed defaults before the lowered-limit verification.
   check(lim.rooms_used === 20 && lim.max_rooms === 20 && lim.max_appends_per_second === 50 && lim.max_sockets_per_room === 200,
     `getLimits reports usage and enforced limits (${lim.rooms_used}/${lim.max_rooms})`);
   const listed = (await owner(q, "/rooms")).body.rooms;

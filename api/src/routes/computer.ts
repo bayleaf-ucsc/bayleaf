@@ -26,10 +26,10 @@ computerRoutes.use('*', async (c, next) => {
   // index.ts's generic exception logger. Authenticate before reading any body.
   try {
     const token = c.req.header('Authorization')?.replace(/^Bearer\s+/i, '').trim();
-    if (token?.startsWith(GRANT_PREFIX)) return computerError(403, 'owner_required', 'Temporary inference tokens cannot use the desktop.');
+    if (token?.startsWith(GRANT_PREFIX)) return computerError(403, 'owner_required', 'App tokens cannot use the desktop.');
     const auth = await resolveAuth(c);
     if (auth instanceof Response) return auth;
-    if (auth.isCampusMode || !auth.userKeyRow) return computerError(403, 'owner_required', 'An ordinary personal key or sandbox credential is required, not Campus Pass.');
+    if (auth.isCampusMode || !auth.userKeyRow) return computerError(403, 'owner_required', 'An API key or sandbox credential is required, not Campus Pass.');
     const authority = callerAuthority(auth.userKeyRow);
     // Cached identity only. Verify it without discovery, wake, or cache repair.
     const cached = await c.env.DB.prepare(`SELECT daytona_sandbox_id FROM user_keys WHERE ${authority.sql}`)
@@ -52,7 +52,7 @@ computerRoutes.use('*', async (c, next) => {
   await next();
 });
 
-const description = 'Ordinary personal BayLeaf key or sandbox credential only; never Campus Pass, temporary inference tokens or cookies. ' +
+const description = 'API key or sandbox credential only; never Campus Pass, app tokens or cookies. ' +
   'No compute wake, creation, stack start or automatic retry. Toolbox reads refresh Daytona activity. ' +
   'Handles expire after 24 hours and bind the owner, sandbox and active desktop session generation. ' +
   'Generation is checked at session open and in parallel with every screenshot, not before each input. ' +
@@ -61,7 +61,7 @@ const description = 'Ordinary personal BayLeaf key or sandbox credential only; n
 const error = (description: string) => ({ description, content: { 'application/json': { schema: ApiErrorSchema } } });
 const errors = {
   400: error('invalid_request: invalid JSON, schema or body size'), 401: error('Missing, invalid or revoked owner credential'),
-  403: error('owner_required: Campus Pass, temporary token or other non-owner authority'),
+  403: error('owner_required: Campus Pass, app token or other non-owner authority'),
   409: error('sandbox_not_running or desktop_not_running: deliberately start the sandbox or Desktop'),
   410: error('session_ended: invalid/expired handle, replaced sandbox or changed desktop generation, or Toolbox failure. Discard handle. Missing sandbox at session open uses sandbox_not_running.'),
   423: error('human_has_floor: reserved for future floor control; no lock is implemented in v1'),

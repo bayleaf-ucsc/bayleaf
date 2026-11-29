@@ -70,7 +70,7 @@ export const LandingPage: FC<{
               <>
                 <strong>Daily limit reached</strong> ({campusUsage.count}/{campusUsage.limit}) for your network address.
                 Resets {formatResetTime(campusUsage.resetsAt)}.{' '}
-                <a href="/login">Sign in</a> for a personal key with higher limits.
+                <a href="/login">Sign in</a> for an API key with higher limits.
               </>
             )}
             <br />

@@ -6,12 +6,12 @@ API key provisioning, LLM inference proxy, and sandboxed code execution for UC S
 
 - **OIDC Authentication**: Provider-agnostic sign-in (CILogon, Google, or any OIDC provider)
 - **API Key Provisioning**: Automatic key management (one key per user, authenticates all services)
-- **Plaintext Inference**: OpenAI-compatible OpenRouter endpoints with caller-controlled instructions, restricted to verifiably open-weight models
-- **Sealed Inference**: Active Tinfoil confidential-inference lane whose current catalog lists only open-weight models, with request bodies encrypted from BayLeaf
+- **Standard Inference**: OpenAI-compatible OpenRouter endpoints with caller-controlled instructions, restricted to verifiably open-weight models
+- **Sealed Inference**: Active Tinfoil confidential inference route whose current catalog lists only open-weight models, with request bodies encrypted from BayLeaf
 - **Code Sandbox**: Persistent Linux sandbox per user for code execution, file upload/download — backed by Daytona
 - **Self-Service Dashboard**: Create, view, and revoke API keys; see LLM usage stats and sandbox status
 - **Tool Integrations**: Distributes setup instructions and credentials for Google Workspace CLI and Canvas LMS CLI
-- **Campus Pass**: On-campus users can access inference and web tools without authentication; sandbox access requires a personal key
+- **Campus Pass**: On-campus users can access inference and web tools without authentication; sandbox access requires an API key
 
 **Transient previews:** [Transient previews](PREVIEWS.md) provide fresh
 `{cruzid}-{access}-{nonce}` URLs for running sandbox services, either explicitly public
@@ -126,7 +126,7 @@ Then configure `OIDC_ISSUER` and related vars in `wrangler.jsonc`, and set `OIDC
 | `DAYTONA_V2_REGION` | Region for new sandboxes | `us-east-ash-1` |
 | `DAYTONA_V2_IMAGE` | Verified Daytona image for new sandboxes | See `wrangler.jsonc` |
 | `DAYTONA_DEPLOYMENT_LABEL` | Label prefix for sandbox tagging. Shared with chat.bayleaf.dev's Lathe so a user has one sandbox across both services (issue #14). | `chat.bayleaf.dev` |
-| `SEALED_ENABLED` | Master kill-switch for the Sealed lane. Must be exactly `"true"`; anything else 503s all of `/sealed/*`. | `true` |
+| `SEALED_ENABLED` | Master kill-switch for Sealed. Must be exactly `"true"`; anything else 503s all of `/sealed/*`. | `true` |
 | `SEALED_RPD_LIMIT` | Per-user daily request guardrail for keyed Sealed traffic | `500` |
 | `SEALED_RECOMMENDED_MODEL` | Recommended Sealed model (bare Tinfoil ID) | `deepseek-v4-1-flash` |
 | `SEALED_CURATED_MODELS` | Comma-separated companion Sealed models (bare Tinfoil IDs) | `glm-5-3,kimi-k3-1-pro` |
@@ -161,20 +161,20 @@ For an encrypted ordinary-response and full tool-use canary, export
 | `GWS_CLIENT_ID` | Google Workspace CLI OAuth client ID (optional, enables GWS distribution) |
 | `GWS_CLIENT_SECRET` | Google Workspace CLI OAuth client secret |
 | `GWS_PROJECT_ID` | GCP project ID for the OAuth client |
-| `TINFOIL_ADMIN_KEY` | Sealed lane: mints and deletes per-user Tinfoil keys. Higher blast radius than the OpenRouter provisioning key, because Tinfoil re-reveals key secrets on read. |
-| `TINFOIL_API_KEY` | Sealed lane: org key, used only for the plaintext catalog at `/sealed/models` |
-| `CAMPUS_SEALED_KEY` | Sealed lane: shared pool key for Campus Pass, which has no email and so cannot hold a per-user key. Its limit is set by the operator in the Tinfoil console, not by code; values are not recorded here |
+| `TINFOIL_ADMIN_KEY` | Sealed: mints and deletes per-user Tinfoil keys. Higher blast radius than the OpenRouter provisioning key, because Tinfoil re-reveals key secrets on read. |
+| `TINFOIL_API_KEY` | Sealed: org key, used only for the plaintext catalog at `/sealed/models` |
+| `CAMPUS_SEALED_KEY` | Sealed: shared pool key for Campus Pass, which has no email and so cannot hold a per-user key. Its limit is set by the operator in the Tinfoil console, not by code; values are not recorded here |
 
 ## Campus Pass
 
-Campus Pass allows users on the UC Santa Cruz campus network to access inference, web search/fetch, and other supported API routes without signing in or creating a personal API key. Sandbox routes require a personal key.
+Campus Pass allows users on the UC Santa Cruz campus network to access inference, web search/fetch, and other supported API routes without signing in or creating an API key. Sandbox routes require an API key.
 
 ### How it works
 
 1. When a supported request arrives with no API key (or `Bearer campus`), the system checks the client IP
 2. If the IP matches a configured campus CIDR range, inference requests are proxied using a shared pool key
 3. Inference requests count against a shared per-network-address daily limit
-4. Sandbox requests return `403`; users can provision a free personal key for sandbox access
+4. Sandbox requests return `403`; users can provision a free API key for sandbox access
 
 ### Configuration
 
@@ -199,7 +199,7 @@ curl https://api.bayleaf.dev/v1/chat/completions \
   -d '{"model": "deepseek/deepseek-v3.2", "messages": [{"role": "user", "content": "Hello!"}]}'
 ```
 
-Off-campus users will receive a 401 error directing them to get a personal key at https://api.bayleaf.dev/
+Off-campus users will receive a 401 error directing them to get an API key at https://api.bayleaf.dev/
 
 ## API Endpoints
 
@@ -237,7 +237,7 @@ Vertex AI, AWS Bedrock, and NRP are disabled and carry no inference traffic.
 
 ### BayLeaf Sealed (Confidential Inference)
 
-An active, opt-in, end-to-end-encrypted inference lane through Tinfoil. Its
+An active, opt-in, end-to-end-encrypted inference route through Tinfoil. Its
 current catalog lists only open-weight models, but BayLeaf does not independently
 enforce that composition. It is mounted as a sibling of `/v1`, never inside it,
 so it shares no path or middleware with the plaintext proxy.

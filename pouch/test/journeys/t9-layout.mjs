@@ -77,6 +77,7 @@ await step('widths and resizing', async () => {
   ok((await width(page, '#chat')) >= 500, 'chat with Files open: ' + await width(page, '#chat'));
   await page.click('#rail [data-panel=editor]'); await sleep(200);
   const ew = await width(page, '#panel-host');
+  // pin: the editor takes about half the viewport at this size.
   ok(Math.abs(ew - 640) <= 2 && (await width(page, '#chat')) >= 500, `Editor default ~50%: ${ew}, chat ${await width(page, '#chat')}`);
   await ensurePanel(page, 'files');
   const h = await page.$eval('#panel-handle', (e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + 200 }; });

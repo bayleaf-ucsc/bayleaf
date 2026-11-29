@@ -3,7 +3,7 @@ title: Rate Limit Filter
 author: justinh-rahb with improvements by Yanyutin753
 author_url: https://github.com/justinh-rahb
 funding_url: https://github.com/open-webui
-version: 0.2.2
+version: 0.2.3
 license: MIT
 """
 
@@ -215,8 +215,11 @@ class Filter:
                 user_id, model_id
             )
             if rate_limited:
+                scope = "across all Chat models" if self.valves.global_limit else f"for {model_id}"
                 raise Exception(
-                    f"Rate limit exceeded. You have made {request_count} requests to model '{model_id}'. Please try again in {wait_time} seconds."
+                    f"Your Chat account has reached its request limit {scope} "
+                    f"({request_count} recent requests). Try again in {wait_time} seconds. "
+                    "You can still read or export saved chats."
                 )
 
             self.log_request(user_id, model_id)

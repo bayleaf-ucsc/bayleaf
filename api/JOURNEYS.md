@@ -113,7 +113,7 @@ counters (KV), and operator-approved public model files (R2). See
 ### 1. Arrive (platform: Arrive)
 - **keyless-on-campus** ?: on the campus network, an OpenAI-compatible request with no key gets an answer from an open-weight model. serves: journey:oncampus-no-setup. (TESTING.md section 12 manual runbook; 2026-10-11 live cross-origin browser demo; no automated test performs Campus Pass inference)
 - **campus-availability-before-spending** ok: before generating anything, a person or page can ask whether keyless inference is available here, how much of today's shared quota remains and when it resets, and why not if not (off campus, quota or pool exhausted, disabled, unknown), without disclosing their address or any dollar amount. serves: journey:oncampus-no-setup, journey:offcampus-way-in, journey:allowance-visible. (`scripts/test-campus-pass.mjs`)
-- **offcampus-reason-and-way-in** ?: off campus, a keyless request is refused with a message that says why and points to a free personal key. serves: journey:offcampus-way-in. (message in `src/utils/auth.ts`; README; untested)
+- **offcampus-reason-and-way-in** ok (synthetic HTTP): an off-campus Standard request without a key is refused with the Campus Pass network boundary and the UCSC sign-in URL for a free API key. serves: journey:offcampus-way-in. (`scripts/harness-grants.mjs`)
 - **api-is-what-it-says** ?: the landing page says in one screen what the API is: open-weight models only, no stored prompts or completions, Campus Pass on campus, a key elsewhere, and how it differs from Chat's stored history. serves: journey:what-it-is-and-isnt, journey:history-difference-in-context. (`src/templates/landing.tsx`)
 
 ### 2. Orient (platform: Trust, Deepen)
@@ -157,7 +157,7 @@ counters (KV), and operator-approved public model files (R2). See
 ### 7. Watch the meter (platform: Deepen)
 - **allowance-visible-keyed** ?: a keyed user, or their agent, can read today's spend, remaining allowance and reset, per backend, without spending anything. serves: journey:allowance-visible. (`/v1/auth/key`, `/usage`, dashboard; TESTING.md section 10 manual)
 - **sealed-requests-not-dollars** ok: the Sealed card keeps request allowance and dollar spending apart, says the allowance is not a dollar budget, and shows unavailable readings as unavailable, never as zero. serves: journey:allowance-visible. (`scripts/test-sealed-dashboard.mjs`; TESTING.md 2026-10-14 browser label check)
-- **exhaustion-explained** gap: running out says which allowance ran out, when it resets and what still works, in BayLeaf's words. Today the plaintext 403 passes through OpenRouter's own message, which points at OpenRouter's console. serves: journey:allowance-visible, journey:first-win-teaches-a-limit.
+- **exhaustion-explained** ok (synthetic HTTP for Standard): a confirmed OpenRouter daily spend cap names the API account or app token creator, reset, and which other tools may still work. Other 403s preserve their original meaning. serves: journey:allowance-visible, journey:first-win-teaches-a-limit. (`scripts/harness-grants.mjs`)
 - **trouble-never-mints-budget** ok: provider trouble or a crafted path never hands out a fresh daily budget: only a confirmed-deleted upstream key is replaced, and the BayLeaf key outlives every provider key. persona: Successor. serves: journey:successor-runs-playbook. (`scripts/harness-grants.mjs` heal checks; `scripts/harness-provision.mjs --live`)
 - **cost-teaches-infra** obs: after a month of use, Grad builder can say roughly what a task costs on two models and who is paid. serves: journey:model-choice-for-reasons.
 
@@ -219,8 +219,8 @@ Tests or documented checks that look like pins of prototype detail. Labeled here
 - `journey:operator-capability-legible`: the API is where it matters most, and a Reviewer
   cannot check which revision is deployed or that Observability is still off. A public
   deployed-version-to-commit mapping would make the posture checkable.
-- `journey:allowance-visible`: exhaustion on the plaintext lane surfaces OpenRouter's
-  message, not BayLeaf's (`api:exhaustion-explained`).
+- `journey:allowance-visible`: Standard cap explanations are covered by
+  api:exhaustion-explained; upstream-wide outages are separate.
 - `journey:take-everything-out`: no self-service account deletion (`api:delete-my-account-now`).
 - `journey:borders-named-consistently`: the API's own vocabulary drifts: "Standard",
   "plaintext" and "OpenRouter lane"; "app token", "grant" and "temporary inference token";

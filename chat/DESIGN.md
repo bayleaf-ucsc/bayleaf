@@ -230,6 +230,13 @@ the two existing non-UCSC human accounts were also moved to `pending` so their
 already-issued sessions did not remain an access path; their stored data was
 preserved.
 
+BayLeaf's guarded image gives the domain refusal its own explanation: Chat
+requires a UCSC identity even off campus, and Pouch remains usable for files
+and local inference without one. The patch changes only the domain refusal
+detail and fails closed if the pinned Open WebUI callback changes shape.
+See `image/test_oauth_border.py`; the live sign-in flow still needs readback
+after an image release.
+
 The dedicated `probe@bayleaf.dev` user is not an OAuth-domain exception. It uses
 the hidden password endpoint only for local credential renewal, an OWUI API key
 for the HTTP probe, and an ordinary injected session JWT for the browser probe.
@@ -630,8 +637,10 @@ user's BayLeaf API budget are proposed in [issue #76](https://github.com/bayleaf
 
 The most substantial toolkit on the deployment. Source:
 [rndmcnlly/lathe](https://github.com/rndmcnlly/lathe). Available to all users
-but **not bound to any model by default** — users enable it per-chat via the
-tool picker in the chat composer.
+but **not bound to any model by default**. People enable it per chat via the
+composer. Open WebUI v0.13.5 keeps the selected tools in the chat's composer
+state and supplies them to later turns until changed. This also applies to
+the Web Context toolkit.
 
 **Current version: 2.1.2** (2026-11-28 Pacific), byte-identical to upstream
 commit `57042238` (merge of Lathe PR #130). It uses Daytona v2. Lathe's
@@ -746,7 +755,7 @@ application tag, or stable alias. CruzID makes ownership legible in group
 settings, while the access segment preserves the agent's policy choice after a
 URL leaves its initiating conversation. Each Lathe registration is an independent 24-hour
 lease because upstream no longer sends a stable slot. The gateway does not
-manage sandbox wake/sleep or service relaunch. See
+manage sandbox pause, wake or app relaunch. See
 [the gateway contract and evidence](../api/PREVIEWS.md).
 
 **Accepted risk: the model chooses public access.** `access="public"` and
@@ -1202,97 +1211,7 @@ restored through an authorized private channel.
 
 ---
 
-## 6a. Post-mortem: S3 migration/retrieval incident (2026-05-02)
-
-In the first-ever recovery exercise of BayLeaf Chat's storage layer, two
-independent bugs were found and fixed in the same session. Documented here so
-the next operator (or agent) can recognise the failure modes quickly.
-
-### Symptoms
-
-- All file attachments in chats returned HTTP 400 `{"detail": "[ERROR: Error
-  getting file content]"}` from `GET /api/v1/files/{id}/content`.
-- One post-migration file retrieved 200 early in the debugging session but 404
-  later — a red herring that turned out to be the OWUI local cache warming
-  from upload-time bytes, then getting wiped on redeploy.
-
-### Bug 1: `S3_ENDPOINT_URL` virtual-hosted style
-
-The app spec had `S3_ENDPOINT_URL=https://bayleaf-ucsc-storage.sfo2.digitaloceanspaces.com`,
-i.e. the bucket name in the *hostname*. Combined with `S3_BUCKET_NAME=bayleaf-ucsc-storage`
-and boto3's default path-style addressing, every request path was
-`https://bayleaf-ucsc-storage.sfo2.digitaloceanspaces.com/bayleaf-ucsc-storage/<key>` —
-DigitalOcean saw the bucket in the hostname AND as the first path segment, so
-uploads landed at key `bayleaf-ucsc-storage/<real-key>` and retrievals looked
-up the same doubly-prefixed key. Upstream OWUI `_extract_s3_key` stripped the
-first path segment, making the key round-trip correctly in principle, but the
-physical storage layout was inconsistent with what the rest of the system
-assumed.
-
-Fix: endpoint URL changed to `https://sfo2.digitaloceanspaces.com` (region
-endpoint, path-style). Verified with a boto3 repro that constructed both URL
-forms and HEAD'd the same key against both.
-
-### Bug 2: Migration left DB paths unrewritten
-
-The 2026-04-29 bucket rename from `bayleaf-chat-space` → `bayleaf-ucsc-storage`
-copied 273 objects server-side (preserving them under a `bayleaf-chat-space/`
-key prefix inside the new bucket) but did not update the `file.path` column in
-the managed PostgreSQL database. 224 DB rows continued to point at
-`s3://bayleaf-chat-space/...`.
-
-Fix: collapsed all 274 objects (273 migrated + 1 post-migration stray) to the
-bucket root via server-side `copy_object`, then rewrote all 225 file-table rows
-to the flat form `s3://bayleaf-ucsc-storage/<uuid>_<filename>`, then deleted
-the prefixed sources. Idempotent, transactional on the DB side, verified
-end-to-end with upload/retrieve/delete smoke test.
-
-### Bugs interacted to obscure each other
-
-Either bug alone would have been easy to isolate. Together, they produced
-confusing signals:
-
-- The one post-migration file "worked" earlier in the session (local cache,
-  see above) but "didn't work" later, making it unclear whether bug 2 was
-  active or resolved.
-- Rewriting a single DB row's path as a canary didn't fix retrieval, because
-  bug 1 would have caused a 404 regardless.
-- The canary evidence suggested the path rewrite theory was wrong; only
-  constructing the actual request URLs against DO Spaces (outside boto3)
-  revealed bug 1.
-
-The diagnostic path that worked: tail the running container's logs during a
-failed retrieval, see the raw `(404) when calling the HeadObject operation`
-from boto3, inspect the deployed `provider.py` source to confirm
-`_extract_s3_key` behavior, then independently construct path-style vs.
-virtual-hosted-style requests to see which DigitalOcean responds to.
-
-### Orphan file cleanup as follow-on
-
-During reconciliation, 49 objects in the bucket had no matching `file` row
-(true S3-level orphans from pre-migration deleted chats) and 112 `file` rows
-had no surviving chat/KB reference (true DB-level orphans). Both classes were
-cleaned up during this session's post-migration pass, and an automated orphan
-sweep (§5 of `RETENTION.md`) now runs daily to keep the bucket and DB in sync
-going forward.
-
-### Prevention
-
-For any future bucket migration:
-
-1. **Migrations must update DB references in the same transactional scope as
-   object copies**, or at minimum in the same runbook step. Decoupling the two
-   is how bug 2 happened.
-2. **Storage config should be validated against physical layout** after any
-   change. A simple smoke test (upload a file, retrieve it, check the object
-   key in the bucket matches the DB path) catches bug 1 immediately.
-3. **`S3_ENDPOINT_URL` for DigitalOcean Spaces should always be the region
-   endpoint** (`https://<region>.digitaloceanspaces.com`), never a
-   bucket-hostname endpoint. Bucket goes in the `S3_BUCKET_NAME` env var; the
-   endpoint stays generic. DO's documentation shows both forms and does not
-   warn that using both together causes double-prefixing.
-
----
+See the [Spaces migration post-mortem](evidence/spaces-migration.md) before changing object storage.
 
 ## 7. Synchronization Workflow
 

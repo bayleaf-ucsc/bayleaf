@@ -231,7 +231,7 @@ wellKnownRoutes.get('/opencode/config', async (c) => {
 sandboxWellKnownRoutes.get('/opencode/config', async (c) => {
   const key = c.req.header('Authorization')?.replace(/^Bearer\s+/i, '').trim();
   if (!key?.startsWith('sk-bayleaf-') || key.startsWith('sk-bayleaf-grant-')) {
-    return c.json({ error: 'A personal owner key is required.' }, 401);
+    return c.json({ error: 'An API key is required. Sign in with UCSC at https://api.bayleaf.dev/ to get one.' }, 401);
   }
   const authError = await authenticateRemoteConfig(c);
   if (authError) return authError;

@@ -18,7 +18,7 @@ Web-based chat services offer you consistent access to your conversations across
 
 - Capability: Browser-based chat interfaces usually can't access files on your computer, so conversations often remain speculative and ungrounded until you copy-paste or drag in files that might be relevant to the conversation.
 
-Many browser-based chat services (including BayLeaf Chat) offer Web Search and Code Sandbox features that trade some privacy for improved capability. When you enable Web Search, the agent may use a third-party search engine to look up terms and phrases from your conversation, leaking personal details beyond just your chat provider. When you enable the Code Sandbox, the agent may communicate with third-party services in a much more open-ended way, potentially exfiltrating your sensitive data in bulk. On BayLeaf Chat, Web Search and Code Sandbox are features that you opt into on a per-message basis, and you can delay enabling them until they seem specifically needed.
+BayLeaf Chat offers the Web Context and Code Sandbox toolkits in the composer. Web Context can send search terms to Tavily. Code Sandbox lets an agent run programs that can send data to other sites. A toolkit selection applies to the current chat and can stay enabled on later messages. Enable it when needed and turn it off in the composer when you're done.
 
 
 ### Logging In
@@ -27,6 +27,10 @@ In your browser, visit <https://chat.bayleaf.dev/>. If this is your first time v
 
 > Sign in to BayLeaf (Open WebUI)\
 > 🔑 Continue with UCSC
+
+Chat works on or off campus. Sign in with an identity that supplies a `ucsc.edu`
+email; another institution’s identity will be refused. Without a UCSC account,
+you can still use [Pouch](https://pouch.bayleaf.dev/) for files and local models.
 
 [Open WebUI](https://github.com/open-webui/open-webui) is the open-source software we run to operate our chat services. It doesn't provide inference services on its own. It's just, as the name suggests, a web-based user interface for accessing inference services that the BayLeaf platform obtains from other providers.
 
@@ -58,7 +62,7 @@ The answer to "What's BayLeaf?" probably doesn't look like the one you'd get fro
 
 Now try asking a much more specific question like "What programming language is BayLeaf written in?" The model likely won't answer right away. You might see a thinking (also called reasoning) block you can expand to see an internal note from the agent like: "I don't know; could check repo but web-search skill available this turn? Skills are listed as available – I can load web-search skill." After that thought, it might visibly reply, "My self-knowledge doesn't include that, but I could [...]" Then you might see it use the `view_skill` tool to look up a skill called `web-search`. The result of that operation is another (hidden by default) block of text (also written by me) explaining to the agent what our Web Context toolkit is and how and when to guide the user to enable it. At this stage, you might even see another thinking block: "The skill says it requires enabling in the UI; I don't have an actual search tool callable here. So I can't check. Be honest." Finally, it'll compose the main message replying to you, explaining that while it can't look up the information directly, it could if you followed the on-screen instructions to enable a specific toolkit. It might close: "If you flip on Web Context, I'll pull the GitHub repo and give you a language breakdown from the actual source."
 
-If you are done with this conversation, you can start a new one or just close the window and walk away. If you want to erase the existence of this conversation, you can use the Delete option for it in the sidebar. On BayLeaf Chat, these are not the soft deletions you might expect from other browser-based chat providers. Deleted conversations are permanently removed from our database and no longer accessible by the operator (me).
+If you are done with this conversation, you can start a new one or close the window. The sidebar’s Delete option removes the conversation from the live database. DigitalOcean recovery copies can retain the deleted rows for seven more days. Unreferenced attachments remain until the next eligible daily sweep after they are 24 hours old. See [Chat retention](chat/RETENTION.md).
 
 ### Toolkits
 
@@ -84,10 +88,8 @@ A few things to know about this rather open-ended sandbox feature:
 
 - Files created in your sandbox persist across chats. This can be useful, but the convenience might tempt you to store things in the sandbox that would be better stored on your own physical device.
 - New sandboxes reserve 1 vCPU (bursting to 2), with 2 GiB RAM and a 10 GiB disk cap. Imported sandboxes keep their previous allocations.
-- It gets sleepy: After a period of inactivity, the sandbox pauses. Files and running processes are preserved, but programs cannot make progress until the sandbox resumes.
-- It makes it easy to make potentially serious mistakes: If you ask the agent to launch a service like VS Code, it will give you a temporary link to a full-fledged software development environment, including a full-access command-line terminal. If someone else gets this link (because you accidentally pasted it somewhere or someone read it off your screen in a video chat), they'll have the same access to your sandbox data as you and your agents do.
-
-> Just a day after I wrote the scary text above, I decided to close that specific security hole. Links given out to sandbox services can only be followed by the logged-in user who created them now. Just because I've locked that particular [footgun](https://en.wiktionary.org/wiki/footgun) in the cabinent doesn't mean there aren't others to play with, however. You can get into almost as much trouble with the sandbox as you can with your personal computer, so be careful.
+- A sandbox pauses after about one idle hour or 24 hours of continuous running. Pausing freezes programs and keeps their state. Stopping explicitly ends programs and keeps files.
+- Links to managed apps such as VS Code are private to your signed-in account. Chat and the API can also create public preview links: anyone holding one can open the exposed app. Keep terminals and editors private.
 
 You can delete a sandbox from the BayLeaf API dashboard. Deletion permanently removes its files and histories. BayLeaf also deletes eligible paused or stopped workspaces after a longer period of inactivity. See the [retention policy](api/RETENTION.md) for the current settings. To provision a replacement, start an app that provisions workspaces at [BayLeaf Sandboxes](https://sandbox.bayleaf.dev/) or use the sandbox API. Chat's Lathe tool can resume an existing workspace.
 
@@ -231,7 +233,7 @@ In my own BayLeaf project folder (remember, I'm the BayLeaf operator and develop
 ```yaml
 ---
 name: bayleaf-ops-router
-description: Operations playbooks for the BayLeaf platform (Chat at chat.bayleaf.dev, API at api.bayleaf.dev). Use when the user mentions Dependabot or dependency bumps for the API, upgrading Open WebUI, changing the LLM behind Basic or Help, editing system prompts or tools in prod, accessibility evidence or VPAT recordings, privacy notice changes, bumping spin-off modules like Lathe, adding a new service facet, or running the prod-to-repo backup/reconcile procedure.
+description: Operations playbooks for the BayLeaf platform (Chat at chat.bayleaf.dev, API at api.bayleaf.dev). Use when the user mentions Dependabot or dependency bumps for the API, upgrading Open WebUI, changing the LLM behind Basic or Help, editing system prompts or tools in prod, accessibility evidence or VPAT recordings, privacy notice changes, bumping spin-off modules like Lathe, adding a new way to use BayLeaf, or running the prod-to-repo backup/reconcile procedure.
 ---
 ```
 
@@ -287,7 +289,7 @@ Your `AGENTS.md` files and `SKILL.md` files are largely portable across harnesse
 
 ### Web Context and Code Sandbox, at the API Level
 
-The BayLeaf API wraps access to the Tavily search engine and the Daytona sandbox provider. These are the services that power the Web Context and Code Sandbox toolkits in BayLeaf Chat.
+The BayLeaf API provides access to Tavily for search and Daytona for sandboxes. They also power the Web Context and Code Sandbox toolkits in BayLeaf Chat.
 
 If you want the agent running on your computer to manipulate the sandbox used in BayLeaf Chat (so you can continue your project away from your laptop, perhaps from your phone's browser), you might direct your agent to upload files to the sandbox via the BayLeaf API.
 
@@ -327,6 +329,6 @@ OpenCode Web is the browser interface built into OpenCode, the same harness Open
 
 There are a few differences from Muse and Dots. There are no cute characters, and instead of one never-ending conversation, you get the project-rooted threads described earlier. The advice about `AGENTS.md` files and skills still applies: you and your agents can accumulate working instructions, save useful context, and pick things up in fresh conversations. This lets you assemble your own constellation of *claw-like* agents, borrowing the nickname from systems like OpenClaw that combine tools, persistent context, and ongoing responsibilities.
 
-The biggest limitation is that your BayLeaf agents need their sleep. Private browser links last up to 24 hours. If a link expires or the sandbox pauses, return to BayLeaf Sandboxes to reopen it. Workspaces pause after a period of inactivity. Files, conversation history, and running processes survive a pause, but tasks cannot run while paused and schedules cannot wake the workspace. BayLeaf deletes eligible paused or stopped workspaces after a longer period of inactivity. This is useful for leaving an agent working while you go to class, but it isn’t a 24-hour, always-on experience. As with the Code Sandbox described above, I can access the sandbox’s stored data, and you should export important work rather than rely on the sandbox as its only home.
+Private managed-app links last up to 24 hours. If a link expires or the sandbox pauses, return to BayLeaf Sandboxes to reopen it. Files, conversation history and processes survive a pause, but tasks cannot run and schedules cannot wake the sandbox while paused. An explicit stop ends programs. BayLeaf deletes eligible paused or stopped sandboxes after 30 days without Daytona-recorded activity. I can access the sandbox’s stored data; download important work before that deadline.
 
 BayLeaf isn’t trying to clone every fashionable new product in the AI industry. I do want it to offer enough of the capabilities people actually use that leaving those commercial services feels realistic. If there’s something you like doing with one of them, [talk to me, Adam Smith](SUPPORT.md), about it. We might be able to support something similar by assembling interchangeable pieces of open-source software, and you might help us figure out what BayLeaf should offer next.

@@ -166,6 +166,7 @@ class CanvasToolsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(localize("2026-12-01T21:40:00Z"), "2026-12-01 13:40:00 PST")
 
     def test_metadata_matches_public_tools(self):
+        # pin: keep published metadata aligned with the current tool inventory.
         root = Path(__file__).parent
         meta = json.loads((root / "meta.json").read_text())
         tools = next(node for node in ast.parse((root / "tool.py").read_text()).body

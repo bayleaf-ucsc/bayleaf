@@ -13,7 +13,7 @@ const bundle = await build({ stdin: { contents: `
 const { renderSandboxPage, Hono, SERVICE_DEFS, managedSlot } = await import(
   `data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
 for (const key of ['port','root','slot']) assert.equal(new Set(Object.values(SERVICE_DEFS).map(def=>def[key])).size,Object.keys(SERVICE_DEFS).length);
-assert.equal(SERVICE_DEFS.ttyd.port,8794);
+assert.equal(SERVICE_DEFS.ttyd.port,8794); // pin: managed shell's reserved port
 assert.equal(SERVICE_DEFS.ttyd.credential,true);
 assert.ok(managedSlot('__ttyd'));
 // Hosted OpenChamber is retired: no definition, and its __browser slot is unmanaged.
@@ -56,7 +56,9 @@ const html = await page.text();
 assert.equal(page.status,200);
 assert.doesNotMatch(html,/collabmd/i,'retired collaborative editor is absent from discovery');
 assert.ok(!html.includes('browser-continue') && !html.includes('browser-stop'));
-assert.ok(html.includes('30 days are deleted') && html.includes('same sandbox files'));
+// sandbox:deletion-rule-visible: signed-in owners see the clock before opening an app.
+assert.match(html.split('Apps you can open')[0], /deleted after 30 days without recorded activity/i);
+assert.ok(html.includes('same sandbox files'));
 assert.ok(!/<details[^>]*\sopen(?:\s|>)/.test(html),'SSR diagnostics start collapsed');
 const scripts=[...html.matchAll(/<script nonce="([^"]+)">([\s\S]*?)<\/script>/g)];
 assert.equal(scripts.length,1);

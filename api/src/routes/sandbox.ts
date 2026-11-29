@@ -2,7 +2,7 @@
  * Sandbox Route Handlers
  *
  * Proxies sandboxed code execution and file operations to the sandbox
- * provider (Daytona). Sandbox access requires a personal BayLeaf API key;
+ * provider (Daytona). Sandbox access requires an API key;
  * keyed users get persistent sandboxes identified by email.
  *
  * Keyed users' sandbox IDs are cached in D1 (daytona_sandbox_id column)
@@ -69,7 +69,7 @@ sandboxRoutes.use('/expose', async (c, next) => {
   c.header('Cache-Control', 'no-store');
   const auth = await resolveAuth(c);
   if (auth instanceof Response) return auth;
-  if (auth.isCampusMode || !auth.userEmail) return c.body('Personal API key required.', 403);
+  if (auth.isCampusMode || !auth.userEmail) return c.body('API key required.', 403);
   await next();
 });
 sandboxRoutes.use('/expose', bodyLimit({ maxSize: 65536,
@@ -109,7 +109,7 @@ sandboxRoutes.openapi(exposeRoute, async (c) => {
   if (!previewsEnabled(c.env)) return c.json({ error: { message: 'Preview service disabled.', code: 503 } }, 503);
   const auth = await resolveAuth(c);
   if (auth instanceof Response) return auth as any;
-  if (auth.isCampusMode || !auth.userEmail) return c.json({ error: { message: 'Personal API key required.', code: 403 } }, 403);
+  if (auth.isCampusMode || !auth.userEmail) return c.json({ error: { message: 'API key required.', code: 403 } }, 403);
   try {
     const sandbox = await lookupSandboxInfo(auth.userEmail, c.env);
     if (sandbox?.state !== 'started') return c.json({ error: { message: 'Start your sandbox and HTTP service before exposing it.', code: 409 } }, 409);
@@ -131,13 +131,13 @@ sandboxRoutes.openapi(createRoute({
   summary: 'Revoke a sandbox preview', security: [{ Bearer: [] }],
   request: { params: SandboxExposeSlotSchema },
   responses: { 204: { description: 'Revoked, or no such preview owned by caller' },
-    401: { description: 'Invalid or missing user API key' }, 403: { description: 'Personal API key required' },
+    401: { description: 'Invalid or missing user API key' }, 403: { description: 'API key required' },
     503: { description: 'Preview service disabled' } },
 }), async (c) => {
   if (!previewsEnabled(c.env)) return c.body('Preview service disabled.', 503);
   const auth = await resolveAuth(c);
   if (auth instanceof Response) return auth as any;
-  if (auth.isCampusMode || !auth.userEmail) return c.body('Personal API key required.', 403);
+  if (auth.isCampusMode || !auth.userEmail) return c.body('API key required.', 403);
   if (!await revokeUserPreview(c.env, auth.userEmail, c.req.valid('param').slot)) return c.body('Preview revocation unavailable.', 503);
   return c.body(null, 204);
 });
@@ -211,7 +211,7 @@ const execRoute = createRoute({
   summary: 'Execute a command',
   description:
     'Runs a bash command in a sandboxed Linux environment. ' +
-    'Requires a personal BayLeaf API key (`sk-bayleaf-...`). Campus Pass does not include sandbox access. ' +
+    'Requires an API key (`sk-bayleaf-...`). Campus Pass does not include sandbox access. ' +
     'The persistent sandbox survives across requests. ' +
     'Commands run with `set -e -o pipefail` and a 120-second timeout. ' +
     'The sandbox is a full Debian-based Linux environment with network access.',
@@ -245,7 +245,7 @@ const execRoute = createRoute({
       content: { 'application/json': { schema: ApiErrorSchema } },
     },
     403: {
-      description: 'Sandbox execution requires a personal BayLeaf API key',
+      description: 'Sandbox execution requires an API key',
       content: { 'application/json': { schema: ApiErrorSchema } },
     },
     502: {
@@ -264,7 +264,7 @@ sandboxRoutes.openapi(execRoute, async (c) => {
   if (auth.isCampusMode || !auth.userEmail) {
     return c.json({
       error: {
-        message: 'Sandbox execution requires a personal BayLeaf API key. Provision one free at https://api.bayleaf.dev/.',
+        message: 'Campus Pass does not include sandbox access. Sign in with UCSC at https://api.bayleaf.dev/ for a free API key.',
         code: 403,
       },
     }, 403);
@@ -571,7 +571,7 @@ const pokeRoute = createRoute({
     'Refreshes the sandbox\'s inactivity timer so it does not pause when idle ' +
     '(new sandboxes: 1 hour). A paused sandbox resumes with its processes intact; a stopped ' +
     'one wakes from stopped with files kept and processes ended. So a poke both wakes a sleeping sandbox and keeps a running one awake, ' +
-    'and is cheaper than a no-op `exec`. With a personal API key it creates a sandbox if none ' +
+    'and is cheaper than a no-op `exec`. With an API key it creates a sandbox if none ' +
     'exists; a sandbox credential (its own machine only) or BayLeaf dashboard session never creates one.',
   security: [{ Bearer: [] }, { BrowserSession: [] }] as Record<string, string[]>[],
   responses: {
@@ -613,7 +613,7 @@ sandboxRoutes.openapi(pokeRoute, async (c) => {
 
   try {
     // Guest credentials and dashboard sessions wake only an existing machine
-    // (guests only their own); a personal key keeps poke's create-capable path.
+    // (guests only their own); an API key keeps poke's create-capable path.
     if (owner.boundId || owner.session) {
       const existing = await ownedMachine(owner, c.env);
       if (!existing) return c.json({ error: { message: 'No sandbox found.', code: 404 } }, 404) as any;

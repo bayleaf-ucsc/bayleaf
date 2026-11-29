@@ -290,7 +290,7 @@ export function enforceGrantModel(c: Context<AppEnv>, body: Record<string, unkno
     return grantError(c, 'insufficient_scope', 'This backend supports /v1/chat/completions, not /v1/responses.', 403);
   // OpenRouter fallback/routing extensions must not override the chosen model.
   if (['models', 'route', 'plugins'].some(key => key in body))
-    return grantError(c, 'insufficient_scope', 'Model fallbacks, routing overrides, and provider plugins are unavailable with temporary inference tokens.', 403);
+    return grantError(c, 'insufficient_scope', 'Model fallbacks, routing overrides, and provider plugins are unavailable with app tokens.', 403);
   return null;
 }
 

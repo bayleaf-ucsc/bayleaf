@@ -1,6 +1,8 @@
 # Rooms addendum: Yjs rooms (codec "yjs")
 
-Status: DRAFT (issue #159). Not deployed. Extends rooms-v2.md.
+Status: reference contract for the deployed Yjs Rooms protocol (issue #159).
+Extends [rooms-v2.md](rooms-v2.md); the deployed
+[guide](https://api.bayleaf.dev/docs/rooms.md) is maintained in `api/src/routes/docs.ts`.
 
 For co-editing (shared text, rich text, outlines, whiteboards) create the room
 with a codec, and use BayLeaf's provider instead of writing your own:

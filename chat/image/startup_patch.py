@@ -29,6 +29,28 @@ def replace_once(source, old, new):
     return source.replace(old, new)
 
 
+def explain_oauth_domain_refusal(source):
+    # Only rewrite the refusal immediately after the domain gate. Leave all
+    # other OAuth failures and authorization decisions to Open WebUI.
+    gate = (
+        "                and email.split('@')[-1] not in auth_config.OAUTH_ALLOWED_DOMAINS\n"
+        "            ):\n"
+        "                log.warning(f'OAuth callback failed, e-mail domain is not in the list of allowed domains: {user_data}')\n"
+    )
+    generic = "                raise HTTPException(400, detail=ERROR_MESSAGES.OAUTH_LOGIN_FAILED)\n"
+    reason = (
+        "BayLeaf Chat requires a UCSC identity with a ucsc.edu email, on or off campus. "
+        "Try signing in again and choose UC Santa Cruz. "
+        "Without a UCSC identity, you can use Pouch for files and local models: https://pouch.bayleaf.dev/."
+    )
+    explained = f"                raise HTTPException(400, detail={reason!r})\n"
+    if source.count(gate) != 1:
+        raise ValueError("unsupported_oauth_domain_gate")
+    if gate + explained in source:
+        return source
+    return replace_once(source, gate + generic, gate + explained)
+
+
 def patched_sources():
     metrics = minimized_source((HERE / "upstream/metrics.py").read_text())
     metrics = replace_once(metrics, "from fastapi import FastAPI, Request", "from fastapi import FastAPI, Request\nfrom .bayleaf_runtime import bounded_engine, gauge_value, quiet_exporter_logs, WindowedHttpMetricExporter, MinimizedMetricsMiddleware")
@@ -63,6 +85,10 @@ def patch(backend):
             raise ValueError("installed_source_hash_mismatch")
     outputs["bayleaf_source_policy.py"] = (HERE / "source_policy.py").read_bytes()
     outputs["bayleaf_runtime.py"] = (HERE / "runtime.py").read_bytes()
+    oauth = backend / "open_webui/utils/oauth.py"
+    oauth_source = oauth.read_bytes()
+    replaced_oauth = explain_oauth_domain_refusal(oauth_source.decode()).encode()
+    compile(replaced_oauth, str(oauth), "exec")
     for name, data in outputs.items():
         path = destination / name
         if name.startswith("bayleaf_") and path.exists() and path.read_bytes() != data:
@@ -76,6 +102,10 @@ def patch(backend):
         temporary = path.with_suffix(".bayleaf-tmp")
         temporary.write_bytes(data)
         temporary.replace(path)
+    if replaced_oauth != oauth_source:
+        temporary = oauth.with_suffix(".bayleaf-tmp")
+        temporary.write_bytes(replaced_oauth)
+        temporary.replace(oauth)
 
 
 def validate_environment():

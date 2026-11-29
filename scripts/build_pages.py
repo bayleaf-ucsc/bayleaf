@@ -159,7 +159,7 @@ def build(source: Path, output: Path, feed_url: str, post_count: int) -> None:
 
     if output.exists():
         shutil.rmtree(output)
-    shutil.copytree(source, output)
+    shutil.copytree(source, output, ignore=shutil.ignore_patterns("JOURNEYS.md"))
     replace_section(output / "index.html", POSTS_START, POSTS_END,
                     render_recent_posts(fetch_recent_posts(feed_url, post_count)))
     replace_section(output / "index.html", MODELS_START, MODELS_END,

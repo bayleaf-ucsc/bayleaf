@@ -14,6 +14,7 @@ skip it during normal work.
 
 | Situation | Playbook |
 |---|---|
+| Creating or maintaining journey maps and need-anchored tests | `playbooks/journey-mapping.md` |
 | Launching or maintaining the local operator telemetry dashboard | `../bayleaf-operator-dashboard/SKILL.md` (dedicated skill) |
 | Reproducing desktop OpenChamber onboarding failures or qualifying installation/login across platforms | `playbooks/desktop-onboarding-smoke.md` |
 | Maintaining BayLeaf Sandbox, its hosted plugin/tools/skills, browser workspace, or application pins | `playbooks/maintain-sandbox.md` |

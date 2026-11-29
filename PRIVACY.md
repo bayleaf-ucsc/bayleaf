@@ -34,12 +34,14 @@ ITS-operated or ITS-supported one.
   `bayleaf-inboxes.dev` deliberately stores received email and webhook content in
   a dedicated Cloudflare R2 bucket and bounded metadata/search text in a separate
   D1 database. This is **not zero-data-retention storage or zero operator access**:
-  the administrator and provider can technically access stored content. Raw mail
-  includes provider/sender headers such as `Received`; HTTP paths, queries, bodies
+  the administrator and Cloudflare can technically access stored content. Raw mail
+  includes mail-server and sender headers such as `Received`; HTTP paths, queries, bodies
   and other headers can contain personal data or secrets. Selected authentication,
   cookie and network headers are redacted/dropped for HTTP, not a general secret
-  scrubber. Write credentials are hashed, shown once and revocable; email sender
-  identity is not yet verified. Arrivals never trigger inference, forwarding,
+  scrubber. Write credentials are hashed, shown once and revocable. New email
+  inboxes can require a verified DKIM signature from an allowed domain, optionally
+  pinned to a selector. This verifies domain signing authority; the individual
+  sender’s identity remains unverified. Arrivals never trigger inference, forwarding,
   replies or agent execution. Authenticated campus owners have had access since
   October 21, 2026; the remaining qualification tests are accepted limitations
   (see [Inboxes qualification](inbox/QUALIFICATION.md)). See
@@ -91,8 +93,9 @@ ITS-operated or ITS-supported one.
 - **Identity (Chat and API):** CruzID, email, and display name from CILogon at
   sign-in. The email is used to identify your account, route you to the right
   groups, and (for the API) tag upstream requests for per-user rate limiting.
-- **Conversations (Chat only):** messages, attachments, and chat metadata are
-  stored in BayLeaf Chat's encrypted PostgreSQL database so you can return to
+- **Conversations (Chat):** messages and chat metadata are stored in encrypted
+  DigitalOcean PostgreSQL; attachment bytes are stored separately in DigitalOcean
+  Spaces. This storage lets you return to
   past conversations. They are accessible only to you and the system
   administrator. The administrator may occasionally run an aggregate usage
   analysis ([`chat/analysis/clio-gist`](chat/analysis/clio-gist/README.md)):
@@ -100,8 +103,16 @@ ITS-operated or ITS-supported one.
   each conversation, and the administrator reads cluster-level descriptions of
   what BayLeaf is used for. The conversation export and intermediate files are
   deleted within 30 days.
+- **Pouch:** sessions, files and settings are stored in this browser, with no
+  BayLeaf copy. They remain until you erase them or the browser clears its
+  storage. A mounted folder or export is a separate copy on your device.
+  Transformers.js runs inference in the browser; Localhost sends plaintext to
+  your local model server, whose storage settings you control. BayLeaf Sealed
+  sends encrypted inference to Tinfoil and exposes request metadata to BayLeaf.
+  An approved `bayleaf` command can send content outside Pouch, where the
+  destination’s retention applies. See [what Pouch stores and sends](pouch/README.md).
 - **Sandbox files (Chat and API, opt-in):** if you use the Code Sandbox, files
-  you create live inside a per-user Daytona VM. There is no persistent volume
+  you create live inside your Daytona sandbox. There is no persistent volume
   backing it: deleting the sandbox is final.
 - **Browser sandbox (managed agents, opt-in):** the sandbox-credential revision
   (issue #90, rollout pending) gives your machine a separate credential held in
@@ -111,12 +122,12 @@ ITS-operated or ITS-supported one.
   your allowances. Daytona can access the credential and proxy-processed traffic;
   Sealed request content retains its application-layer encryption and attestation.
   Sandbox access has its own revocation control and survives revocation of your
-  ordinary API key. Deletion/revocation invalidates access immediately in BayLeaf;
+  API key. Deletion/revocation invalidates access immediately in BayLeaf;
   owned Daytona secrets are deleted by retryable cleanup. Existing installations
-  retain managed ordinary-key copies until their services complete migration. Agent
+  retain managed API key copies until their apps complete migration. Agent
   conversations, configuration, and files persist there and are accessible to
   programs running as you and to the platform operator. Browser-access deadlines
-  do not erase that history. Inference uses the standard ZDR provider path;
+  do not erase that history. Inference uses Standard through OpenRouter;
   this does not make sandbox storage zero-retention or zero-operator-access.
 - **Transient previews (Chat and API, experimental and opt-in):** opening a
   public or private sandbox URL sends application traffic through Cloudflare to
@@ -175,7 +186,7 @@ ITS-operated or ITS-supported one.
 - **Web search and page fetch (Chat and API):** queries and URLs you ask
   BayLeaf to look up are forwarded to Tavily and not retained by BayLeaf.
   Tavily does not receive your identity.
-- **Model artifact downloads (API, keyless):** the
+- **Model artifact downloads (API, no key required):** the
   [HF artifact gateway](api/HF-GATEWAY.md) at `api.bayleaf.dev/hf/` serves
   operator-approved public model files without a key or sign-in. To answer each
   request, BayLeaf and Cloudflare process request metadata such as your IP
@@ -191,7 +202,7 @@ ITS-operated or ITS-supported one.
   public-page arrivals, native Open WebUI aggregate metrics, aggregate deletion-job
   summaries, summaries of existing synthetic monitoring probes, and aggregated
   sandbox lifecycle transitions. Metrics also include organization-level sandbox
-  resource usage and quota gauges. Arrivals store
+  resource usage and limit gauges. Arrivals store
   only the destination service, collector-assigned time, referring hostname
   (or unknown), and a coarse network location: campus-network, other-network or
   unknown. The collector transiently compares Cloudflare's connecting IP with
@@ -240,7 +251,11 @@ version-controlled alongside the code that enforces them:
   **30 days** after their last activity (since 2026-11-14, previously 90 days;
   applied the same day it was announced, without a grace period). Unreferenced uploads are swept daily
   once at least **24 hours** old; deleting a conversation does not itself delete
-  its attachments. Chat account rows, including profiles and settings, are
+  its attachments. An unreferenced upload may remain until the next eligible
+  daily sweep (normally within about 48 hours of conversation deletion).
+  DigitalOcean database recovery copies can retain deleted rows for up to
+  [**seven days**](https://docs.digitalocean.com/products/databases/postgresql/how-to/restore-from-backups/)
+  after removal from the live database. Chat account rows, including profiles and settings, are
   scheduled for deletion after **18 calendar months** without activity, measured
   from the later of account creation and last authenticated activity. Temporary
   chats count as activity; a connected browser can also keep an account active.
@@ -267,7 +282,7 @@ version-controlled alongside the code that enforces them:
   storage writes that finish late; these records contain no owner, address or
   message content. D1 Paid recovery history may retain deleted database metadata
   and indexed text for **30 days**. Senders and downloading clients have their own
-  copies. Account retirement/recovery integration remains a campus-rollout gate;
+  copies. Account retirement and recovery still have qualification gaps;
   this is verified live-store cleanup, not literal erasure of every trace.
   **Deployed retirement hardening:** separate API and inbox retirement records
   retain opaque account generations and retirement/retry/acknowledgement timestamps
@@ -341,11 +356,12 @@ version-controlled alongside the code that enforces them:
 ## Your controls
 
 - **Delete on demand.** In Chat, *Settings → Data Controls* lets you delete
-  individual conversations or all of them. In the API dashboard you can revoke
+  individual conversations or all of them from the live database; the attachment
+  sweep and database recovery window above still apply. In the API dashboard you can revoke
   your key and destroy your sandbox. Room owners can revoke room links or delete
   a room through the API; any link holder can export a room first.
 - **Export.** *Settings → Data Controls → Export Chats* in the Chat interface
-  gives you a JSON dump of everything BayLeaf holds for you.
+  gives you a JSON export of your chats.
 - **Records hold.** If you are subject to a litigation hold, audit, or CPRA
   request, contact the operator to place a hold on your conversations and accounts
   until it is lifted (see [Chat retention policy §3](chat/RETENTION.md#3-records-hold)

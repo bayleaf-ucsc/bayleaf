@@ -23,13 +23,20 @@ MAPS = {
     "inbox": "inbox/JOURNEYS.md",
     "rooms": "rooms/JOURNEYS.md",
     "pouch": "pouch/JOURNEYS.md",
+    "landing": "landing/JOURNEYS.md",
+    "commons": "commons/JOURNEYS.md",
 }
 # Upstream maps, as vendored slug lists (comments start with #).
 EXTERNAL = {
     "lathe": "chat/tools/lathe/journeys.slugs",
 }
 # Other files that cite stories but define none.
-CITING = ["LANGUAGE.md"]
+CITING = [
+    "LANGUAGE.md", "api/scripts/test-campus-pass.mjs", "api/scripts/test-docs.mjs",
+    "api/scripts/harness-grants.mjs", "sandbox/test-worker.mjs", "api/scripts/test-sandbox-policy.mjs",
+    "pouch/test/boot-browser.mjs", "pouch/test/controlplane-node.mjs", "chat/test_rate_limit_filter.py",
+    "chat/image/test_oauth_border.py",
+]
 SLUG = re.compile(r"^\s*- (?:~~)?\*\*([a-z0-9][a-z0-9-]*)\*\*", re.M)
 POSITIONAL = re.compile(r"^\s*- ([A-Z]{1,3}[0-9]+[a-z]?) ", re.M)
 # Capture the whole candidate (including stray - or _) so a typo cannot hide behind a valid prefix.

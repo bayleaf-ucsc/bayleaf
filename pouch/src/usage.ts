@@ -145,9 +145,10 @@ export function resetText(d: Date | null | undefined) {
 export function exhaustedText(s: Allowance) {
   const at = resetText(s.resetsAt);
   const when = at ? ` It resets at ${at} (your time).` : ' It resets daily.';
+  const available = ' You can still work with your files and use a local model if one is set up.';
   return s.mode === 'campus'
-    ? `This network's shared Campus Pass allowance is used up for today.${when} Signing in gives you your own allowance.`
-    : `Today's BayLeaf Sealed allowance for your key is used up.${when}`;
+    ? `This network's shared Campus Pass allowance is used up for today.${when} Signing in gives you your own allowance.${available}`
+    : `Your API account's BayLeaf Sealed allowance is used up for today.${when}${available}`;
 }
 
 // The rail's Usage icon (a small bar and the number left) and the

@@ -110,7 +110,7 @@ Exits:
 
 ### 1. Arrive (platform: Arrive)
 - **campus-sign-in** ?: "Continue with UCSC" leads through CILogon and campus Duo back to Chat; the password never reaches BayLeaf, and BayLeaf learns only what the consent screen shows. serves: journey:oncampus-no-setup. (DESIGN.md §1 OAuth; GETTING-STARTED "Logging In"; the probe injects a session and skips login)
-- **non-campus-told-why** ?: someone whose asserted email is not exactly `ucsc.edu` is refused on every sign-in, and is told why and where else to go. serves: journey:offcampus-way-in. (domain gate in DESIGN.md §1; the refusal wording is unaudited)
+- **non-campus-told-why** ok (local callback branch): Chat works off campus for UCSC identities. The guarded image explains a non-UCSC identity refusal, including how to retry and where to work without an account. serves: journey:offcampus-way-in. (`image/test_oauth_border.py`; live sign-in readback pending image release)
 - **course-agent-waiting** ?: an enrolled student signing in for the first time finds the course agent already in their model list, with nothing to do. serves: journey:course-fit-without-operator. (DESIGN.md §1b placeholder merge)
 - **chat-on-phone** ?: Chat works on a phone and installs as a home-screen app. serves: journey:arrive-on-phone. (USE-CASES "funding opportunity"; no phone test)
 - **chat-accessible** ?: sign-in, the composer, the sidebar and toolkit toggles work by keyboard and screen reader. serves: journey:arrive-accessibly. (politics/VPAT-chat.md, chat/vpat-recordings/; not rerun per upgrade)
@@ -129,7 +129,7 @@ Exits:
 - **context-before-heavy-lifting** ?: for graded or policy-bound work, Basic asks for the rubric, assignment or AI policy first, and just helps on low-stakes tasks. serves: journey:first-class-task, journey:verify-before-relying. (Basic prompt and Student role context; no test)
 - **conversation-is-editable** ?: users edit their own and the assistant's messages, branch and move between branches, and see token counts and cost, practising context work that vendor apps hide. serves: journey:explain-agent-behavior. also: Shape (upstream Open WebUI; DESIGN.md note from Adam)
 - **off-the-record-chat** ?: a temporary chat is not saved, and the agent knows and says so when it matters. serves: journey:history-difference-in-context, journey:borrowed-computer-no-trace. (per-request storage context; no test)
-- **limit-reached-says-when** ?: hitting the request limit says how long to wait, and the rejected request does not count. serves: journey:allowance-visible. (rate limiter; message names one model although the limit pools all models)
+- **limit-reached-says-when** ok (local filter): the refusal names the Chat account, the pooled limit across models, the wait, and continuing access to saved chats. serves: journey:allowance-visible. (`test_rate_limit_filter.py`; live toast unqualified)
 - **allowance-before-limit** gap: a user can see how much of their request allowance remains before hitting it, and what the limit is for (sufficiency, cost). serves: journey:allowance-visible.
 
 ### 4. Ground (platform: Cross borders, Deepen)
@@ -317,14 +317,9 @@ here; not changed.
   requires campus Duo; it is not the keyless path.
 - journey:course-fit-without-operator is marked **?**. For the "without
   operator" part it is a **gap** (see (a)).
-- journey:allowance-visible notes Chat wording as unaudited. Audited: a
-  wait-time error exists, no meter, so **gap** for Chat.
-- GETTING-STARTED.md (not the platform map, but cited by it) says sandbox links
-  "can only be followed by the logged-in user". DESIGN.md says public access
-  exists and the model may choose it, an accepted risk. It also says deleted
-  chats are "no longer accessible by the operator"; backups and the up-to-48-hour
-  attachment window qualify that. It calls toolkit opt-in "per-message"; Open
-  WebUI's tool selection appears to persist per chat (worth verifying).
-- chat/DESIGN.md §3 says missing-sandbox errors point to the API dashboard; the
-  recorded valve message points to Sandboxes and a managed app. Doc drift
-  inside Chat.
+- journey:allowance-visible: the local filter names the wait and the pooled
+  request limit. There is still no before-limit meter.
+- GETTING-STARTED.md distinguishes private managed links from public preview
+  links, and Chat deletion from database recovery and attachment cleanup.
+  Open WebUI’s composer keeps toolkit selections per chat. The missing-sandbox
+  valve and DESIGN.md point to Sandboxes for creation.

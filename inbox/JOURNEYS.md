@@ -51,7 +51,7 @@ Exits:
 `Decide → Create → Hand out → Receive while away → Notice → Read → Act on → Clean up and leave`
 
 ### 1. Decide (platform: Trust, Cross borders)
-- **storage-boundary-before-creation** ?: before creating anything, the owner (or their agent) is told that inboxes store what senders send, outside zero data retention, readable by the operator and provider, and not for password resets, banking, health or student records. serves: journey:storage-stated-truly, journey:participant-exposure-known. (PRIVACY.md, facade `INBOX_WORKFLOW`, skill "When to offer one", create tool description; no test asserts this text)
+- **storage-boundary-before-creation** ok (published guide response in workerd): before the workflow describes creation, it names Cloudflare R2 and D1, operator and Cloudflare access, and 90 days from receipt. serves: journey:storage-stated-truly, journey:participant-exposure-known. (`api/scripts/test-docs.mjs`)
 - **limits-before-creation** ok: the owner can read effective quotas and remaining capacity before owning any inbox, from enforcement configuration rather than documentation defaults. serves: journey:allowance-visible. (inbox.test.mjs "discovers effective overrides"; test-inboxes.mjs limits gates; sandbox-plugin test.mjs limits payload)
 - **ownership-needs-a-key** ok: Campus Pass is refused with the reason that a network address is not an owner; app tokens cannot create. serves: journey:offcampus-way-in, journey:borders-named-consistently. (test-inboxes.mjs "Campus Pass does not establish ownership", insufficient_scope)
 - **no-inference-side-effects** ok: inbox-only use never provisions an inference key or spends inference allowance. serves: journey:allowance-visible. (test-inboxes.mjs and test-inboxes-e2e.mjs "No inference credentials")
@@ -160,6 +160,7 @@ Behaviors tested because the prototype has them, not because a need requires the
 - Terrain table, Inboxes row, "Reach: campus owners via the API": also senders (anyone, no account) and app-token holders bound to chosen inboxes. The reach is wider than the owner set, and the senders are the largest population.
 - Terrain table, "Teaches: L-env (workflows that run while you are away)": nothing *runs* while you are away; things *arrive*. The receiver deliberately runs nothing. Suggested wording: "L-env (receiving while away, separate from acting)" and add L-data (the clearest stored-content counterexample beside the API).
 - Factions: senders fit no faction. Either add them under Off-map terrain as a population or note that Upstream providers and Vendors include automated senders.
-- `PRIVACY.md` says "email sender identity is not yet verified", and the inbox skill says "Verified sender filtering remains unimplemented", while creation-only DKIM domain allowlists have been enabled since October 2026. Both should say that domain-level DKIM restriction exists as an opt-in and person-level identity does not. `PRIVACY.md` also calls account retirement "a campus-rollout gate" a few lines before describing it as deployed; that should read as an accepted limitation.
-- `QUALIFICATION.md` still lists a Nanobot adapter pin in its baseline table though Nanobot was retired 2026-11-04 (the header notes this; the table does not).
+- `PRIVACY.md` and the desktop skill distinguish the optional DKIM domain
+  restriction from verifying a person. The hosted sandbox plugin correction
+  needs its own release and parent pin update.
 - journey:storage-stated-truly evidence should cite `inbox/DESIGN.md` and the API's Inboxes OpenAPI narrative, which state the ZDR exception more precisely than PRIVACY.md's summary.

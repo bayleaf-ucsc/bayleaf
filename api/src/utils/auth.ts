@@ -74,7 +74,7 @@ export async function resolveAuth(
     }
     return c.json({
       error: {
-        message: 'API key required. On-campus users can omit the key or use "campus". Visit https://api.bayleaf.dev/ for a free personal key.',
+        message: 'Campus Pass works only on the UCSC campus network. Off campus, sign in with UCSC at https://api.bayleaf.dev/ to get a free API key.',
         code: 401,
       },
     }, 401);

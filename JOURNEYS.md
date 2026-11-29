@@ -137,11 +137,11 @@ store, and which literacy they demand or teach.
 |---|---|---|---|---|---|
 | **Landing** bayleaf.dev, blog, markdown docs | anyone | none | no | nothing | L-infra, L-data (claims) |
 | **Chat** chat.bayleaf.dev | CILogon identities asserting a `ucsc.edu` email; first sign-in creates an account (on and off campus alike) | BayLeaf (operator can read history), DigitalOcean (database and backups) | yes, history, attachments, account | L-use | L-use; L-data mostly through the agent and the guides, not the interface |
-| **Chat toolkits** web, Code Sandbox, Google Workspace, course groups | opt-in (per message or per chat, unverified), or by group | BayLeaf plus the tool's provider | varies | L-use | L-env; L-data only where the agent explains |
+| **Chat toolkits** web, Code Sandbox, Google Workspace, course groups | opt in per chat, or access by group | BayLeaf plus the named upstream | varies | L-use | L-env; L-data only where the agent explains |
 | **API** api.bayleaf.dev, Campus Pass, keys | campus network keyless for scripts, browser apps and Pouch; keys from the dashboard or a terminal claim; the desktop setup always uses a key | BayLeaf, no standing access | no content; metadata and model verdicts | L-env, L-infra | L-infra (models, allowances, providers) |
 | **API Sealed** | same | attested Tinfoil enclave | no; ciphertext only | L-data | little by itself: the API relays attestation and clients verify it silently; Pouch is where attestation is shown |
 | **Desktop** OpenChamber/OpenCode on the API | own computer | the user's machine plus BayLeaf, plus the app's own default model and classification providers (off-map, can receive conversation excerpts) | local files only (on BayLeaf's side) | L-env | L-env (AGENTS.md, skills, git) |
-| **Sandbox** sandbox.bayleaf.dev, Daytona VMs | campus sign-in plus a personal key; Campus Pass refused | BayLeaf, Daytona, Cloudflare (preview gateway) | yes: files, installed software, agent conversations, app settings, paused process memory | little to enter, L-env to work | L-env, L-data, L-infra (sleep, retention, named providers) |
+| **Sandboxes** sandbox.bayleaf.dev, hosted by Daytona | UCSC sign-in; API key for direct management; Campus Pass refused | BayLeaf, Daytona, Cloudflare (preview gateway) | yes: files, installed software, agent conversations, app settings, paused process memory | little to enter, L-env to work | L-env, L-data, L-infra (pause, retention, named upstreams) |
 | **Pouch** pouch.bayleaf.dev | anyone; Sealed via Campus Pass or key | browser, BayLeaf Sealed, or localhost | in the browser only; approved egress can store on Sandboxes or Inboxes; BayLeaf sees metadata | L-use (L-env for delegation and agent graphs) | L-data (egress, trust roots, attestation), L-env, L-infra |
 | **Inboxes** | owners via the API, app-token holders for chosen inboxes, and anyone who sends | BayLeaf, Cloudflare | yes, received mail and webhooks, exact bytes | L-env (no human management interface) | L-env (receiving while away, separate from acting), L-data |
 | **Rooms** | owners via the API (desktop or hosted OpenCode Web); participants by link, no account | BayLeaf, Cloudflare | yes, room logs (presence is not kept) | L-env, L-data | L-commons (building for others), L-data |
@@ -150,13 +150,14 @@ store, and which literacy they demand or teach.
 | **Commons** GitHub issues, BLUGs, support email | anyone | none | public issues | L-commons | L-commons |
 | **Off-map** vendor chatbots, Canvas built-ins, personal accounts | everyone | vendors | yes | nothing | what BayLeaf is compared against |
 
-Borders (where a crossing is a story, and the platform owes an explanation):
-on/off the campus network; signed out/in; keyless/keyed; history-storing (Chat)
-vs. non-storing (API); in the pouch vs. leaving it (egress); plaintext vs. Sealed;
-BayLeaf's machines vs. the user's machine; held only by your device vs. held by
-a host; private vs. shared (Rooms links, Inboxes addresses, public previews);
-BayLeaf-selected vs. personal endpoint (bringing your own model into a hosted
-surface); BayLeaf vs. off-map.
+Borders (where BayLeaf owes an explanation), in [LANGUAGE.md](LANGUAGE.md) terms:
+on the campus network (Campus Pass) vs. off campus (sign in for an API key);
+signed out vs. signed in (Chat account or API account); API key vs. app token;
+transient vs. stored; kept only on your device vs. kept by a host; Standard
+(plaintext) vs. Sealed (encrypted to the enclave); BayLeaf vs. your browser,
+your own machine, an upstream or a campus service; in the pouch vs. leaves the
+pouch; private vs. shared or public; BayLeaf-selected model vs. personal
+endpoint; BayLeaf vs. off-map.
 
 Passages (handoffs between surfaces that journeys rely on): landing → Chat;
 landing → API dashboard → key; guide → terminal claim approved in a browser → key
@@ -164,8 +165,8 @@ on the desktop; Chat Code Sandbox ↔ Sandboxes (same workspace; created on
 Sandboxes, only found and woken from Chat); Chat → desktop (GETTING-STARTED);
 desktop or hosted OpenCode Web → Inboxes and Rooms, with off-map legs (GitHub
 Pages, Canvas, a CDN) for the static apps Rooms serves; any surface → commons;
-any surface → leaving. Missing passages: nothing on the landing page or in the
-guides leads to Pouch or Inboxes, and Chat never points to Pouch.
+any surface → leaving. Getting Started points to Pouch as an account-free
+alternative to Chat; the landing page still has no direct Pouch or Inboxes entry.
 
 ## 5. Seed cast
 
@@ -231,7 +232,7 @@ lint can check.
 - **outsiders-know-terms** gap: people outside BayLeaf whose data someone's workflow collects (email senders, webhook callers, participants who join by link without an account) can find what is stored about them and who can read it. Today the builder is told, the outsider is not. (rooms:participant-told-at-the-door, inbox:senders-learn-nothing) also: Trust
 
 ### Trust
-- **storage-stated-truly** gap: on every surface, a user can find what is stored, for how long, and who can read it, in words matching the actual system. Built in parts, but the documents disagree with each other and with behavior: Chat deletion and backups, sandbox pause vs. stop, sandbox link privacy, DKIM sender filtering, a Campus Pass sandbox row that the routes refuse, and Pouch absent from PRIVACY.md. (PRIVACY.md, RETENTION.md files; chat:storage-answer-in-conversation, inbox:storage-boundary-before-creation, rooms:storage-outside-zdr-stated)
+- **storage-stated-truly** gap: on every surface, a person can find what is stored, for how long, and who can read it. Local tests cover the owner entry copy for Sandboxes, Inboxes and Rooms, and PRIVACY.md describes Chat recovery copies and Pouch. The participant’s own entry notice for Rooms remains open. (chat:storage-answer-in-conversation, sandbox:operator-access-stated, inbox:storage-boundary-before-creation, rooms:participant-told-at-the-door)
 - **history-difference-in-context** ?: the Chat/API difference in stored history is stated where it matters, not only in the privacy notice. (chat:off-the-record-chat) also: Cross borders
 - **claims-independently-verifiable** ?: a Reviewer can verify the strongest claims independently: open-weight enforcement, Sealed ciphertext, no content logging, status history. Pouch's release hash is checked against sums the same operator serves, which is not independent (#138). (pouch:T2, api:sealed-only-ciphertext, api:open-weights-only, api:forged-attestation-refused)
 - **operator-capability-legible** gap: a Reviewer can verify what the operator *could* do, not only what the operator says it does (deploy rights vs. ZOA posture). A public mapping from deployed revision to commit would make the API posture checkable. (api:operator-power-stated, sandbox:operator-access-stated, rooms:owner-powers-named)
@@ -254,7 +255,7 @@ lint can check.
 ### Deepen
 - **toolkit-tradeoff-at-toggle** gap: enabling a toolkit (web, sandbox, Workspace) explains, at that moment, what it trades for capability. In Chat the guide and the agent explain it, not the toggle. (chat:tradeoff-shown-at-toggle; GETTING-STARTED "Privacy and Capability") also: Cross borders
 - **personal-system-prompt** ?: a user writes a personal system prompt and sees it change behavior. (chat:personal-prompt-applies) also: Shape
-- **allowance-visible** gap: a user can see their allowance and what running out means, on every metered surface. Pouch does; Chat has no meter and its error names one model though the limit pools all; the plaintext API passes on the upstream message; Sandboxes shows no allowance or size. (pouch:A6, chat:allowance-before-limit, api:allowance-visible-keyed, api:exhaustion-explained, sandbox:allowance-from-inside)
+- **allowance-visible** gap: a person can see their allowance and what running out means on every metered surface. Local tests cover API allowance refusals and the Chat account’s pooled request-limit message; Chat still has no pre-limit meter. Pouch shows Sealed usage, and agents in Sandboxes can inspect the shared API allowance. (pouch:A6, chat:allowance-before-limit, api:allowance-visible-keyed, api:exhaustion-explained, sandbox:allowance-from-inside)
 - **cost-legible** gap: a person can learn what a resource or shared activity costs, in money and load, in each state (awake, paused, stopped) and before running it for a class, and why the platform chose the trade. (sandbox:idle-cost-legible, api:cost-teaches-infra; Rooms prices room-hours in QUALIFICATION.md but shows no builder)
 - **compute-on-purpose** gap: machines are created, woken or kept awake only by a deliberate action the person can name; looking never costs compute or renews retention. Held on the Sandboxes home; broken by read-only sandbox requests from Pouch, which wake the VM. (sandbox:looking-costs-nothing, sandbox:status-never-wakes)
 - **model-choice-for-reasons** ?: a user can pick a model for a reason and find out, in one step, what that model is and who serves it, even when the model cannot name itself. (chat:which-model-am-i-talking-to, api:curated-defaults-no-silent-substitution)
@@ -276,7 +277,7 @@ lint can check.
 - **personal-endpoint-crossing** ?: bringing one's own model endpoint into a hosted surface leaves the platform's inference promise, and the surface says so. (chat:personal-endpoint-border)
 - **weights-without-third-party** ?: open-weight model files can be fetched from campus infrastructure without contacting a third party. (api:weights-from-campus-mirror)
 - **direct-integration-own-credentials** ?: a local agent reaches Canvas or Google Workspace directly with the user's own credentials and no BayLeaf copy. (api:direct-integration-setup; DIRECT-INTEGRATIONS.md)
-- **borders-named-consistently** gap: at each crossing, the surface names the border in shared terms. Today one sandbox is "sandbox", "workspace", "machine" and "compute", its states "sleep", "pause" and "stopped"; the API mixes "Standard", "plaintext" and "OpenRouter lane"; Chat uses Open WebUI's words. The platform vocabulary is [LANGUAGE.md](LANGUAGE.md) (proposed); its Borders table is what a test for this story checks against.
+- **borders-named-consistently** ?: at each crossing, the surface names the border in shared terms. [LANGUAGE.md](LANGUAGE.md) is adopted; the retired-terms check covers public entry copy and local journey tests cover selected refusals. Paths outside that check still need audit.
 
 ### Shape
 - **steer-with-agents-md** ?: a Grad builder writes AGENTS.md and skills that steer an agent, and keeps the project in git. (sandbox:instructions-travel-to-desktop; GETTING-STARTED)
@@ -344,9 +345,11 @@ upward findings. To nest:
 | [inbox/JOURNEYS.md](inbox/JOURNEYS.md) | `inbox:` | 45 |
 | [rooms/JOURNEYS.md](rooms/JOURNEYS.md) | `rooms:` | 56 |
 | [pouch/JOURNEYS.md](pouch/JOURNEYS.md) (positional IDs, frozen; some repeat, so cite with the section) | `pouch:` | about 150 |
+| [landing/JOURNEYS.md](landing/JOURNEYS.md) | `landing:` | 5 |
+| [commons/JOURNEYS.md](commons/JOURNEYS.md) | `commons:` | 4 |
 
-Not yet mapped: the landing page and docs, and the commons (issues, BLUGs,
-support). Each surface map carries its own persona-to-seed mapping.
+The landing and commons maps start with documentation readings; their stories
+need user-facing qualification.
 
 ## 8. Deriving tests
 

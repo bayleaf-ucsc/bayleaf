@@ -129,8 +129,8 @@ entrances are border crossings and the best exits are further ones.
 - **sandbox-explained-before-signin** ok: signed out, one page says what a sandbox is (a separate small computer, shared files, sleeps when you are done) and lists its apps without asking for anything. serves: journey:what-it-is-and-isnt. (`sandbox/test-worker.mjs`: overview copy, static decorative hero, no frames)
 - **looking-costs-nothing** ok: viewing the page, signed out or in, contacts no management service and wakes no machine. serves: journey:storage-stated-truly; journey:compute-on-purpose. (`sandbox/test-worker.mjs` "anonymous overview does not contact management", "prefetched login link is passive"; `harness-sandbox-browser.mjs` "passive dashboard/status probes never wake")
 - **deletion-rule-visible** ok: the 30-day inactivity deletion is stated outside any disclosure, before the person invests work. serves: journey:storage-stated-truly. (`sandbox/test-worker.mjs` callout; `test-sandbox-policy.mjs`)
-- **operator-access-stated** ?: the page says workspace files and app histories are stored, operators can access that storage, and isolation from your laptop is not protection from software you run. serves: journey:storage-stated-truly, journey:history-difference-in-context. (`sandbox/page.tsx` "Who can see"; no test asserts it)
-- **sleep-told-truly** ?: the page says what sleep keeps and loses. It currently says "Running programs stop, including unfinished agent tasks", which describes a full stop; Daytona v2 pause preserves processes (`api/DAYTONA-V2.md`, `GETTING-STARTED.md`). serves: journey:storage-stated-truly. (copy contradiction; see Upward c)
+- **operator-access-stated** ok (rendered response): the page names Daytona storage, what it keeps, and operator access before sign-in. serves: journey:storage-stated-truly, journey:history-difference-in-context. (`sandbox/test-worker.mjs`)
+- **sleep-told-truly** ok (rendered response): the page distinguishes paused programs, which resume, from stopped programs, which end. serves: journey:storage-stated-truly. (`sandbox/test-worker.mjs`; permanent story ID)
 - **agent-finds-orientation** ok: an agent that fetches the root finds `llms.txt` by a `Link` header, without signing in. serves: journey:claims-independently-verifiable. (`sandbox/test-worker.mjs`)
 - **sandbox-home-accessible** ?: keyboard focus, live status regions, 44px targets and reduced motion are built; no accessibility conformance report covers this surface. serves: journey:arrive-accessibly. (`sandbox/AGENTS.md`)
 - **sandbox-home-on-phone** ?: the layout collapses to one column; checked by eye, not by test. serves: journey:arrive-on-phone.
@@ -323,9 +323,6 @@ nothing is changed.
   30-day deletion and hand-built environments cut against that, so the sandbox
   should be a staging ground for that persona, with the desktop or git as the
   reproducible home.
-- Adjacent documents, for whoever audits journey:storage-stated-truly: `sandbox/page.tsx`
-  says running programs stop at sleep, while `GETTING-STARTED.md` and `chat/DESIGN.md`
-  say a pause preserves them (v2 behavior); `api/RETENTION.md` lists a Campus Pass
-  "ephemeral, per-request" sandbox, but the routes refuse Campus Pass with 403;
-  `sandbox/README.md` says a still-running OpenChamber process "ends when its sandbox
-  next sleeps", which holds for stop, not pause.
+- `sandbox/page.tsx` states the pause/stop distinction and Daytona storage;
+  `GETTING-STARTED.md` and `chat/DESIGN.md` say the same. Campus Pass does not
+  provision a sandbox (see `api/RETENTION.md`).

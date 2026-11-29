@@ -84,10 +84,10 @@ from Cloudflare addresses with a BayLeaf User-Agent, not the caller's identity.
 
 ---
 
-## Sealed Lane Traffic (`/sealed/*`, enabled)
+## Sealed Traffic (`/sealed/*`, enabled)
 
 **Prompt and completion content is not stored, not logged, and not readable by
-BayLeaf.** The Sealed lane (issue #55) differs from the proxy above in kind, not
+BayLeaf.** Sealed (issue #55) differs from the proxy above in kind, not
 degree. For the ordinary proxy, "we do not read your prompts" is a *commitment*
 an operator could break by deploying a body-logging revision. For Sealed it is a
 *structural* property:
@@ -97,7 +97,7 @@ of TLS) before those bytes reach BayLeaf. BayLeaf does not hold the
 enclave-bound private key, so a body-logging revision would capture ciphertext.
 
 Requests lacking end-to-end encryption are **rejected**, not served over a
-readable path. There is no plaintext fallback on this lane.
+readable path. There is no plaintext fallback through Sealed.
 
 Tinfoil's current Sealed catalog lists only open-weight models. The requested
 model field is inside the encrypted request body and is unreadable by BayLeaf.
@@ -116,7 +116,7 @@ the claim:
 None of the above is written to D1 or to any log. Content is unreachable; the
 fact that you asked is not.
 
-The Sealed lane also introduces the confidential-inference provider (currently
+Sealed also introduces the confidential-inference provider (currently
 Tinfoil) as a **metadata processor**: it receives a per-user API key, token
 counts, and timestamps. It cannot decrypt prompts or completions. As of
 2026-07-29 the deliberate decision is that the per-user key may carry the user's
@@ -131,14 +131,14 @@ not of identity or metadata.
 
 The separate `users` table stores email, account `created_at`, and
 `last_active_at` as UTC epoch seconds. These belong to the person/account, not
-an API credential: revoking or reissuing an ordinary key neither deletes the
+an API credential: revoking or reissuing an API key neither deletes the
 user nor resets their account clock or deletes their sandbox. `user_keys`
 still holds credentials, allowances, and existing sandbox/session linkage;
 this is an incremental separation, not a migration of every ownership field.
 
 Successful identity checks refresh activity at most once per UTC day, including
-ordinary API keys, temporary inference tokens, sandbox credentials, API browser
-sessions and Sandboxes dashboard sessions. Subsequent quota, validation or
+API keys, app tokens, sandbox credentials, API browser
+sessions and Sandboxes dashboard sessions. Subsequent allowance, validation or
 provider failures do not undo authenticated activity. An open dashboard that
 polls with an authenticated session can keep the user active. This records one
 timestamp, not a request history; no paths, IPs, prompts or completions are stored.
@@ -173,13 +173,13 @@ also applies.
 | `sealed_rpd_count`, `sealed_rpd_date` | Low | Sealed request guardrail state |
 
 **Retention:** User-level inactivity, not key revocation, governs retirement.
-Both active and revoked ordinary keys are removed when their owner qualifies
+Both active and revoked API keys are removed when their owner qualifies
 under the 18-calendar-month account policy below. Unknown activity, holds,
 exemptions and resource dependencies can extend retention.
 
 Revocation disables the ordinary BayLeaf token only. Backend keys remain stored
 and may still be used through independently authorized sandbox access. Their
-retirement belongs to user-level cleanup, not ordinary-key revocation.
+retirement belongs to user-level cleanup, not API key revocation.
 
 ### Account retirement mechanism (migration 0018, enabled)
 
@@ -194,7 +194,7 @@ an observed activity timestamp cannot currently qualify.
 The API has no Chat admin roles or groups. Operator-managed `users.retention_exempt`
 and `users.retention_hold` are its equivalents; only exact zero in both permits
 retirement. Set a hold/exemption directly in D1 before enabling deletion when
-required. Ordinary-key `revoked` status is irrelevant to eligibility.
+required. API key `revoked` status is irrelevant to eligibility.
 
 The mechanism runs in the existing daily scheduler after the sandbox reaper:
 
@@ -288,7 +288,7 @@ daily invocation owns enforcement; no immediate destructive sweep was triggered.
 
 ---
 
-## Temporary inference tokens (enabled)
+## App tokens
 
 This opt-in capability uses the existing plaintext inference path and adds no
 provider or content store. Apps receiving a token may handle or retain the
@@ -325,7 +325,8 @@ semantics, and rollout status.
 | User type | Sandbox lifecycle | Auto-delete |
 |---|---|---|
 | Keyed | Daytona v2: 1 reserved vCPU, burst to 2, 2 GiB RAM, 10 GiB disk cap for new workspaces; pause after one idle hour | **30 days without Daytona-recorded activity**; scheduled deletion is enabled |
-| Campus Pass | Ephemeral: created per-request, destroyed immediately after | Immediate |
+
+Campus Pass does not grant sandbox access or create a sandbox.
 
 Sandbox content (filesystem, installed packages, user files) lives entirely on
 Daytona's infrastructure, labeled by email. BayLeaf stores only the sandbox ID
@@ -463,7 +464,7 @@ metadata in `service_login_flows` and `service_sessions`:
 | Data | Retention |
 |---|---|
 | Login transaction ID, verifier/broker/code digests, stage, and authorized email/name | Ten-minute transaction; an issued code expires within 60 seconds; successful exchange consumes the row |
-| Opaque session-token digest, email/name, account generation, expiry | 24 hours; logout deletes it; ordinary-key rotation/revocation does not invalidate it (issue #90 implementation, rollout pending) |
+| Opaque session-token digest, email/name, account generation, expiry | 24 hours; logout deletes it; API key rotation/revocation does not invalidate it (issue #90 implementation, rollout pending) |
 | Sandbox-host session cookie | Secure, HttpOnly, host-only, SameSite=Lax; 24 hours |
 | Sandbox transaction and API broker/return cookies | Secure, HttpOnly, host-only, SameSite=Lax; at most ten minutes |
 
@@ -531,7 +532,7 @@ or model strings are collected. The operator can read the telemetry.
 **Sealed boundary unchanged:** no per-request Sealed inference metadata is added
 to this collector. Only fixed summaries of the existing synthetic Sealed probe
 are included. The Sealed-traffic section above continues to describe user
-inference, not synthetic monitoring or the separate existing account/quota state.
+inference, not synthetic monitoring or the separate existing account and allowance state.
 
 All four classes expire at most **90 days after observation** (each metric point
 uses its own observation time); receipt/retry never restarts retention. Expired
@@ -560,7 +561,7 @@ platform-log or provider retention schedules.
 | Data class | Location | Retention |
 |---|---|---|
 | Prompts and completions | Not stored, not logged (ZDR passthrough, ZOA posture) | — |
-| Sealed-lane prompts and completions | Not stored, not logged, and not decryptable by BayLeaf (attested E2EE) | — |
+| Sealed prompts and completions | Not stored, not logged, and not decryptable by BayLeaf (attested E2EE) | — |
 | Plaintext model-policy verdicts | Cloudflare `MODEL_STATUS` KV | 24 hours for positive and definite-negative; unknown is not stored |
 | Directory lookup counters (hashed account + date, count only) | Cloudflare `CAMPUS_RPD` KV | 36 hours |
 | User identity/activity and credentials (D1) | Cloudflare D1 | Daily eligibility after 18 calendar months of user inactivity, subject to known timestamps, exemptions/holds and resource dependencies; provider revocations retried |
@@ -584,5 +585,5 @@ content logging, content cache or enabled Workers observability.
 Daytona encrypts the bearer in its organization Secrets service and processes
 HTTPS headers for substitution. Its platform administrators hold credential custody;
 this is not zero-operator-access. Guest files contain only its opaque placeholder
-after managed-service migration. Existing ordinary-key copies and their backups
+after managed-service migration. Existing API key copies and their backups
 require the migration and revocation steps in [SANDBOX-CREDENTIALS.md](SANDBOX-CREDENTIALS.md).

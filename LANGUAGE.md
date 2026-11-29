@@ -1,9 +1,8 @@
 # BayLeaf: platform language
 
-Status: **proposed** (draft 2026-11-28). Decisions Adam has made are in the
-decisions log; everything else is a proposal until adopted. Nothing enforces it
-yet: the retired terms below are still in use, and enforcement waits until a
-sweep has actually replaced them (journey:docs-match-behavior).
+Status: **adopted** for new and revised reader-facing text (issue #176).
+`python3 scripts/check_language.py` checks the public entry points
+(journey:docs-match-behavior).
 
 This file names the things a person or an agent meets *across* BayLeaf's
 surfaces, above all at borders, where a surface owes a true, short explanation
@@ -47,9 +46,10 @@ key. Owners manage; others use.
 
 **Participant.** Someone who joins a room through a link, usually with no BayLeaf
 account. **Sender.** Someone or something that writes to an inbox address.
-Together with webhook callers they are **outsiders** (JOURNEYS.md factions): people
+Together with webhook callers they are **outsiders** in design discussions: people
 reached by someone else's workflow, who have not agreed to BayLeaf's terms and need
-them stated (journey:outsiders-know-terms).
+them stated (journey:outsiders-know-terms). Address them directly as senders,
+webhook callers or participants.
 
 **App.** Software holding an app token. Not a person and not an agent, though an
 agent may run inside one.
@@ -62,7 +62,8 @@ present them as harmless conversation partners.
 
 **Surface.** A place a person or agent uses BayLeaf: Chat, the API, Sandboxes,
 Inboxes, Rooms, Pouch, Status, and the landing page and docs. Use the surface's name
-in interface text; "surface" is the design-document word. *Avoid in reader-facing
+in interface text; "surface" is the design-document word. In shared introductions,
+use a concrete heading such as “Ways to use BayLeaf.” *Avoid in reader-facing
 text:* facet, service (except "Open WebUI service" style references to a hosted
 program), product.
 
@@ -128,8 +129,9 @@ Rooms.
 ## Credentials and access
 
 **Sign-in.** Proving a campus identity through CILogon. Chat and the API have
-**separate accounts**, each created at first sign-in; say which one. *Open:* whether
-a person should ever see "BayLeaf account" as one thing.
+**separate accounts**, each created at first sign-in. Say **Chat account** or
+**API account**. When speaking about both, name both; a campus identity is shared,
+an account is not.
 
 **API key.** A person's own long-lived credential for the API (`sk-bayleaf-...`).
 One per person; it can do everything their API account can. Obtained from the API
@@ -168,7 +170,10 @@ costs or what deleting an account removes.
 **Allowance.** What a person may spend per period on a metered surface, in the unit
 that surface counts (dollars on Standard, requests on Sealed). Shown with what
 remains, when it resets, and what still works when it runs out
-(journey:allowance-visible). Campus Pass allowances are shared per network address.
+(journey:allowance-visible). Show dollars for Standard when explaining spending;
+say explicitly that they are units of the allowance, not a bill to the reader.
+Show requests for Sealed. Distinguish Campus Pass's request allowance per network
+address from the shared upstream pool, whose dollar amount is not shown.
 
 **Limit.** A fixed cap that is not spending: how many rooms, inboxes, credentials,
 participants, files or bytes; how long something lives. Chat's per-turn waits are a
@@ -293,9 +298,7 @@ journey:borders-named-consistently checks that each surface uses the same pair.
 | endpoint | BayLeaf-selected model | personal endpoint | Chat, Pouch Localhost |
 | platform | BayLeaf | off-map (a vendor's app, a personal account) | everywhere |
 
-## Retired terms (proposed)
-
-Not yet swept; listed so new text stops adding them.
+## Retired terms
 
 | Was | Now | Seen in |
 |---|---|---|
@@ -321,17 +324,6 @@ Not yet swept; listed so new text stops adding them.
 - Pouch's adopted terms, including its own Provider and Workspace, inside Pouch.
 - Historical records under `evidence/` and in git history keep the words of their day.
 
-## Open questions
-
-1. One "BayLeaf account" or two named accounts (Chat, API) in reader-facing text?
-2. Is "surface" good enough as the design word, or does the landing page need a
-   reader-facing word for "the parts of BayLeaf"?
-3. Allowance units differ by route (dollars, requests). Should readers ever see
-   dollars, or only a share of a daily allowance?
-4. Does "outsider" belong in reader-facing text (e.g. a statement for senders and
-   participants), or only in design documents?
-5. Enforcement: a retired-terms check over reader-facing files, after the sweep.
-
 ## Decisions log
 
 - 2026-11-28: **Standard** names the API's non-Sealed route; "plaintext" is its
@@ -346,3 +338,5 @@ Not yet swept; listed so new text stops adding them.
   keeps Pouch's meaning (Adam).
 - 2026-11-28: this file is **proposed**; no enforcement until a sweep replaces the
   retired terms (Adam).
+- Issue #176 adoption: two named accounts; use concrete names in public copy;
+  show the units each allowance counts; reserve “outsider” for design.

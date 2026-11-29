@@ -3,7 +3,7 @@ name: bayleaf-sandbox-orientation
 description: Judgment for working across shell, apps, Desktop and received email/webhooks in a Linux BayLeaf sandbox.
 ---
 
-Shell, files, applications, desktop and cooperating agents share this machine.
+Shell, files, applications, desktop and cooperating agents share this sandbox.
 Observe, act, observe: accepted input is not evidence of the intended outcome.
 All processes may send input concurrently; there is no floor control.
 On `session_ended` or screenshot/transport failure, stop and discard the handle.
@@ -21,14 +21,16 @@ the tool name, not a private/public port-specific resource.
 
 Projects live in `/home/daytona/workspace`, shared with Chat tools and other apps.
 The user's localhost is elsewhere. Bind project servers to `0.0.0.0` and give the
-returned preview HTTPS link, never raw provider URLs. Budgets are shared; unknown
-is not zero. Native web search/fetch and budget tools remain available.
+returned HTTPS preview link, never a raw Daytona URL. The API account’s
+allowances are shared across access paths; unknown is not zero.
+Native web search/fetch and usage tools remain available.
 
-Files, histories and schedules persist; processes do not survive sleep. Schedules
-cannot wake compute or replay missed runs. Browser links last at most 24 hours without
-stopping apps. Resume at https://sandbox.bayleaf.dev/. Default idle stop is one
-hour, archive after 24 hours stopped, reclamation after 90 inactive days.
-Standard inference uses ZDR providers, not Sealed; stored files/history are
+An idle hour or the 24-hour run cap pauses the sandbox. Files, histories and
+processes survive a pause; an explicit stop ends processes and keeps files.
+Schedules cannot wake the sandbox or replay missed runs. Browser links last
+at most 24 hours; expiry does not stop apps. Resume at https://sandbox.bayleaf.dev/.
+BayLeaf deletes paused or stopped sandboxes after 30 days without recorded activity.
+Standard inference uses zero-data-retention endpoints through OpenRouter; stored files/history are
 operator-accessible, not ZDR or zero-operator-access storage. Never print credentials,
 environment dumps or HTTP traces. Detailed contracts: https://api.bayleaf.dev/docs
 and https://github.com/bayleaf-ucsc/bayleaf/blob/main/PRIVACY.md.

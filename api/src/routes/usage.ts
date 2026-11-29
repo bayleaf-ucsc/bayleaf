@@ -10,15 +10,15 @@ import { requireScope } from '../grants';
 export const usageRoutes = new OpenAPIHono<AppEnv>();
 usageRoutes.openapi(createRoute({ method:'get', path:'/', tags:['LLM'], operationId:'inspectUsage', middleware:[requireScope('usage.read')] as const,
   summary:'Inspect personal inference allowances without spending or provisioning',
-  description:'Personal keys, or app tokens with usage.read (the grantor\'s allowances). Budgets are shared across clients. USD and request counts are distinct. Null means unknown, not unlimited. Disabled backends are omitted. Provider failures are reported per budget.',
+  description:'API keys, or app tokens with usage.read (the grantor\'s allowances). Budgets are shared across clients. USD and request counts are distinct. Null means unknown, not unlimited. Disabled backends are omitted. Provider failures are reported per budget.',
   security:[{Bearer:[]}], responses:{
     200:{description:'Current account allowances',content:{'application/json':{schema:UsageResponseSchema}}},
-    401:{description:'Personal key required'},403:{description:'Personal key required'},
+    401:{description:'API key required'},403:{description:'API key required'},
   } }), async c => {
   c.header('Cache-Control','no-store');
   const auth = await resolveAuth(c);
   if (auth instanceof Response) return auth as any;
-  if (auth.isCampusMode || !auth.userKeyRow) return c.json({error:'Personal key required'},403) as any;
+  if (auth.isCampusMode || !auth.userKeyRow) return c.json({error:'API key required'},403) as any;
   const row = auth.userKeyRow;
   const date = new Date(); const today = date.toISOString().slice(0,10);
   const tomorrow = new Date(date); tomorrow.setUTCHours(24,0,0,0);

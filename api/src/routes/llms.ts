@@ -84,8 +84,8 @@ function buildLlmsTxt(input: LlmsTxtInput): string {
 > providers, prefixed ${bt}openrouter:${bt}), listing exclusively open-weight models.
 > A separate Sealed path provides hardware-attested, application-layer encrypted inference
 > through Tinfoil, where BayLeaf carries ciphertext but lacks the key required to read it.
-> Personal API keys (${bt}sk-bayleaf-...${bt}) are issued at https://api.bayleaf.dev/; on the
-> UCSC campus network, supported routes also offer keyless Campus Pass access.
+> API keys (${bt}sk-bayleaf-...${bt}) are issued at https://api.bayleaf.dev/; on the
+> UCSC campus network, Campus Pass works without a key on supported routes.
 > BayLeaf API retains no prompt or completion content; inference providers do not train on it.
 
 This guide also covers direct Google Workspace and Canvas CLI integrations. Those
@@ -115,7 +115,7 @@ Choose the access you need:
   (selected models, allowance, identity, web tools), or let each visitor authorize their own.
 - [Standard LLM inference](#standard-llm-inference): the full model catalog and
   backend-qualified model IDs, distinct from curated onboarding recommendations.
-${sealedEnabled ? '- [Sealed LLM inference](#sealed-llm-inference): a separate encrypted path requiring\n  an attestation-capable client and an ordinary API key or Campus Pass.' : ''}
+${sealedEnabled ? '- [Sealed LLM inference](#sealed-llm-inference): a separate encrypted path requiring\n  an attestation-capable client and an API key or Campus Pass.' : ''}
 - [Claim a key without pasting](#claim-a-key-without-pasting): browser-mediated account-key handoff.
 - [Sandboxed code execution](#sandboxed-code-execution): persistent Linux tools and browser workspaces.
 - [Computer use](#computer-use): observe and drive an already-running sandbox Desktop through the owner API.
@@ -596,8 +596,8 @@ are not interchangeable; eligible Campus Pass requests omit the header:
 
 | Method | When to use |
 |--------|-------------|
-| **Ordinary API key** (${bt}sk-bayleaf-...${bt}) | Account credential for model discovery, supported inference lanes, sandbox/web tools, and issuing/managing app tokens. Provision free at https://api.bayleaf.dev/. |
-| **Campus Pass** (omit header) | On the UCSC campus network. No key needed for inference, web search/fetch, and other supported routes. Sandbox access requires a personal key. |
+| **API key** (${bt}sk-bayleaf-...${bt}) | Account credential for model discovery, Standard and Sealed inference, sandbox and web tools, and issuing and managing app tokens. Sign in with UCSC at https://api.bayleaf.dev/ to get one free. |
+| **Campus Pass** (omit header) | On the UCSC campus network. No key needed for inference, web search/fetch, and other supported routes. Sandbox access requires an API key. |
 | **App token** (${bt}sk-bayleaf-grant-...${bt}) | Only its granted scopes (selected standard-inference models, allowance, identity, web tools${input.inboxesEnabled ? ', reading or archiving in chosen inboxes' : ''}, files in named sandbox folders${input.roomsEnabled ? ', reading or managing your rooms' : ''}) until expiry or revocation. No discovery, Sealed, other sandbox operations, other owner services, account management, or token issuance. |
 
 To learn whose account a credential acts for, call ${bt}GET /whoami${bt}. It returns
@@ -612,9 +612,9 @@ available through ${bt}GET /v1/auth/key${bt}.
 Increased limits are [available upon request](https://github.com/bayleaf-ucsc/bayleaf/blob/main/SUPPORT.md).
 
 ${bt}GET /v1/auth/key${bt} reports the OpenRouter-shaped spend fields plus
-${bt}data.bayleaf${bt}: OpenRouter spend, per-user request quotas for enabled alternate
+${bt}data.bayleaf${bt}: OpenRouter spend, per-account request allowances for enabled alternate
 standard backends, and a Campus Pass counter when applicable. Read the backend
-blocks rather than treating OpenRouter dollars as a universal quota. App tokens
+blocks rather than treating OpenRouter dollars as a universal allowance. App tokens
 cannot inspect this endpoint; use ${bt}GET /usage${bt} with the ${bt}usage.read${bt} scope.
 
 ### Build browser apps with Campus Pass
@@ -639,7 +639,7 @@ If you are an agent building a demo:
 - ${bt}inference.status === "available"${bt} means no known blocker for standard
   OpenRouter inference, not a guarantee or reservation. ${bt}unknown${bt} means a
   check failed, not that the allowance is exhausted. Offer a manual retry.
-- The network quota is approximate and shared: IPv4 per address, IPv6 per /64.
+- The network request allowance is approximate and shared: IPv4 per address, IPv6 per /64.
   Users behind the same NAT may share it. It resets at midnight UTC and includes
   Campus Pass inference through Sealed too; this endpoint does not assess Sealed
   readiness. Shared provider readings may be up to 15 seconds old.
@@ -659,7 +659,7 @@ If you are an agent building a demo:
   remain possible after a successful check. Render generated text with
   ${bt}textContent${bt}, not unsanitized ${bt}innerHTML${bt}.
 - For off-campus use, offer an optional visitor-authorized app token as
-  described below, rather than shipping your ordinary key in page source.
+  described below, rather than shipping your API key in page source.
   The app's own storage and privacy choices are separate from BayLeaf's ZDR path.
 
 Minimal JS building blocks (wire ${bt}generate${bt} to a user-operated button,
@@ -702,10 +702,10 @@ ${fence}
 
 Status: ${input.grantsEnabled ? 'enabled' : 'not enabled on this deployment'}.
 
-An app token (formerly a temporary inference token) represents one **grant**: a set
+An app token represents one **grant**: a set
 of scopes until an explicit deadline. BayLeaf issues and validates it. It is not an upstream provider key. All tokens belonging
 to an owner share that owner's existing backend allowance with their ordinary API
-key. Creating more tokens does not create more credit or reset request quotas.
+key. Creating more tokens does not increase or reset the account’s allowances.
 
 Two workflows produce the same token type:
 
@@ -774,7 +774,7 @@ not need to parse its signed payload. Keep full credentials out of URLs and logs
 #### Build with app tokens
 
 For creator-sponsored scripts and CI secrets, choose scopes (and, for inference,
-selectable models), issue a token with your ordinary key or dashboard, and pass its
+selectable models), issue a token with your API key or dashboard, and pass its
 opaque credential, returned models and base URL to the intended app. Choose the duration needed, not a dollar estimate. Campus
 Pass cannot own grants; app tokens cannot manage or renew themselves.
 
@@ -788,7 +788,7 @@ appearing on screen. The dashboard's *Copy prefilled link* button builds these l
 For visitor-funded apps, retain random state and a PKCE verifier in the initiating
 tab, obtain a signed client descriptor, and navigate the visitor to BayLeaf for
 explicit consent. Verify state on the callback before exchanging its single-use
-code. No ordinary key is handed to the app and no permanent app registration or
+code. No API key is handed to the app and no permanent app registration or
 refresh token is needed. This is a BayLeaf-specific flow, not a general OAuth server.
 
 Before implementing either workflow, read the **Grants** introduction and operations
@@ -811,7 +811,7 @@ For classification, yes/no probabilities, and ordered rubric scores, use
 ${bt}POST /v1/decisions${bt}. Send a backend-qualified model, text or JSON ${bt}state${bt},
 and named Choice, Noul, or Score ${bt}questions${bt}. Noul is a probability, not a
 Boolean; choose thresholds using task-specific evaluation and allow abstention.
-Use ordinary keys, eligible Campus Pass, or app tokens permitting that model.
+Use API keys, eligible Campus Pass, or app tokens permitting that model.
 No new provider account, credential, or budget is needed. OpenRouter published weights
 and ZDR remain required; no decision-specific enablement switch exists.
 
@@ -861,13 +861,13 @@ ${fence}
 
 Supports ${bt}stream: true${bt} for SSE streaming and ordinary OpenAI request
 parameters (${bt}temperature${bt}, ${bt}max_tokens${bt}, ${bt}tools${bt}, etc.). Use an
-ordinary API key, Campus Pass where eligible, or an app token matching the
+API key, Campus Pass where eligible, or an app token matching the
 model. App tokens have the narrower permissions described above.
 
-For consistent vision support, pin a known-working OpenRouter provider on every request with ${bt}"provider": {"only": ["EXACT-PROVIDER-SLUG"], "allow_fallbacks": false}${bt} in the JSON body (copy the exact endpoint slug from the model's OpenRouter page); unavailable or non-ZDR endpoints fail rather than switch providers.
+For consistent vision support, pin a known-working inference endpoint on OpenRouter on every request with ${bt}"provider": {"only": ["EXACT-PROVIDER-SLUG"], "allow_fallbacks": false}${bt} in the JSON body (copy the exact endpoint slug from the model's OpenRouter page). Unavailable or non-ZDR endpoints fail rather than switching.
 
 Chat Completions routes by backend prefix. ${bt}POST /v1/responses${bt} is currently
-OpenRouter-only. Other supported ${bt}/v1/*${bt} passthroughs require an ordinary key
+OpenRouter-only. Other supported ${bt}/v1/*${bt} passthroughs require an API key
 or eligible Campus Pass; an app token cannot use them.
 
 #### Model catalog and namespaces
@@ -882,7 +882,7 @@ Use the full live catalog, not the curated models suggested for onboarding:
 - ${bt}GET /v1/models${bt}: enabled standard backends, authenticated with an ordinary
   API key or eligible Campus Pass.
 - ${bt}GET /grants/models${bt}: the app-token selector's catalog and backend
-  availability, authenticated with an ordinary key or BayLeaf browser session.
+  availability, authenticated with an API key or BayLeaf browser session.
 - ${bt}GET /recommended-model${bt}: current recommended default, unauthenticated.
 
 Model IDs retain their backend prefix, for example ${bt}${model}${bt}. A bare slug
@@ -1007,7 +1007,7 @@ Goose extension docs: https://goose-docs.ai/docs/tutorials/custom-extensions.
 
 ${input.inboxesEnabled ? `### Inboxes: receive email and webhooks while you are away
 
-${input.inboxesPilot ? 'Operator-only qualification: other accounts receive 404. Existing email inboxes remain unrestricted. Check /inboxes/limits for optional restricted-creation availability. This is not a campus rollout.\n' : 'Available to authenticated BayLeaf campus owners using an ordinary API key or sandbox credential. HTTP and receive-only email are enabled, including optional creation-only DKIM domain allowlists for new email inboxes.\n'}
+${input.inboxesPilot ? 'Operator-only qualification: other accounts receive 404. Existing email inboxes remain unrestricted. Check /inboxes/limits for optional restricted-creation availability. This is not a campus rollout.\n' : 'Available to authenticated BayLeaf campus owners using an API key or sandbox credential. HTTP and receive-only email are enabled, including optional creation-only DKIM domain allowlists for new email inboxes.\n'}
 
 Offer a BayLeaf inbox when the user needs an address or URL to collect reports,
 form posts, webhooks or course mail while their computer is off. An email inbox
@@ -1021,7 +1021,7 @@ Manage with an ordinary BayLeaf key or sandbox credential, not Campus Pass
 or a browser session. An [app token](#app-tokens) with an inbox scope can only read,
 or archive in, the inboxes it is bound to. No inference key is provisioned.
 Before creation, fetch authenticated GET /inboxes/limits (getInboxLimits), even
-with no existing inboxes. It reports effective deployed quotas and your remaining
+with no existing inboxes. It reports effective deployed limits and your remaining
 slots/storage, not static defaults. Active plus destroying inboxes count toward
 the default 100 slots; pending and cleanup storage count too. Capacity is a snapshot,
 not a reservation. The focused guide explains units, TTL and raw payload limits.
@@ -1165,7 +1165,7 @@ ${bt}getInboxMessageHar${bt} and ${bt}exportInbox${bt}, for limits, fields and e
 
 ` : ''}${input.roomsEnabled ? `### Rooms: shared state for apps you build
 
-Available to authenticated BayLeaf campus owners using an ordinary API key, a sandbox
+Available to authenticated BayLeaf campus owners using an API key, a sandbox
 credential or a rooms.* [app token](#app-tokens). Campus Pass cannot own rooms.
 
 Offer a room, and ask before creating it, when a static app (GitHub Pages, a
@@ -1245,23 +1245,23 @@ File I/O (keyed users; app tokens only in their bound ${bt}~/bayleaf-apps${bt} f
 Lifecycle (API key or sandbox credential; the dashboard offers the same controls):
 
 - ${bt}GET /sandbox${bt} reports status without side effects (${bt}state: "none"${bt} if none exists).
-- ${bt}POST /sandbox/poke${bt} refreshes the inactivity timer (new sandboxes pause after 1 hour idle) and wakes a paused or stopped sandbox. Cheaper than a no-op exec. With a personal key it creates a sandbox if none exists; a sandbox credential never does.
+- ${bt}POST /sandbox/poke${bt} refreshes the inactivity timer (new sandboxes pause after 1 hour idle) and wakes a paused or stopped sandbox. Cheaper than a no-op exec. With an API key it creates a sandbox if none exists; a sandbox credential never does.
 - ${bt}POST /sandbox/pause${bt} freezes the sandbox now, keeping files, memory and processes; the next wake continues where it left off. Never wakes a stopped sandbox.
 - ${bt}POST /sandbox/stop${bt} keeps files but ends every process and clears memory, including the user's open apps and other agents' work. The next wake is a fresh boot: use stop, then poke, to reboot a stuck sandbox without deleting it. Ask the user first. Called from inside the sandbox, stop ends the caller before any response; pause freezes the caller, whose request may time out before something wakes the sandbox.
 - ${bt}DELETE /sandbox${bt} destroys the sandbox and its files permanently. Ask the user first.
 
-Browser access (when enabled; ordinary personal keys only):
+Browser access (when enabled; API keys only):
 
-- ${bt}GET /usage${bt} reports personal inference allowances without provisioning keys or spending credits. USD and request-count budgets are separate; null means unknown. Disabled providers are omitted.
+- ${bt}GET /usage${bt} reports personal inference allowances without provisioning keys or spending allowance. USD and request-count budgets are separate; null means unknown. Disabled providers are omitted.
 - ${bt}POST /sandbox/expose${bt} accepts ${bt}{"port":8000,"access":"private"}${bt}. Private is the default and strongly recommended; public must be explicitly requested. Ports used by managed services are reserved. Bind the service to 0.0.0.0 first.
 - Optional ${bt}upstream_headers${bt} supplies fixed application headers in either access mode, including Authorization/Basic. Nonempty headers require exact ${bt}upstream_headers_applied: true${bt} in the response. Maximum 16 headers, 64-byte HTTP-token names, 4096-byte printable ASCII values and 8192 total bytes; routing/transport/browser-security/provider headers and platform credentials are rejected. Public visitors can exercise injected credentials. Injection is not needed for forwarding: same-origin app requests already pass every non-reserved browser header (for example an app's own CSRF header), and injecting a CSRF marker would disable the app's own check. Upstream 4xx/5xx bodies pass through unless large or naming the upstream. Values remain in tool history and may be reflected by the app; an assertion alone does not identify visitors or prevent direct-upstream spoofing.
 
 Managed apps (hosted OpenCode Web, code-server, Jupyter, terminal, files, Desktop)
 are started, repaired and stopped by the owner at https://sandbox.bayleaf.dev, on
-the same shared sandbox; there is no ordinary-key lifecycle route for them. Open
+the same shared sandbox; there is no API key lifecycle route for them. Open
 the private URL through the owner's browser login. Private browser links last up
 to 24 hours; expiry revokes link access without stopping applications. If the
-sandbox sleeps or the link expires, return to https://sandbox.bayleaf.dev to
+sandbox pauses or the link expires, return to https://sandbox.bayleaf.dev to
 resume. New sandboxes reserve 1 vCPU (burst to 2), have 2 GiB RAM and a 10 GiB
 disk cap, and pause after one idle hour. Pausing preserves running processes.
 A 503 may mean the browser feature is disabled. Hosted OpenCode Web setup delegates
@@ -1274,7 +1274,7 @@ For a GUI task, deliberately start the sandbox and Desktop first. Computer-use
 methods under ${bt}/sandbox/computer/*${bt} never create, wake or start either.
 Open ${bt}POST /sandbox/computer/session${bt} with an empty JSON object, then send
 the returned opaque ${bt}session${bt} in each method's JSON body alongside your
-ordinary key or sandbox credential in Authorization. Campus Pass, app
+API key or sandbox credential in Authorization. Campus Pass, app
 tokens and browser cookies do not authorize desktop access.
 
 Use single mouse/keyboard actions, screenshots (full or compressed, optionally a
@@ -1332,7 +1332,7 @@ ${bt}text${bt} or ${bt}html${bt} also supported).
 
 ### Campus directory
 
-Look up one person in the public UCSC campus directory by CruzID (personal key required):
+Look up one person in the public UCSC campus directory by CruzID (API key required):
 
 ${fence}
 GET /directory/amsmith
@@ -1424,7 +1424,7 @@ Slides, Tasks). Credentials store encrypted on disk and refresh automatically.
 Check state any time with ${bt}gws auth status${bt}.
 
 BayLeaf's shared Google Cloud project grants UCSC accounts permission to consume its
-API quota. Your OAuth token still controls access to your own Workspace data; this
+API limit. Your OAuth token still controls access to your own Workspace data; this
 project permission does not grant BayLeaf or other UCSC users access to it.
 
 Verify setup with a read-only Gmail request:

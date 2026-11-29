@@ -55,6 +55,12 @@ export interface CampusRpdStatus {
   resetsAt: string; // ISO 8601, next midnight UTC
 }
 
+export function campusAllowanceMessage({ limit, resetsAt }: CampusRpdStatus): string {
+  return `The Campus Pass daily request allowance shared on this network address is used up (${limit} requests). `
+    + `Resets at ${resetsAt}. Campus Pass web tools still work. `
+    + 'Sign in with UCSC at https://api.bayleaf.dev/ for a free API key with its own allowance.';
+}
+
 /** Compute the next midnight UTC as an ISO 8601 string. */
 function nextMidnightUTC(): string {
   const t = new Date();

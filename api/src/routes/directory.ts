@@ -6,8 +6,8 @@
  * carries the PHP session + CSRF dance, which is why there is no search here.
  *
  * Deliberate limits, each a choice about how cheap it should be to look people up:
- * - Personal access only (ordinary key or sandbox credential). Campus Pass is
- *   anonymous, and temporary inference tokens never pass the global grant gate.
+ * - Personal access only (API key or sandbox credential). Campus Pass is
+ *   anonymous, and app tokens never pass the global grant gate.
  * - One person per call, no search or enumeration, per-account daily cap. Misses
  *   count against the cap so probing for valid CruzIDs is not free.
  * - Nothing cached or stored. The counter key is a hash of the caller's email and
@@ -41,7 +41,7 @@ directoryRoutes.openapi(createRoute({ method: 'get', path: '/{cruzid}', tags: ['
   responses: {
     200: { description: 'Published directory entry', content: { 'application/json': { schema: DirectoryEntrySchema } } },
     401: { description: 'Missing or invalid credential' },
-    403: { description: 'Personal key required' },
+    403: { description: 'API key required' },
     404: { description: 'No public directory entry for this CruzID' },
     429: { description: 'Daily lookup cap reached' },
     502: { description: 'Directory unavailable or its page layout changed' },
@@ -51,7 +51,7 @@ directoryRoutes.openapi(createRoute({ method: 'get', path: '/{cruzid}', tags: ['
   if (c.env.DIRECTORY_ENABLED !== 'true') return fail(c, 'Directory lookup is disabled.', 503);
   const auth = await resolveAuth(c);
   if (auth instanceof Response) return auth as any;
-  if (auth.credential !== 'key' && auth.credential !== 'sandbox') return fail(c, 'Personal key required.', 403);
+  if (auth.credential !== 'key' && auth.credential !== 'sandbox') return fail(c, 'API key required.', 403);
 
   const limit = parseLimit(c.env.DIRECTORY_RPD_LIMIT);
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(auth.userEmail!)));

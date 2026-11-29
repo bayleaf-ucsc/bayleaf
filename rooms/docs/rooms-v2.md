@@ -1,6 +1,8 @@
 # BayLeaf Rooms: durable shared state for apps you build
 
-Status: DRAFT CONTRACT v2 (issue #159). Not deployed. Exists to be playtested.
+Status: reference contract for the deployed JSON Rooms protocol (issue #159).
+The reader-facing [guide](https://api.bayleaf.dev/docs/rooms.md) is maintained
+separately in `api/src/routes/docs.ts`; update both when the public contract changes.
 
 A room is a durable log of JSON entries that credentialed participants append
 to and read, with live delivery over WebSocket and catch-up over HTTP. It keeps

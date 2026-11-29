@@ -15,9 +15,9 @@ import { proxy } from 'hono/proxy';
 import type { AppEnv } from '../types';
 import { OPENROUTER_API, BEDROCK_MANTLE_API, VERTEX_MODELS, isVertexEnabled, isBedrockEnabled, altBackend, ALT_BACKENDS, isBackendEnabled } from '../constants';
 import { resolveAuth, type AuthResult } from '../utils/auth';
-import { resolveBackendCredential, sendWithHeal } from '../utils/backend';
+import { explainStandardAllowance, resolveBackendCredential, sendWithHeal } from '../utils/backend';
 import { getGCPAccessToken } from '../utils/gcp';
-import { checkAndIncrement, inspectCounter, parseLimit } from '../utils/campusRpd';
+import { campusAllowanceMessage, checkAndIncrement, inspectCounter, parseLimit } from '../utils/campusRpd';
 import { checkOpenWeightModel, hasPublishedWeights, openRouterSlug } from '../openWeight';
 import { enforceGrantModel, requireScope } from '../grants';
 import { fetchBedrockModels, supportsOpenRouterOperation, supportsOpenRouterModels } from '../standardModels';
@@ -64,10 +64,7 @@ export async function enforceCampusRpd(
   return Response.json(
     {
       error: {
-        message:
-          `Campus Pass daily request limit reached (${status.limit} requests). ` +
-          `Resets at ${status.resetsAt}. ` +
-          `Provision a free personal API key at https://api.bayleaf.dev/ for higher limits.`,
+        message: campusAllowanceMessage(status),
         code: 429,
       },
     },
@@ -125,7 +122,7 @@ function rejectServerTools(c: Context<AppEnv>, body: Record<string, unknown>): R
     `\`${field}\` (OpenRouter server-side tools) is not supported. Use /web/search or /web/fetch; see https://api.bayleaf.dev/llms.txt.` } }, 400) : null;
 }
 
-/** Ordinary keys and all their temporary tokens share one atomic daily counter. */
+/** API keys and all their app tokens share one atomic daily counter. */
 async function enforceKeyedBackendRpd(c: Context<AppEnv>, auth: AuthResult, key: string): Promise<Response | null> {
   if (!auth.userKeyRow) return null; // Campus Pass has its own shared guard.
   const backend = altBackend(key)!;
@@ -136,8 +133,12 @@ async function enforceKeyedBackendRpd(c: Context<AppEnv>, auth: AuthResult, key:
     SET ${count} = CASE WHEN ${date} = ? THEN ${count} + 1 ELSE 1 END, ${date} = ?
     WHERE ${callerAuthority(auth.userKeyRow).sql} AND (${date} <> ? OR ${count} < ?)
     RETURNING email`).bind(today, today, ...callerAuthority(auth.userKeyRow).values, today, backend.rpdLimit).first();
-  return accepted ? null : c.json({ error: {
-    message: `${backend.label} daily budget exceeded (${backend.rpdLimit} requests). Resets at midnight UTC.`, code: 429,
+  if (accepted) return null;
+  const owner = auth.credential === 'grant' ? 'The app token creator’s' : 'Your API account’s';
+  return c.json({ error: {
+    message: `${owner} ${backend.label} daily request allowance is used up (${backend.rpdLimit} requests). `
+      + 'Resets at midnight UTC. Web tools and other inference backends still work if your access permits them.',
+    code: 429,
   } }, 429);
 }
 
@@ -172,7 +173,7 @@ function openWeightForbidden(c: Context<AppEnv>, model: string) {
   }, 403);
 }
 
-/** Ordinary keys may request fallbacks, but every selectable slug obeys the same policy. */
+/** API keys may request fallbacks, but every selectable slug obeys the same policy. */
 async function enforceTextFallbacks(c: Context<AppEnv>, body: Record<string, unknown>): Promise<Response | null> {
   if (body.route !== undefined && body.route !== 'fallback')
     return c.json({ error: { code: 400, message: 'Only explicit model fallback routing is supported.' } }, 400);
@@ -245,11 +246,11 @@ const responsesRoute = createRoute({
       content: { 'application/json': { schema: ApiErrorSchema } },
     },
     401: {
-      description: 'Missing, invalid, revoked, or expired credential. Temporary token expiry uses error.code=token_expired and WWW-Authenticate: Bearer error="invalid_token".',
+      description: 'Missing, invalid, revoked, or expired credential. App token expiry uses error.code=token_expired and WWW-Authenticate: Bearer error="invalid_token".',
       content: { 'application/json': { schema: ApiErrorSchema } },
     },
     403: {
-      description: 'The model is not verifiably open-weight, or exceeds the temporary inference token scope (error.code=insufficient_scope).',
+      description: 'The model is not verifiably open-weight, or exceeds the app token scope (error.code=insufficient_scope).',
       content: { 'application/json': { schema: ApiErrorSchema } },
     },
   },
@@ -294,8 +295,9 @@ proxyRoutes.openapi(responsesRoute, async (c) => {
   const cred = await resolveBackendCredential(auth, 'openrouter', c.env);
   if (!cred) return upstreamCredentialUnavailable(c) as any;
 
-  return sendWithHeal(cred, c.env, (secret) =>
-    forwardJson(`${OPENROUTER_API}/responses`, `Bearer ${secret}`, body)) as any;
+  const response = await sendWithHeal(cred, c.env, (secret) =>
+    forwardJson(`${OPENROUTER_API}/responses`, `Bearer ${secret}`, body));
+  return explainStandardAllowance(response, auth) as any;
 }, (result, c) => {
   if (!result.success) {
     // Hook return type is not modeled by the library's generics
@@ -343,11 +345,11 @@ const chatCompletionsRoute = createRoute({
       },
     },
     401: {
-      description: 'Missing, invalid, revoked, or expired credential. Temporary token expiry uses error.code=token_expired and WWW-Authenticate: Bearer error="invalid_token".',
+      description: 'Missing, invalid, revoked, or expired credential. App token expiry uses error.code=token_expired and WWW-Authenticate: Bearer error="invalid_token".',
       content: { 'application/json': { schema: ApiErrorSchema } },
     },
     403: {
-      description: 'The model is not verifiably open-weight, or exceeds the temporary inference token scope (error.code=insufficient_scope).',
+      description: 'The model is not verifiably open-weight, or exceeds the app token scope (error.code=insufficient_scope).',
       content: { 'application/json': { schema: ApiErrorSchema } },
     },
   },
@@ -447,8 +449,9 @@ proxyRoutes.openapi(chatCompletionsRoute, async (c) => {
     const cred = await resolveBackendCredential(auth, 'openrouter', c.env);
     if (!cred) return upstreamCredentialUnavailable(c) as any;
 
-    return sendWithHeal(cred, c.env, (secret) =>
-      forwardJson(`${OPENROUTER_API}/chat/completions`, `Bearer ${secret}`, body)) as any;
+    const response = await sendWithHeal(cred, c.env, (secret) =>
+      forwardJson(`${OPENROUTER_API}/chat/completions`, `Bearer ${secret}`, body));
+    return explainStandardAllowance(response, auth) as any;
   }
 }, (result, c) => {
   if (!result.success) {
@@ -775,7 +778,8 @@ async function handleProxy(c: Context<AppEnv>): Promise<Response> {
     // cap from spend-limits.mjs. A truly dead key surfaces as 401 here and is
     // healed by the next fixed-path route (/chat/completions, /responses,
     // /decisions).
-    return forwardJson(openRouterUrl, `Bearer ${cred.secret}`, body);
+    const response = await forwardJson(openRouterUrl, `Bearer ${cred.secret}`, body);
+    return explainStandardAllowance(response, auth);
   }
 
   // GET passthroughs have no request body and need no model-policy decision.

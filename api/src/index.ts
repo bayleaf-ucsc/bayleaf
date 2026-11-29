@@ -85,7 +85,7 @@ app.openAPIRegistry.registerComponent('securitySchemes', 'Bearer', {
   type: 'http',
   scheme: 'bearer',
   description:
-    'Ordinary BayLeaf API key (`sk-bayleaf-...`), or a controller-managed sandbox credential (`sk-bayleaf-sandbox-...`) bound to an owner and machine with separate custody and revocation. Both use the owner\'s allowances; sandbox credentials are not operator credentials. App tokens (`sk-bayleaf-grant-...`) permit only the routes their scopes admit (see Grants), with inference limited to their specified models. On supported routes, campus users may omit a key for Campus Pass access. Consult operation-specific restrictions, especially grant management.',
+    'API key (`sk-bayleaf-...`), or a controller-managed sandbox credential (`sk-bayleaf-sandbox-...`) bound to an owner and machine with separate custody and revocation. Both use the owner\'s allowances; sandbox credentials are not operator credentials. App tokens (`sk-bayleaf-grant-...`) permit only the routes their scopes admit (see Grants), with inference limited to their specified models. On supported routes, campus users may omit a key for Campus Pass access. Consult operation-specific restrictions, especially grant management.',
 });
 
 // ── CORS middleware ───────────────────────────────────────────────
@@ -274,8 +274,8 @@ app.doc31('/docs/openapi.json', (c) => ({
     { name: 'Meta', description: 'API metadata and documentation' },
     { name: 'Directory', description: 'On-demand lookup of one person in the public UCSC campus directory by CruzID. Personal access only; uncached; no search or enumeration.' },
     { name: 'Grants', description: GRANT_WORKFLOW },
-    { name: 'Inboxes', description: 'Owner-managed email and HTTP reception with bounded stored content, outside the inference ZDR boundary; requires an ordinary key or sandbox credential.' },
-    { name: 'Rooms', description: 'Owner-managed durable shared state for static apps: logs of JSON entries or Yjs updates relayed live to participants holding capability links on bayleaf-rooms.dev. Stores participant content, outside the inference ZDR boundary; requires an ordinary key, sandbox credential or rooms.* app token.' },
+    { name: 'Inboxes', description: 'Owner-managed email and HTTP reception with bounded stored content, outside the inference ZDR boundary; requires an API key or sandbox credential.' },
+    { name: 'Rooms', description: 'Owner-managed durable shared state for static apps: logs of JSON entries or Yjs updates relayed live to participants holding capability links on bayleaf-rooms.dev. Stores participant content, outside the inference ZDR boundary; requires an API key, sandbox credential or rooms.* app token.' },
     { name: 'Artifacts', description: 'Keyless, read-only delivery of approved Hugging Face model artifacts from this origin, for clients whose network egress is limited to it. Not a Hub proxy: approved files are mirrored ahead of time and requests never reach Hugging Face.' },
     { name: 'Previews', description: 'Transient preview registration for the designated installation, with explicit public or private access policy.' },
   ],

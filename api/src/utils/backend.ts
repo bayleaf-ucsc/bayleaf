@@ -109,3 +109,41 @@ export async function sendWithHeal(
 
   return send(healed.secret);
 }
+
+/**
+ * Translate the observed OpenRouter daily key-cap response only. A bare 403
+ * can also mean a policy denial. Inspect a bounded copy of the error, never a
+ * successful completion or stream. Preserve all other responses.
+ */
+export async function explainStandardAllowance(res: Response, auth: AuthResult): Promise<Response> {
+  if (res.status !== 403 || !res.body || !res.headers.get('Content-Type')?.includes('application/json')) return res;
+  const reader = res.clone().body!.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  let bytes = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > 4096) return res;
+      text += decoder.decode(value, { stream: true });
+    }
+    const error = JSON.parse(text + decoder.decode())?.error;
+    if (error?.code !== 403 || typeof error.message !== 'string'
+      || !/^Key limit exceeded \(daily limit\)(?:[.!]|\s|$)/i.test(error.message)) return res;
+  } catch {
+    return res;
+  } finally {
+    // Cancellation of a tee branch can wait for the other branch to finish.
+    void reader.cancel().catch(() => {});
+  }
+  void res.body.cancel().catch(() => {});
+  const owner = auth.isCampusMode ? 'The shared Campus Pass pool’s'
+    : auth.credential === 'grant' ? 'The app token creator’s' : 'Your API account’s';
+  const alternative = auth.isCampusMode ? ' Sign in with UCSC for a free API key at https://api.bayleaf.dev/.' : '';
+  return Response.json({ error: {
+    code: 403,
+    message: `${owner} Standard daily spending allowance is used up. It resets at midnight UTC. Web tools still work if your access permits them.${alternative}`,
+  } }, { status: 403, headers: { 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' } });
+}

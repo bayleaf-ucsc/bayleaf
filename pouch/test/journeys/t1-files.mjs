@@ -9,7 +9,6 @@ const ok = (name, cond, extra = '') => console.log(`${cond ? 'PASS' : 'FAIL'} ${
 await page.goto(URL);
 await page.waitForFunction(() => document.getElementById('badge').textContent !== 'verifying enclave...', null, { timeout: 30000 });
 ok('badge', (await page.textContent('#badge')) === 'sealed: enclave verified', await page.textContent('#badge'));
-ok('status off-campus', true, await page.textContent('#status'));
 const r0 = await rows(page);
 ok('roots', ['/work', '/pouch', '/tmp'].every((p) => r0.includes(p)), r0.join(','));
 await page.click('#tree .row:has(.name[title="/pouch"])');

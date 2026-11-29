@@ -2,7 +2,7 @@
 title: Basic Prompt Filter
 author: Adam Smith
 description: Appends per-request system-prompt augmentations for the Basic model. Runs an ordered list of augmentors in inlet (server-side, no tool call); injects role and current chat-storage context. Attach to the Basic model. See issue #44 for the design rationale and v0.9.5 prompt-merge mechanics.
-version: 0.4.1
+version: 0.4.2
 """
 
 from open_webui.models.groups import Groups
@@ -108,8 +108,10 @@ def augment_chat_storage(user, metadata, group_names) -> str:
         "This is a saved chat. Its conversation record is stored in BayLeaf Chat's "
         "database and may be readable by the service administrator. Inference is "
         "zero-data-retention, but stored chat history is outside that boundary. "
-        "Deleting this chat through the UI permanently removes its conversation "
-        "record from the database. "
+        "Deleting this chat through the UI removes it from the live database. "
+        "DigitalOcean database recovery copies can retain the deleted rows for "
+        "seven more days. Unreferenced attachments remain until the next "
+        "eligible daily sweep after they are at least 24 hours old. "
         "Mention this only when privacy or data handling makes it relevant."
     )
 

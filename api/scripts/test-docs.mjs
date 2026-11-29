@@ -56,7 +56,7 @@ try {
     assert.ok(chatDescription.includes(phrase), `Chat Completions must document provider pinning: ${phrase}`);
   }
   const computerOperations = Object.entries(spec.paths).filter(([path]) => path.startsWith('/sandbox/computer/'));
-  assert.equal(computerOperations.length, 16);
+  assert.equal(computerOperations.length, 16); // pin: current computer-use operation count
   for (const [path, operation] of computerOperations) {
     assert.deepEqual(Object.keys(operation), ['post'], `${path}: handles must not enter URLs`);
     assert.deepEqual(operation.post.security, [{ Bearer: [] }]);
@@ -105,7 +105,7 @@ try {
    assert.deepEqual(spec.paths['/sandbox/exec'].post.security, [{ Bearer: [] }]);
    const inboxOperations = Object.entries(spec.paths).filter(([path]) => path.startsWith('/inboxes'))
      .flatMap(([, path]) => Object.values(path));
-   assert.equal(inboxOperations.length, 20);
+   assert.equal(inboxOperations.length, 20); // pin: current Inboxes operation count
    assert.equal(spec.paths['/inboxes/limits'].get.operationId, 'getInboxLimits');
    assert.ok(spec.components.schemas.InboxLimits.properties.owner);
    assert.ok(spec.paths['/inboxes/{id}/events'].get.responses['410']);
@@ -137,7 +137,8 @@ try {
   assert.equal((await get('/')).headers.get('Link'), '</llms.txt>; rel="describedby"');
   const shell = await docsPage.text();
   assert.ok(shell.includes('data-url="/docs/openapi.json"'));
-  assert.ok(!shell.includes('<header') && !shell.includes('docs-navigation'), 'Keep the original plain Scalar shell');
+  // pin: keep the current plain Scalar shell.
+  assert.ok(!shell.includes('<header') && !shell.includes('docs-navigation'));
   assert.ok(shell.includes('lang="en"'));
   const legacy = await get('/docs/SKILL.md');
    assert.equal(legacy.status, 301); assert.equal(legacy.headers.get('Location'), '/llms.txt');
@@ -155,11 +156,16 @@ try {
     for (const phrase of ['https://api.bayleaf.dev/docs/rooms.md', 'presence-only', 'Do not ask for a key in chat', 'outside BayLeaf\'s ZDR'])
       assert.ok(roomSkill.includes(phrase), phrase);
     const roomGuide = await (await get('/docs/rooms.md')).text();
+    // rooms:storage-outside-zdr-stated, before the room creation instructions
+    const roomEntry = roomGuide.split('## Recognize the need')[0];
+    assert.match(roomEntry, /Cloudflare stores room entries.*Durable Object/);
+    assert.match(roomEntry, /operator and Cloudflare can access stored content/);
+    assert.match(roomEntry, /expire after 30 days by default[\s\S]*90 days ahead/);
     for (const phrase of ['Status: available', 'https://bayleaf-rooms.dev/client/y-bayleaf@1.js', 'rooms/worker/client/demo/editor.html',
       'effectively public: give it\n   only presence', 'operator can technically read', 'docs#tag/rooms'])
       assert.ok(roomGuide.includes(phrase), phrase);
     const roomOperations = Object.entries(spec.paths).filter(([path]) => path.startsWith('/rooms')).flatMap(([, ops]) => Object.values(ops));
-    assert.equal(roomOperations.length, 10);
+    assert.equal(roomOperations.length, 10); // pin: current OpenAPI operation count
     assert.ok(roomOperations.every(op => op.tags[0] === 'Rooms' && JSON.stringify(op.security) === '[{"Bearer":[]}]'));
     assert.ok(spec.info.description.includes('Rooms are enabled'));
    const skillResponse = await get(catalogBase + 'bayleaf-platform/bayleaf-platform.md');
@@ -205,9 +211,13 @@ try {
     assert.equal(workflowResponse.status, 200);
     assert.match(workflowResponse.headers.get('content-type'), /text\/markdown/);
     const workflow = await workflowResponse.text();
+    // inbox:storage-boundary-before-creation: the workflow discloses the actual stores and clock.
+    const inboxEntry = workflow.split('## Follow the appropriate invocation path')[0];
+    assert.match(inboxEntry, /store received bytes in Cloudflare R2[\s\S]*D1/);
+    assert.match(inboxEntry, /operator and Cloudflare can access stored content[\s\S]*90 days after receipt/);
     for (const phrase of ['Status: available to the authenticated BayLeaf campus community', 'external delivery is actually needed',
-      'cannot answer custom webhook verification challenges', 'not zero-data-retention',
-      'zero-operator-access', '90 days after receipt', 'revoking the last credential never reopens',
+      'cannot answer custom webhook verification challenges', 'outside zero data retention',
+      'operator access', '90 days after receipt', 'revoking the last credential never reopens',
       'do not bypass missing tools', 'never authority', 'docs#tag/inboxes', 'docs/openapi.json',
       'exactly one manifest per page, not per receipt', 'manifests/{first_id}.json',
       'manifests/empty.json', 'Manifest schema (version 1)', 'receipts[].file',
@@ -246,7 +256,8 @@ try {
      }
    }
   const llms = await (await get('/llms.txt')).text();
-  assert.ok(llms.includes('pin a known-working OpenRouter provider on every request'));
+  // pin: published JSON example must keep OpenRouter's exact routing field names.
+  assert.ok(llms.includes('"provider": {"only": ["EXACT-PROVIDER-SLUG"], "allow_fallbacks": false}'));
   assert.ok(llms.includes('"provider": {"only": ["EXACT-PROVIDER-SLUG"], "allow_fallbacks": false}'));
   assert.ok(llms.includes('Documentation ownership') && llms.includes('## HTTP API overview'));
   assert.ok(llms.includes('not BayLeaf inference API endpoints'));

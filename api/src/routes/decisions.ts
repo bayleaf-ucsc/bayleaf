@@ -5,7 +5,7 @@ import { HTTPException } from 'hono/http-exception';
 import type { AppEnv } from '../types';
 import { DecisionRequestSchema, DecisionResponseSchema, ApiErrorSchema } from '../schemas';
 import { resolveAuth } from '../utils/auth';
-import { resolveBackendCredential, sendWithHeal } from '../utils/backend';
+import { explainStandardAllowance, resolveBackendCredential, sendWithHeal } from '../utils/backend';
 import { enforceGrantModel, requireScope } from '../grants';
 import { standardModelId, supportsOpenRouterOperation } from '../standardModels';
 import { checkOpenWeightModel } from '../openWeight';
@@ -66,6 +66,8 @@ decisionsRoutes.openapi(createRoute({
   }));
   if (response.status >= 300 && response.status < 400)
     return c.json({ error: { code: 502, message: 'Unexpected upstream redirect.' } }, 502) as any;
+  const explained = await explainStandardAllowance(response, auth);
+  if (explained !== response) return explained as any;
   if (!response.ok) return new Response(response.body, { status: response.status,
     headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } }) as any;
   try {

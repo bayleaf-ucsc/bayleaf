@@ -39,7 +39,7 @@ const bundle = await build({ absWorkingDir: root, stdin: { resolveDir: root, con
     finally { Date.now = realNow; }
   }};
 ` }, bundle: true, write: false, format: 'esm', platform: 'browser', target: 'es2022', external: ['cloudflare:workers'], loader: { '.py': 'text', '.md': 'text' } });
-let upstreamCalls = 0, decisionAuthMode = '', keyProvisionCalls = 0, userinfoIdp = 'urn:test:home-idp';
+let upstreamCalls = 0, decisionAuthMode = '', standardDenial = '', keyProvisionCalls = 0, userinfoIdp = 'urn:test:home-idp';
 const bindings = { GRANTS_ENABLED: 'true', GRANTS_MAX_SECONDS: '3600', OIDC_CLIENT_SECRET: secret,
   OPENROUTER_PROVISIONING_KEY: 'synthetic-management-key',
   KEY_NAME_TEMPLATE: 'Synthetic {email}',
@@ -48,6 +48,7 @@ const bindings = { GRANTS_ENABLED: 'true', GRANTS_MAX_SECONDS: '3600', OIDC_CLIE
   GCP_SERVICE_ACCOUNT_PRIVATE_KEY: generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' }),
   ALLOWED_EMAIL_DOMAIN: 'example.test', RECOMMENDED_MODEL: model, CAMPUS_IP_RANGES: '192.0.2.0/24',
   CAMPUS_POOL_KEY: 'synthetic-campus-key',
+  CAMPUS_RPD_LIMIT: '100', SEALED_ENABLED: 'true', SEALED_RPD_LIMIT: '500',
   OIDC_ISSUER: 'https://identity.example.test', OIDC_CLIENT_ID: 'synthetic-client', OIDC_SCOPES: 'openid email', OIDC_REQUIRED_IDP: 'urn:test:home-idp',
   OIDC_LOGIN_BUTTON_TEXT: 'Synthetic login', SPENDING_LIMIT_DOLLARS: '1', SPENDING_LIMIT_RESET: 'daily',
   OPENCODE_CURATED_MODELS: '', SEALED_CURATED_MODELS: '', SEALED_RECOMMENDED_MODEL: '',
@@ -118,7 +119,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({ port: process.argv.includes
       if (['heal', 'live401'].includes(decisionAuthMode) && authorization === 'Bearer synthetic-existing-provider-key')
         return Response.json({ error: { code: 401, message: 'Invalid synthetic provider key' } }, { status: 401 });
       assert.equal(authorization, decisionAuthMode === 'heal' ? 'Bearer synthetic-healed-provider-key' : 'Bearer synthetic-existing-provider-key');
-      if (decisionAuthMode === 'budget') return Response.json({ error: { code: 403, message: 'Budget exhausted' } }, { status: 403 });
+      if (decisionAuthMode === 'budget') return Response.json({ error: { code: 403, message: 'Key limit exceeded (daily limit). Manage it using OpenRouter.' } }, { status: 403 });
       const body = await req.json(); assert.ok(['test/decision', 'cloudflare/clef-flash'].includes(body.model));
       if (body.model === 'cloudflare/clef-flash') {
         assert.deepEqual(body.provider.only, ['cloudflare']); assert.equal(body.provider.allow_fallbacks, false);
@@ -135,6 +136,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({ port: process.argv.includes
     const body = await req.json(); assert.ok([model, 'test/uncurated-open'].includes(body.model));
     assert.equal(body.provider?.zdr, true); assert.equal(body.provider?.data_collection, 'deny');
     assert.notEqual(body.user, 'spoof@example.test');
+    if (standardDenial) return Response.json({ error: { code: 403, message: standardDenial } }, { status: 403 });
     upstreamCalls++;
     return body.stream ? new Response('data: {"choices":[]}\n\ndata: [DONE]\n\n', { headers: { 'Content-Type': 'text/event-stream' } })
       : Response.json({ choices: [{ message: { content: 'Synthetic inference succeeded.' } }], model: body.model });
@@ -423,12 +425,57 @@ try {
     assert.deepEqual(usageToken.scopes, ['usage.read']); assert.deepEqual(usageToken.models, []);
     await expect(await request('/usage', { key: usageToken.key }), 200);
   });
+  await check('api:offcampus-reason-and-way-in: an off-campus API request explains how to get in', async () => {
+    for (const path of ['/v1/chat/completions', '/v1/responses', '/sealed/v1/chat/completions']) {
+      const denied = await infer(undefined, { input: 'Synthetic' }, path, { 'CF-Connecting-IP': '203.0.113.1' });
+      const { error } = await expect(denied, 401);
+      assert.match(error.message, /Campus Pass.*UCSC campus network/i);
+      assert.match(error.message, /sign in.*https:\/\/api\.bayleaf\.dev\/.*free API key/i);
+    }
+  });
+  await check('journey:allowance-visible: Campus Pass and Sealed explain their separate daily allowances', async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const campus = await mf.getKVNamespace('CAMPUS_RPD');
+    await campus.put(`campus-rpd:192.0.2.90:${today}`, JSON.stringify({ count: 100 }));
+    const campusIP = { 'CF-Connecting-IP': '192.0.2.90' };
+    const sealedHeaders = { 'Ehbp-Encapsulated-Key': '0'.repeat(64), 'X-Tinfoil-Enclave-Url': 'https://synthetic.tinfoil.sh' };
+    const standard = await infer(undefined, {}, '/v1/chat/completions', campusIP);
+    const sealed = await request('/sealed/v1/chat/completions', { method: 'POST', headers: { ...campusIP, ...sealedHeaders } });
+    for (const response of [standard, sealed]) {
+      const { error } = await expect(response, 429);
+      assert.match(error.message, /Campus Pass.*shared on this network address.*Resets at \d{4}-\d{2}-\d{2}T00:00.*web tools still work.*free API key/i);
+    }
+    await db.prepare('UPDATE user_keys SET sealed_rpd_date=?, sealed_rpd_count=500 WHERE email=?').bind(today, 'owner@example.test').run();
+    const keyed = await request('/sealed/v1/chat/completions', { key: 'sk-bayleaf-owner', method: 'POST', headers: sealedHeaders });
+    const { error } = await expect(keyed, 429);
+    assert.match(error.message, /your API account.*Sealed.*midnight UTC.*Standard.*web tools/i);
+  });
+  await check('api:exhaustion-explained: Standard names whose allowance ran out, reset and remaining access', async () => {
+    const token = await mint(3600, INFERENCE);
+    try {
+      standardDenial = 'Key limit exceeded (daily limit). Manage it using OpenRouter.';
+      for (const [key, owner] of [['sk-bayleaf-owner', /your API account/i], [token.key, /app token creator/i]]) {
+        for (const path of ['/v1/chat/completions', '/v1/responses']) {
+          const { error } = await expect(await infer(key, { input: 'Synthetic' }, path), 403);
+          assert.match(error.message, owner);
+          assert.match(error.message, /Standard.*resets at midnight UTC.*web tools still work/i);
+          assert.doesNotMatch(error.message, /OpenRouter/);
+        }
+      }
+      standardDenial = 'Model is not allowed for this key';
+      const { error } = await expect(await infer(token.key), 403);
+      assert.equal(error.message, standardDenial);
+    } finally {
+      standardDenial = '';
+    }
+  });
   await check('keyed decision 401 heals once only for a confirmed-deleted key; 403 and live-key 401 cannot mint credit', async () => {
     const original = await db.prepare('SELECT or_key_secret,or_key_hash FROM user_keys WHERE email=?').bind('owner@example.test').first();
     const input = { model: 'openrouter:test/decision', state: 'Synthetic', questions: { yes: { type: 'noul', instructions: 'Yes?' } } };
     const before = keyProvisionCalls;
     decisionAuthMode = 'budget';
-    await expect(await request('/v1/decisions', { key: 'sk-bayleaf-owner', json: input }), 403);
+    const { error } = await expect(await request('/v1/decisions', { key: 'sk-bayleaf-owner', json: input }), 403);
+    assert.match(error.message, /your API account.*Standard.*midnight UTC.*web tools still work/i);
     assert.equal(keyProvisionCalls, before);
     // A 401 is only a hint: the management API still reports the key, so no mint.
     decisionAuthMode = 'live401';
@@ -516,6 +563,8 @@ try {
         infer('sk-bayleaf-owner', { model: selectedModel }, '/v1/chat/completions', headers),
       ]);
       assert.deepEqual(race.map(r => r.status).sort(), [200, 429]);
+      const { error } = await race.find(r => r.status === 429).json();
+      assert.match(error.message, /(?:app token creator|your API account).*request allowance.*midnight UTC.*web tools/i);
       assert.equal((await db.prepare(`SELECT ${backend}_rpd_count n FROM user_keys WHERE email=?`).bind('owner@example.test').first()).n, 100);
       await db.prepare(`UPDATE user_keys SET ${backend}_rpd_count=0 WHERE email=?`).bind('owner@example.test').run();
     }
