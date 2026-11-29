@@ -1,6 +1,6 @@
 {
   "is_active": true,
-  "version_id": "37e18d2d-d4f6-4343-b3ff-bc63ea4a0406",
+  "version_id": "27492972-360a-4fe0-a993-d8abb1b94161",
   "id": "lathe",
   "user_id": "5cbb2fa9-feeb-4e6f-9d58-e300f52448f8",
   "name": "Code Sandbox",
@@ -11,10 +11,10 @@
       "title": "Lathe",
       "author": "Adam Smith",
       "author_url": "https://adamsmith.as",
-      "description": "Coding agent tools (lathe, bash, read, write, edit, glob, grep, view, show, peek, poke, interpret, onboard, expose, destroy) backed by per-user sandbox VMs with transparent lifecycle management.",
+      "description": "Coding agent tools (lathe, bash, read, write, edit, glob, grep, view, show, peek, poke, interpret, onboard, expose, pause, stop, destroy) backed by one persistent per-user sandbox that tools wake as needed.",
       "required_open_webui_version": "0.12.0",
       "requirements": "httpx, pydantic>=2, cachetools, PyYAML",
-      "version": "2.0.0",
+      "version": "2.1.2",
       "licence": "MIT"
     },
     "has_user_valves": true
@@ -30,14 +30,14 @@
       "created_at": 1773097882
     }
   ],
-  "updated_at": 1795850627,
+  "updated_at": 1795928428,
   "created_at": 1773079252,
   "user": null,
   "write_access": true,
   "specs": [
     {
       "name": "bash",
-      "description": "Execute a bash command in the sandbox. Non-interactive only.\nEach call uses a fresh non-login Bash shell; rc files are not sourced and\nshell state (such as exports and cd) does not persist between calls.\nRuns with set -e -o pipefail: an unhandled command or pipeline failure can\nabort the remaining script. Handle expected probe failures explicitly\n(for example, with if or cmd || true); use && for commands with dependent prerequisites.\nNonzero command exits return an exit status and captured output, distinct\nfrom errors launching or observing execution.\nCommands that finish within the foreground window return output directly.\nLong-running commands auto-background and return a descriptor with log\nfile paths for monitoring. Text previews are capped at 50 KiB. Full logs and\nexit status remain readable for 24 hours after completion, until a later\nbash call reaps expired evidence. A sandbox restart clears these files.\n\nFor first-time application setup, read lathe(manpage=\"services\") before\ninstalling or launching; it routes to relevant skills and the configured\nhandbook. Inspection commands may come first.",
+      "description": "Execute a bash command in the sandbox. Non-interactive only.\nEach call uses a fresh non-login Bash shell; rc files are not sourced and\nshell state (such as exports and cd) does not persist between calls.\nRuns with set -e -o pipefail: an unhandled command or pipeline failure can\nabort the remaining script. Handle expected probe failures explicitly\n(for example, with if or cmd || true); use && for commands with dependent prerequisites.\nNonzero command exits return an exit status and captured output, distinct\nfrom errors launching or observing execution.\nCommands that finish within the foreground window return output directly.\nLong-running commands auto-background and return a descriptor with log\nfile paths for monitoring. Text previews are capped at 50 KiB. Full logs and\nexit status remain readable for 24 hours after completion, until a later\nbash call reaps expired evidence. A sandbox stop clears these files.\n\nFor first-time application setup, read lathe(manpage=\"services\") before\ninstalling or launching; it routes to relevant skills and the configured\nhandbook. Inspection commands may come first.",
       "parameters": {
         "properties": {
           "command": {
@@ -63,7 +63,7 @@
     },
     {
       "name": "destroy",
-      "description": "Permanently destroy the sandbox VM. Irreversible.\nPrompts the user for confirmation before proceeding.",
+      "description": "Permanently delete the sandbox where enabled by the administrator. Irreversible.\nPrompts the user for confirmation before proceeding.",
       "parameters": {
         "properties": {},
         "type": "object"
@@ -188,7 +188,7 @@
     },
     {
       "name": "interpret",
-      "description": "Run Python code in a persistent REPL session. Variables, imports, and\ndefinitions survive across calls within the same conversation, across OWUI\nworkers and toolkit reloads. Use this for iterative data exploration and\nincremental computation. For one-shot scripts, prefer bash().\nOne execution per conversation at a time; overlapping calls return busy.\nExecution and its bounded result survive an OWUI worker exiting. Completed\nrun records remain in the sandbox for 24 hours, until a later submission.\nOutput is a 50 KiB preview; excess output is discarded explicitly.\nWrite large results to a sandbox file for read() or expose().",
+      "description": "Run Python code in this conversation's persistent interpreter. Variables,\nimports, and definitions survive across calls, pauses, OWUI workers and\ntoolkit reloads, but not a sandbox stop. Use this for iterative data exploration and\nincremental computation. For one-shot scripts, prefer bash().\nOne execution per conversation at a time; overlapping calls return busy.\nExecution and its bounded result survive an OWUI worker exiting. Completed\nrun records remain in the sandbox for 24 hours, until a later submission.\nOutput is a 50 KiB preview; excess output is discarded explicitly.\nWrite large results to a sandbox file for read() or expose().",
       "parameters": {
         "properties": {
           "code": {
@@ -238,6 +238,14 @@
       }
     },
     {
+      "name": "pause",
+      "description": "Pause the existing sandbox now. Keeps disk files, memory and running\nprocesses across conversations. Work freezes until the next sandbox tool call wakes it.",
+      "parameters": {
+        "properties": {},
+        "type": "object"
+      }
+    },
+    {
       "name": "peek",
       "description": "Observe the shared Chromium browser (the user can watch it) and the sandbox desktop. Never starts or changes anything.\nBrowser first: page.text reads a tab's visible text, page.wait waits for text, a selector or a URL, page.list lists tabs.\nScreenshots return images; other commands return text. Read lathe(manpage=\"computer\") before first use.",
       "parameters": {
@@ -261,7 +269,7 @@
     },
     {
       "name": "poke",
-      "description": "Act in a real, shared Chromium browser (the user can watch it) or on the sandbox desktop.\nUse the browser when curl is not enough: JavaScript-rendered sites, bot challenges or 403s, logins, downloads needing browser cookies.\npage.open launches it (starting the desktop if down); then page.click, page.type, page.save (url: fetch bytes with browser cookies; no url: save the tab as pdf/html/mhtml), page.eval (awaits promises).\nRead lathe(manpage=\"computer\") before first use. Pause all input and screenshots during human login; resume only after the user says ready.\nAsk before first browser use unless requested, and before desktop input beyond it; once allowed, offer expose(target=\"vnc\", access=\"private\") as a live view.",
+      "description": "Act in a real, shared Chromium browser (the user can watch it) or on the sandbox desktop.\nUse the browser when curl is not enough: JavaScript-rendered sites, bot challenges or 403s, logins, downloads needing browser cookies.\npage.open launches it (starting the desktop if down); then page.click, page.type, page.save (url: fetch bytes with browser cookies; no url: save the tab as pdf/html/mhtml), page.eval (awaits promises).\nRead lathe(manpage=\"computer\") before first use. Pause all input and screenshots during human login; continue only after the user says ready.\nAsk before first browser use unless requested, and before desktop input beyond it; once allowed, offer expose(target=\"vnc\", access=\"private\") as a live view.",
       "parameters": {
         "properties": {
           "command": {
@@ -309,7 +317,7 @@
     },
     {
       "name": "show",
-      "description": "Show images or interactive HTML inline to the human, without loading their contents into model context.\nUse for charts, illustrations, screenshots, and rich interactive reports.\nUse view(path) separately if you also need to inspect an image yourself.\nAccepts 1–4 files: PNG/JPEG/GIF/WebP (4 MiB each), or UTF-8 .html/.htm\ndocuments (8 MiB each). HTML must be self-contained: inline its scripts,\nstyles, libraries, data, fonts, and images (as data: URIs) using sandbox\nprograms first; Lathe does not resolve local references. HTML runs in an\nisolated frame: scripts and inline content work, but it has no network\naccess, cannot submit forms, open windows, or reach the user's session.\nNo server or public URL needed. Source files are not modified. A successful\ncall confirms delivery, not browser execution or rendering correctness.",
+      "description": "Show images or interactive HTML inline to the human, without loading their contents into model context.\nUse for charts, illustrations, screenshots, and rich interactive reports.\nUse view(path) separately if you also need to inspect an image yourself.\nAccepts 1–4 files: PNG/JPEG/GIF/WebP (4 MiB each), or UTF-8 .html/.htm\ndocuments (8 MiB each). HTML must be self-contained: inline its scripts,\nstyles, libraries, data, fonts, and images (as data: URIs) using sandbox\nprograms first; Lathe does not resolve local references. HTML runs in an\nisolated frame: scripts and inline content work, but it has no network\naccess, cannot submit forms, open windows, or reach the user's Open WebUI login.\nNo server or public URL needed. Source files are not modified. A successful\ncall confirms delivery, not browser execution or rendering correctness.",
       "parameters": {
         "properties": {
           "paths": {
@@ -323,6 +331,14 @@
         "required": [
           "paths"
         ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "stop",
+      "description": "Stop the existing sandbox after interactive confirmation. Keeps disk\nfiles and settings, but ends processes and interpreter state across\nconversations. The next sandbox tool call wakes it. If paused, it briefly\nwakes so Daytona can stop it. Does not require a working guest shell.",
+      "parameters": {
+        "properties": {},
         "type": "object"
       }
     },

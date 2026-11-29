@@ -3,6 +3,26 @@
 Dated record of past runs of [`spinoff-module-bump.md`](../playbooks/spinoff-module-bump.md), newest first unless noted.
 Consult for diagnosis; current procedure lives in the linked file.
 
+- 2026-11-28 (2.1.2, issue #178, same PR as #175): upstream `5704223`, wording
+  only: ASTs identical to 2.1.1 with string literals blanked; 865 offline tests.
+  Source-only deploy; readback exact, valves/grants/spec names unchanged, health
+  200. The renamed reset notice ("interpreter was reset") would have made
+  `chat/multiworker/probe.py`'s absence check pass vacuously; it now accepts
+  both phrasings. Code Sandbox skill wording deployed and read back exactly.
+  First vendored `journeys.slugs` refresh.
+
+- 2026-11-28 (2.1.1, issue #175): Issue pinned 2.1.0 (`14fbe11`); Adam's
+  review during rollout produced 2.1.1 (`fb61d17`, pushed to main without a
+  PR), replacing `restart` with `pause`/`stop`. Adam accepted a light personal
+  soak of 2.1.1 (the agent's personal owui-cli token returned 401, so the
+  personal source was not compared). 865 offline
+  tests passed on `fb61d17`. Source-only deploy, then immediately set
+  `allow_sandbox_destroy=false` and the dashboard guidance message (default is
+  `true`; the key's lack of `delete:sandboxes` covered the gap). Readback exact, other
+  10 valves, name and grants unchanged, health 200; `destroy` stays in the
+  stored schema as expected. Snapshots: `~/.local/state/bayleaf-ops/2026-11-28-lathe-2-1-0/`.
+  Adam's model-mediated prod playtest passed.
+
 - 2026-10-27 (1.3.3): Adam confirmed sufficient personal playtesting. Personal
   source matched upstream `864e709`; 837 offline tests passed. Source-only
   promotion from BayLeaf 1.3.0 preserved all 14 valves, name and grants; exact

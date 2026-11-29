@@ -4,6 +4,39 @@ Moved verbatim from `chat/DESIGN.md` (only relative link targets adjusted). Date
 evidence for diagnosis: statements such as "current" and "now" describe the time
 of writing. Current configuration lives in [`../DESIGN.md`](../DESIGN.md).
 
+## 2.1.2 (2026-11-28)
+
+**Wording upgrade (2026-11-28, issue #178):** promoted upstream `5704223`
+(SHA-256 `fcf0d60eb43deb9ce8eed246c1a9a74dca795fce0cc78a77c020e8b3ab857e7a`)
+from 2.1.1. Model-facing text names the states running / paused / stopped /
+deleted and says *wakes*. With every string literal blanked, the 2.1.1 and 2.1.2
+ASTs are identical; all 865 offline tests passed. Source-only deploy: exact
+readback, valves (including `allow_sandbox_destroy=false`), name, grants and
+tool names unchanged; health 200. The Code Sandbox skill was updated to the same
+vocabulary and read back exactly; the multiworker probe now recognizes both
+reset-notice phrasings. Snapshots: `~/.local/state/bayleaf-ops/2026-11-28-lathe-2-1-2/`.
+
+## 2.1.1 (2026-11-28)
+
+**Lifecycle-policy upgrade (2026-11-28, issue #175):** promoted upstream
+`fb61d17` (SHA-256
+`b720da9be0c2bdcf74c7e5c5e6602d34f2a97975e19b9777205ac6526b2b32dd`) from
+BayLeaf's 2.0.0. The issue pinned 2.1.0 (`14fbe11`, Lathe PR #128); 2.1.1
+replaced 2.1.0's confirmed `restart` with `pause` (no confirmation, keeps live
+state) and `stop` (confirmed, clears live state; reboot is stop then retry).
+All 865 offline tests passed on the exact source. Adam accepted a light
+personal-instance soak (2.1.1 active there); the personal source was not
+compared byte for byte because the agent's token for it had expired. Source-only deploy, then `allow_sandbox_destroy=false`
+and `sandbox_destroy_disabled_message` pointing to the dashboard's Delete
+Sandbox were set straight away (the default is `true`; the Daytona key's lack
+of `delete:sandboxes` covered the interval). Exact source readback, the other 10
+valves, Code Sandbox name/grants and health 200 passed without restart.
+`pause`/`stop` are new specs; `destroy` remains in the stored schema, as
+expected. Requirements unchanged; the Code Sandbox skill already routes
+deletion to the dashboard. Snapshots, including rollback source and valves:
+`~/.local/state/bayleaf-ops/2026-11-28-lathe-2-1-0/`. Adam's model-mediated
+BayLeaf playtest passed.
+
 ## 1.3.3 (2026-10-27)
 
 **Hardening upgrade (2026-10-27):** promoted personally playtested 1.3.3 from

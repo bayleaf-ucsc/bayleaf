@@ -69,12 +69,21 @@ diff between instances is the change record.
    changes). Check companion skills (e.g. `code-sandbox`) and retention docs for
    guidance the new version contradicts, and update them in the same rollout.
    If the bump needs an API contract change, deploy that first.
+   For Lathe, refresh the vendored story list from the promoted commit
+   (`git -C ../lathe show <commit>:JOURNEYS.md | python3 scripts/check_journeys.py
+   --extract-slugs`, keeping the header in `chat/tools/lathe/journeys.slugs`),
+   then run `python3 scripts/check_journeys.py`: a renamed or dropped Lathe story
+   fails there. Compare model-facing wording (notices, confirmations) against
+   BayLeaf docs, skills and probes that quote it.
 3. Deploy to BayLeaf:
    `uvx owui-cli tools deploy <source.py> <id>` — pass the existing id
    explicitly (deploy ID mismatch is the classic silent-duplicate bug). Deploy
    source only; avoid rollout helpers that also rewrite valves.
 4. Preserve existing BayLeaf valves; never copy personal-instance credentials or
-   lifecycle defaults. Set any new valves in the BayLeaf admin panel; note non-secret valve
+   lifecycle defaults. A new valve whose default loosens BayLeaf policy (for
+   example a permission that defaults to allowed) must be set right after the
+   source deploy, before anything else; check that provider credential scope
+   also enforces the policy during that window. Set any new valves in the BayLeaf admin panel; note non-secret valve
    defaults in `chat/DESIGN.md` if they're worth recording: current facts only.
    Dated Lathe rollout records go at the top of `chat/evidence/lathe-upgrades.md`.
 5. **[HUMAN GATE]** Exercise the tool in prod through its model (Code Sandbox

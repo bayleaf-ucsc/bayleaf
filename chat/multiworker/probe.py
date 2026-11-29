@@ -66,7 +66,9 @@ with httpx.Client(timeout=30) as client:
     other = interpret(B, "print(x)")
     record("Cross-worker interpreter silently forks", not other["ok"] and
            "not defined" in other["output"] and other["context"] != first["context"] and
-           "session was reset" not in other["output"], output=other["output"])
+           # Lathe 2.1.2 renamed the notice; either phrasing means a reset was reported.
+           not any(n in other["output"] for n in ("session was reset", "interpreter was reset")),
+           output=other["output"])
     back = interpret(A, "print(x)")
     record("Original interpreter still retains x", back["ok"] and back["output"].strip() == "35")
 

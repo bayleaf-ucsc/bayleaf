@@ -1,7 +1,9 @@
 {
   "auto_create_sandbox": false,
+  "allow_sandbox_destroy": false,
   "daytona_api_url": "https://api.daytona.com",
   "daytona_proxy_url": "",
   "sandbox_create_overrides": "",
+  "sandbox_destroy_disabled_message": "To delete your sandbox, use Delete Sandbox in the BayLeaf API dashboard: https://api.bayleaf.dev/dashboard#sandbox",
   "sandbox_missing_message": "No sandbox exists for your account. Visit https://sandbox.bayleaf.dev/, sign in with your UCSC account, then open a managed app to set up your sandbox. When setup finishes, return here and retry."
 }

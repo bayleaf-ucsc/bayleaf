@@ -633,8 +633,13 @@ The most substantial toolkit on the deployment. Source:
 but **not bound to any model by default** — users enable it per-chat via the
 tool picker in the chat composer.
 
-**Current version: 2.0.0** (2026-11-27 Pacific), byte-identical to upstream
-commit `6ea95e3273b53015391fcdb3aabd7a8cdd0b607c`. It uses Daytona v2.
+**Current version: 2.1.2** (2026-11-28 Pacific), byte-identical to upstream
+commit `57042238` (merge of Lathe PR #130). It uses Daytona v2. Lathe's
+[JOURNEYS.md](https://github.com/rndmcnlly/lathe/blob/main/JOURNEYS.md) treats
+BayLeaf Chat as its *hosted platform* example: provisioning, deletion, previews
+and retention live outside Lathe. Its model-facing wording follows the shared
+lifecycle vocabulary (running / paused / stopped / deleted; a sandbox *wakes*),
+as in [`../LANGUAGE.md`](../LANGUAGE.md).
 `expose` requires an explicit
 `private` or `public` policy and accepts
 an optional untrusted hostname tag, which BayLeaf ignores. Private is the
@@ -670,13 +675,14 @@ missing acknowledgement fails closed with no direct fallback in either mode.
 Values remain in Chat tool arguments, and applications can reflect them.
 
 **What it does.** Gives any OWUI model a coding-agent tool surface — `lathe`,
-`bash`, `read`, `write`, `edit`, `glob`, `grep`, `view`, `interpret`,
-`onboard`, `expose`, `destroy` — executing against per-user sandbox VMs
+`bash`, `read`, `write`, `edit`, `glob`, `grep`, `view`, `show`, `peek`, `poke`,
+`interpret`, `onboard`, `expose`, `pause`, `stop` — executing against per-user sandbox VMs
 ([Daytona](https://www.daytona.io/)) with transparent lifecycle management. Each
 user gets a single persistent sandbox identified by email. BayLeaf provisions
 it; Lathe discovers it and resumes it across conversations. The Chat provider
 key has read/write sandbox scope only; deletion belongs to BayLeaf's API and
-dashboard.
+dashboard, which also revoke sandbox credentials and verify deletion. Lathe's
+`destroy` is disabled by admin valve (below).
 
 **Zero-token artifacts.** In Kelsey Hightower's
 [sense](https://www.youtube.com/watch?v=A7WFt2JQ5sg&t=767s), the Code Sandbox is
@@ -702,14 +708,21 @@ layers remain planned in issues
 | `glob(pattern, max_lines)` | Search for files in the workspace by glob pattern |
 | `grep(pattern, files, max_lines)` | Search file contents in the workspace by regex |
 | `view(path)` | Load a PNG, JPEG, GIF, or WebP image into a vision-capable model's context (up to 4 MiB) |
-| `interpret(code, timeout)` | Run Python in a persistent REPL session (variables and imports persist across calls) |
+| `show(paths)` | Show 1–4 images or self-contained HTML files inline to the human without loading them into model context |
+| `peek(command, args)` | Observe the shared Chromium browser and sandbox desktop (the user can watch). Like any sandbox tool it may wake a paused or stopped sandbox first, but it never starts the desktop or browser and never sends input |
+| `poke(command, args)` | Act in the shared Chromium browser or on the sandbox desktop, for sites where curl is not enough |
+| `interpret(code, timeout)` | Run Python in this conversation's persistent interpreter; state survives calls, pauses and OWUI workers, but not a stop |
 | `onboard(path)` | Load project context (directory listing, AGENTS.md, skill catalog) for agentic workflows |
 | `expose(target, access, tag, upstream_headers)` | Publish an already-running `http:<port>` service; `access` is required (`private` or `public`), `tag` and fixed application `upstream_headers` are optional. Nonempty headers require acknowledged wrapper injection in either access mode. Start applications with `bash`; keep terminals and IDEs private |
-| `destroy()` | Permanently destroy the sandbox VM (irreversible) |
+| `pause()` | Pause the sandbox now; keeps files, memory and processes. Work freezes until the next sandbox tool call wakes it |
+| `stop()` | Stop the sandbox after interactive confirmation; keeps files, ends processes and interpreter state across chats. The next tool call wakes it from stopped (this is how to reboot) |
+| `destroy()` | Disabled on BayLeaf: returns dashboard deletion guidance without a confirmation dialog or Daytona request. OWUI stores tool schemas before loading admin valves, so it can still appear in the model's schema; Lathe's overview omits it |
 
-**Sandbox lifecycle.** Workspaces pause after one idle hour. A pause preserves
-the filesystem and running processes, but execution cannot progress while
-paused. Lathe can resume an existing workspace; BayLeaf owns provisioning
+**Sandbox lifecycle.** Workspaces pause after one idle hour, and after 24 hours
+of continuous running regardless of activity (BayLeaf's run cap pauses; it does
+not stop). A pause preserves the filesystem and running processes, but
+execution cannot progress while paused. Only an explicit stop (Chat `stop()`,
+the API dashboard, or `POST /sandbox/stop`) ends processes while keeping files. Lathe wakes an existing workspace; BayLeaf owns provisioning
 and deletion. The daily reaper checks paused or stopped workspaces for 30
 days of recorded inactivity. See [API retention](../api/RETENTION.md).
 
@@ -731,8 +744,8 @@ manage sandbox wake/sleep or service relaunch. See
 human confirmation, and nothing beyond docstring guidance stops a public VNC
 desktop, terminal or IDE. A prompt-injected or confused model could therefore
 publish remote control of the user's sandbox. This is deliberate. Sandboxes
-are meant for wild exploration: a mistake there is recoverable with
-`destroy()` and a fresh machine, which is the point of not running agents on
+are meant for wild exploration: a mistake there is recoverable by deleting the
+sandbox from the API dashboard and provisioning a fresh machine, which is the point of not running agents on
 your own computer. Gating VNC alone would be theatre, since a few shell
 commands can expose a terminal or desktop through any `http:<port>` or an
 outbound tunnel. The real boundary is what the user puts in the sandbox: do not
@@ -759,19 +772,21 @@ committed, selected non-secret overrides may be tracked):
 - `preview_wrapper_key`: secret installation credential (admin-only password field)
 - `preview_expiry_seconds`: upstream HTTP signed-URL lifetime (configured as `86400`)
 - `deployment_label` — Label key for sandbox tagging (e.g. `chat.bayleaf.dev`)
-- `auto_stop_minutes` — Idle timeout (default: 15)
-- `auto_archive_minutes` — Archive delay after stop (default: 60)
-- `auto_delete_minutes` — Daytona stopped-state deletion interval (-1 = never); inactive while automatic creation is disabled
+- `idle_pause_minutes`, `max_run_minutes`, `cpu_cores`, `memory_gib`, `disk_max_gib`, `sandbox_image`, `sandbox_region` — lifecycle and shape for sandboxes Lathe creates (Lathe defaults: 15, 1440, 0.5, 2, 20, empty, empty). Inactive on BayLeaf while automatic creation is disabled: BayLeaf provisions with its own policy (one-hour idle pause, 24-hour run cap that pauses; see below)
 - `onboarding_instructions`: optional agent-visible admin guidance (empty on BayLeaf; never put secrets here)
 - `handbook_url`: optional agent handbook reference (empty on BayLeaf; Lathe does not fetch it)
 - `foreground_timeout_seconds` — Seconds to wait for bash before auto-backgrounding (default: 30)
 - `auto_create_sandbox` — Automatically create a sandbox when none exists for the user (default: `true`; disable for deployments where sandboxes are provisioned externally)
 - `sandbox_missing_message` — Custom message returned to the agent when no sandbox exists and auto-create is off (empty falls back to a generic message)
+- `allow_sandbox_destroy` — Allow deletion through Lathe after confirmation (default: `true`; `false` on BayLeaf)
+- `sandbox_destroy_disabled_message` — Guidance appended when Lathe deletion is disabled (BayLeaf points to Delete Sandbox at `https://api.bayleaf.dev/dashboard#sandbox`)
 
-**Provisioning policy.** Live Lathe has `auto_create_sandbox=false`.
-Missing-sandbox errors direct users to `https://api.bayleaf.dev/`, UCSC sign-in,
-and “Set up sandbox,” then back to Chat to retry. Existing sandboxes still
-resume normally. The two non-secret overrides are saved in
+**Provisioning and deletion policy.** Live Lathe has `auto_create_sandbox=false`
+and `allow_sandbox_destroy=false`.
+Missing-sandbox errors direct users to `https://sandbox.bayleaf.dev/`, UCSC
+sign-in, and a managed app that sets up the sandbox, then back to Chat to retry.
+Existing sandboxes still resume normally. `destroy()` returns the dashboard
+deletion guidance. The non-secret overrides are saved in
 `tools/lathe/valves.public.json`; this is a partial configuration, not a full
 valve backup. Merge it into existing valves, never replace credentials with it.
 
@@ -999,7 +1014,7 @@ Slides are scope-ready in the capability registry but have no handlers yet.
 Several tools require API keys configured as "valves" in the OWUI admin panel.
 These are **never** committed to this repo:
 
-- `lathe`: `daytona_api_key`, `daytona_api_url`, `daytona_proxy_url`, `deployment_label`, `auto_stop_minutes`, `auto_archive_minutes`, `auto_delete_minutes`, `foreground_timeout_seconds`, `auto_create_sandbox`, `sandbox_missing_message`, `sandbox_create_overrides`, `preview_wrapper_url`, `preview_wrapper_key`, `preview_expiry_seconds`, `onboarding_instructions`, `handbook_url`
+- `lathe`: `daytona_api_key`, `daytona_api_url`, `daytona_proxy_url`, `deployment_label`, `idle_pause_minutes`, `max_run_minutes`, `cpu_cores`, `memory_gib`, `disk_max_gib`, `sandbox_image`, `sandbox_region`, `foreground_timeout_seconds`, `auto_create_sandbox`, `sandbox_missing_message`, `allow_sandbox_destroy`, `sandbox_destroy_disabled_message`, `sandbox_create_overrides`, `preview_wrapper_url`, `preview_wrapper_key`, `preview_expiry_seconds`, `onboarding_instructions`, `handbook_url`
 - `gws_toolkit` — `google_client_id`, `google_client_secret`, `base_url`, `enabled_capabilities`
 - `web_context_toolkit` — `tavily_api_key`, `search_depth`, `include_answer`, `max_results`, `extract_depth`
 - `help_toolkit` — `INVITE_SIGNING_KEY` (optional; falls back to `WEBUI_SECRET_KEY` if empty)
@@ -1010,7 +1025,7 @@ These are **never** committed to this repo:
 
 **Non-secret, non-default valve values** (safe to record as recovery backup):
 
-- `lathe`: `deployment_label` = `chat.bayleaf.dev`, `auto_delete_minutes` = `129600` (90 days); built-in volume support removed in 1.0 (previously disabled here)
+- `lathe`: `deployment_label` = `chat.bayleaf.dev`, `auto_create_sandbox` = `false`, `allow_sandbox_destroy` = `false`; deletion is BayLeaf's daily reaper, not a Lathe valve (Lathe 2.x has no `auto_*_minutes`); built-in volume support removed in 1.0 (previously disabled here)
 
 ---
 
