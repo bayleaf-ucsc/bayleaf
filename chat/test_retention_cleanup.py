@@ -1,10 +1,10 @@
 """Offline transaction tests: real runner, synthetic HTTP responses only.
 
-Run: uv run --offline --with httpx python -m unittest discover -s chat -p 'test_retention_cleanup.py' -v
+Run: uv run --with httpx --with hypothesis python -m unittest discover -s chat -p 'test_retention_cleanup.py' -v
 """
 
 import contextlib
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import io
 import json
 from pathlib import Path
@@ -16,6 +16,8 @@ import unittest
 from unittest.mock import patch
 
 import httpx
+import hypothesis
+from hypothesis import strategies as st
 import retention_cleanup as retention
 
 
@@ -29,6 +31,22 @@ ORPHAN = "11111111-1111-4111-8111-111111111111"
 REFERENCED = "22222222-2222-4222-8222-222222222222"
 RECENT = "33333333-3333-4333-8333-333333333333"
 KB = "/api/v1/knowledge/synthetic-kb/files"
+
+
+def run_runner(respond, settings):
+    """Run the real job against a synthetic transport with a fixed clock."""
+    stdout, stderr = io.StringIO(), io.StringIO()
+    with httpx.Client(transport=httpx.MockTransport(respond), base_url="https://retention.invalid") as client:
+        with (
+            contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr),
+            patch.object(retention.time, "sleep"),
+        ):
+            try:
+                retention.run_cleanup(client, settings, clock=lambda: NOW)
+                code = 0
+            except SystemExit as exc:
+                code = exc.code
+    return code, stdout.getvalue(), stderr.getvalue()
 
 
 class RetentionTransactionTests(unittest.TestCase):
@@ -150,18 +168,8 @@ class RetentionTransactionTests(unittest.TestCase):
                 return payload
             return httpx.Response(200, content=json.dumps(payload), headers={"Content-Type": "application/json"})
 
-        stdout, stderr = io.StringIO(), io.StringIO()
-        with httpx.Client(transport=httpx.MockTransport(respond), base_url="https://retention.invalid") as client:
-            with (
-                contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr),
-                patch.object(retention.time, "sleep"),
-            ):
-                try:
-                    retention.run_cleanup(client, settings or retention.Settings(dry_run=False), clock=lambda: NOW)
-                    code = 0
-                except SystemExit as exc:
-                    code = exc.code
-        return code, stdout.getvalue(), stderr.getvalue(), requests
+        code, stdout, stderr = run_runner(respond, settings or retention.Settings(dry_run=False))
+        return code, stdout, stderr, requests
 
     def assert_aborts_without_file_deletes(self, overrides):
         code, stdout, stderr, requests = self.run_cleanup(overrides)
@@ -224,30 +232,6 @@ class RetentionTransactionTests(unittest.TestCase):
         self.assertIn("users_would_delete=1", stdout)
         self.assertTrue(any(r.url.path == "/api/v1/users/synthetic-user" for r in requests))
         self.assertFalse(any(r.method == "DELETE" for r in requests))
-
-    def test_temporary_only_and_recently_created_users_are_kept(self):
-        for updates in ({"last_active_at": NOW}, {"created_at": NOW},
-                        {"last_active_at": retention.months_before(NOW, 18)}):
-            with self.subTest(updates=updates):
-                code, stdout, stderr, requests = self.account_case(updates)
-                self.assertEqual(code, 0, stderr)
-                self.assertIn("users_expired=0", stdout)
-                self.assertFalse(any(r.method == "DELETE" for r in requests))
-
-    def test_admin_unknown_role_and_held_accounts_are_kept(self):
-        cases = [({"role": "admin"}, {}), ({"role": "unknown"}, {}),
-                 ({"group_ids": ["hold"]}, {"/api/v1/groups/": [{"id": "hold", "name": "hold:test"}]})]
-        for updates, overrides in cases:
-            with self.subTest(updates=updates):
-                code, stdout, stderr, requests = self.account_case(updates, overrides=overrides)
-                self.assertEqual(code, 0, stderr)
-                self.assertIn("users_expired=0", stdout)
-                self.assertFalse(any(r.method == "DELETE" for r in requests))
-
-    def test_pending_account_is_eligible(self):
-        code, stdout, stderr, _ = self.account_case({"role": "pending"})
-        self.assertEqual(code, 0, stderr)
-        self.assertIn("users_deleted=1", stdout)
 
     def test_nonhold_memberships_and_profile_content_do_not_exempt_accounts(self):
         group = {"id": "course", "name": "course:synthetic"}
@@ -329,45 +313,13 @@ class RetentionTransactionTests(unittest.TestCase):
                 self.assertEqual(code, 1)
                 self.assertEqual(requests, [])
 
-    def test_unknown_chat_envelope_cannot_authorize_orphan_deletion(self):
-        # Phase A can succeed; the second list is the surviving-reference scan.
-        self.assert_aborts_without_file_deletes({(CHAT_LIST, 1, 2): {"results": [CHAT]}})
-
-    def test_unknown_chat_envelope_in_phase_a_also_aborts(self):
-        self.assert_aborts_without_file_deletes({CHAT_LIST: {"results": []}})
-
-    def test_supported_empty_chat_lists_allow_real_orphan_deletion(self):
-        for payload in ([], {"chats": []}, {"items": [], "total": 0}):
-            with self.subTest(payload=payload):
-                code, stdout, stderr, requests = self.run_cleanup({CHAT_LIST: payload})
-                self.assertEqual(code, 0, stderr)
-                self.assertIn("files_deleted=1", stdout)
-                self.assertIn("status=ok", stdout)
-                self.assertEqual([r.url.path for r in requests if r.method == "DELETE"],
-                                 [f"/api/v1/files/{ORPHAN}"])
-
-    def test_supported_nonempty_chat_lists_preserve_reference_and_grace(self):
-        for payload in ([CHAT], {"chats": [CHAT]}, {"items": [CHAT], "total": 1}):
-            with self.subTest(payload=payload):
-                code, stdout, stderr, requests = self.run_cleanup({
-                    CHAT_LIST: payload,
-                    "/api/v1/chats/synthetic-chat": {
-                        "id": "synthetic-chat", "chat": {"messages": [
-                            {"files": [{"type": "file", "file": {"id": REFERENCED}}]},
-                        ]},
-                    },
-                    "/api/v1/files/": {"items": [
-                        {"id": ORPHAN, "created_at": NOW - 172800},
-                        {"id": REFERENCED, "created_at": NOW - 172800},
-                        {"id": RECENT, "created_at": NOW - 86400},
-                    ], "total": 3},
-                })
-                self.assertEqual(code, 0, stderr)
-                self.assertIn("files_referenced=1", stdout)
-                self.assertIn("files_in_grace=1", stdout)
-                self.assertEqual([r.url.path for r in requests if r.method == "DELETE"],
-                                 [f"/api/v1/files/{ORPHAN}"])
-
+    # Enumeration faults are covered generally by RetentionPropertyTests. Kept
+    # here: value-validation tables the generator does not vary, OWUI's
+    # 30-entry bare pages (larger than generated inventories), and one named
+    # pin per historical failure class (empty remaining page, repeated page,
+    # reduced or discarded total, unknown later page, HTTP or network error,
+    # page-2 reference),
+    # each deterministic rather than dependent on the random seed.
     def test_invalid_chat_lists_and_entries_abort_even_in_reference_phase(self):
         for payload in (
             None, "unexpected", 42, {"chats": None}, {"items": {}},
@@ -417,87 +369,11 @@ class RetentionTransactionTests(unittest.TestCase):
             (CHAT_LIST, 1, 2): chats, (CHAT_LIST, 2): {"results": []},
         })
 
-    def test_complete_multipage_chats_are_scanned(self):
-        other_chat = {"id": "other-chat", "updated_at": NOW}
-        code, stdout, stderr, requests = self.run_cleanup({
-            CHAT_LIST: {"chats": [CHAT], "total": 2},
-            (CHAT_LIST, 2): {"chats": [other_chat], "total": 2},
-            "/api/v1/chats/synthetic-chat": {"id": "synthetic-chat", "chat": {}},
-            "/api/v1/chats/other-chat": {"id": "other-chat", "chat": {"file": ORPHAN}},
-        })
-        self.assertEqual(code, 0, stderr)
-        self.assertIn("chats_scanned_for_refs=2", stdout)
-        self.assertFalse(any(r.method == "DELETE" for r in requests))
-
-    def test_incomplete_user_enumeration_aborts(self):
-        for payload in ({"results": []}, {"users": None}, {"users": [{}]}):
-            with self.subTest(payload=payload):
-                self.assert_aborts_without_file_deletes({"/api/v1/users/": payload})
-        self.assert_aborts_without_file_deletes({
-            "/api/v1/users/": {"users": [USER], "total": 2},
-            ("/api/v1/users/", 2): {"users": [], "total": 2},
-        })
-
     def test_unknown_later_user_page_does_not_hide_reference_owners(self):
         users = [{"id": f"synthetic-user-{i}", "group_ids": []} for i in range(30)]
         self.assert_aborts_without_file_deletes({
             "/api/v1/users/": users, ("/api/v1/users/", 2): {"results": []},
         })
-
-    def test_incomplete_knowledge_discovery_aborts(self):
-        for payload in (
-            {"results": []}, {"items": None, "total": 0}, [{}],
-            {"items": [{"id": "synthetic-kb"}]},
-            {"items": [], "total": 1},
-        ):
-            with self.subTest(payload=payload):
-                self.assert_aborts_without_file_deletes({"/api/v1/knowledge/": payload})
-        self.assert_aborts_without_file_deletes({
-            "/api/v1/knowledge/": {"items": [{"id": "synthetic-kb"}], "total": 2},
-            ("/api/v1/knowledge/", 2): {"items": [], "total": 2},
-        })
-
-    def test_incomplete_kb_file_discovery_aborts(self):
-        for payload in (
-            None, {"results": []}, {"items": None}, [None], [{}],
-            [{"id": ""}], {"items": [], "total": 1},
-            {"items": [{"id": ORPHAN}], "total": 2},
-        ):
-            with self.subTest(payload=payload):
-                self.assert_aborts_without_file_deletes({
-                    "/api/v1/knowledge/": [{"id": "synthetic-kb"}], KB: payload,
-                })
-
-    def test_supported_kb_file_lists_preserve_references(self):
-        for payload in ([{"id": ORPHAN}], {"items": [{"id": ORPHAN}]},
-                        {"items": [{"id": ORPHAN}], "total": 1}):
-            with self.subTest(payload=payload):
-                code, stdout, stderr, requests = self.run_cleanup({
-                    "/api/v1/knowledge/": {"items": [{"id": "synthetic-kb"}], "total": 1},
-                    KB: payload,
-                })
-                self.assertEqual(code, 0, stderr)
-                self.assertIn("files_referenced=1", stdout)
-                self.assertFalse(any(r.method == "DELETE" for r in requests))
-
-    def test_empty_kb_file_lists_allow_orphan_deletion(self):
-        for payload in ([], {"items": []}, {"items": [], "total": 0}):
-            with self.subTest(payload=payload):
-                code, stdout, stderr, requests = self.run_cleanup({
-                    "/api/v1/knowledge/": [{"id": "synthetic-kb"}], KB: payload,
-                })
-                self.assertEqual(code, 0, stderr)
-                self.assertEqual([r.url.path for r in requests if r.method == "DELETE"],
-                                 [f"/api/v1/files/{ORPHAN}"])
-
-    def test_incomplete_chat_detail_aborts(self):
-        for payload in ({}, {"id": "synthetic-chat"}, {"chat": {}},
-                        {"id": "synthetic-chat", "chat": None},
-                        {"id": "wrong-chat", "chat": {}}, []):
-            with self.subTest(payload=payload):
-                self.assert_aborts_without_file_deletes({
-                    CHAT_LIST: [CHAT], "/api/v1/chats/synthetic-chat": payload,
-                })
 
     def test_reference_http_or_network_failure_aborts_before_file_delete(self):
         for path, overrides in (
@@ -510,20 +386,6 @@ class RetentionTransactionTests(unittest.TestCase):
                 with self.subTest(path=path, error=error):
                     stdout, stderr, _ = self.assert_aborts_without_file_deletes({**overrides, path: error})
                     self.assertNotIn(ORPHAN, stdout + stderr)
-
-    def test_complete_multipage_users_and_knowledge_preserve_last_reference(self):
-        code, stdout, stderr, requests = self.run_cleanup({
-            "/api/v1/users/": {"users": [USER], "total": 2},
-            ("/api/v1/users/", 2): {"users": [{"id": "second-user", "group_ids": []}], "total": 2},
-            "/api/v1/chats/list/user/second-user": [],
-            "/api/v1/knowledge/": {"items": [{"id": "synthetic-kb"}], "total": 2},
-            ("/api/v1/knowledge/", 2): {"items": [{"id": "second-kb"}], "total": 2},
-            KB: [], "/api/v1/knowledge/second-kb/files": [{"id": ORPHAN}],
-        })
-        self.assertEqual(code, 0, stderr)
-        self.assertIn("users_total=2", stdout)
-        self.assertIn("knowledge_bases=2", stdout)
-        self.assertFalse(any(r.method == "DELETE" for r in requests))
 
     def test_complete_multipage_file_inventory_preserves_later_reference_and_grace(self):
         later_orphan = "44444444-4444-4444-8444-444444444444"
@@ -590,38 +452,6 @@ class RetentionTransactionTests(unittest.TestCase):
                                   if r.url.path == "/api/v1/users/"], ["1", "2"])
                 self.assertEqual([r.url.params["page"] for r in requests
                                   if r.url.path == CHAT_LIST], ["1", "2", "1", "2"])
-
-    def test_invalid_file_inventory_cannot_bypass_grace(self):
-        for payload in (
-            {"items": [{"id": ORPHAN}], "total": 1},
-            {"items": [{"id": ORPHAN, "created_at": None}], "total": 1},
-            {"items": [], "total": 1}, {"items": []},
-        ):
-            with self.subTest(payload=payload):
-                self.assert_aborts_without_file_deletes({"/api/v1/files/": payload})
-
-    def test_held_user_chats_are_not_deleted_but_are_scanned_for_references(self):
-        code, stdout, stderr, requests = self.run_cleanup({
-            "/api/v1/users/": [{**USER, "group_ids": ["synthetic-hold"]}],
-            "/api/v1/groups/": [{"id": "synthetic-hold", "name": "hold:synthetic"}],
-            CHAT_LIST: [{**CHAT, "updated_at": 1}],
-            "/api/v1/chats/synthetic-chat": {"id": "synthetic-chat", "chat": {"file": ORPHAN}},
-        })
-        self.assertEqual(code, 0, stderr)
-        self.assertIn("users_held=1", stdout)
-        self.assertIn("chats_scanned=0", stdout)
-        self.assertIn("chats_scanned_for_refs=1", stdout)
-        self.assertFalse(any(r.method == "DELETE" for r in requests))
-
-    def test_dry_run_never_deletes(self):
-        code, stdout, stderr, requests = self.run_cleanup({
-            CHAT_LIST: [{**CHAT, "updated_at": 1}],
-            "/api/v1/chats/synthetic-chat": {"id": "synthetic-chat", "chat": {}},
-        }, settings=retention.Settings())
-        self.assertEqual(code, 0, stderr)
-        self.assertIn("chats_would_delete=1", stdout)
-        self.assertIn("files_would_delete=1", stdout)
-        self.assertFalse(any(r.method == "DELETE" for r in requests))
 
     def test_invalid_hold_discovery_aborts_before_any_delete(self):
         cases = [
@@ -724,17 +554,297 @@ class RetentionTransactionTests(unittest.TestCase):
         self.assertNotIn(REFERENCED, stdout + stderr)
         self.assertEqual(sum(r.method == "DELETE" for r in requests), 2)
 
-    def test_phase_b_reenumerates_after_expired_chat_deletion(self):
-        code, stdout, stderr, requests = self.run_cleanup({
-            CHAT_LIST: [{**CHAT, "updated_at": 1}], (CHAT_LIST, 1, 2): [],
-        })
-        self.assertEqual(code, 0, stderr)
-        self.assertEqual([r.url.path for r in requests if r.method == "DELETE"],
-                         ["/api/v1/chats/synthetic-chat", f"/api/v1/files/{ORPHAN}"])
-        self.assertIn("chats_deleted=1", stdout)
-        self.assertIn("files_deleted=1", stdout)
-        for sentinel in (USER["id"], CHAT["id"], ORPHAN, "synthetic-token"):
-            self.assertNotIn(sentinel, stdout + stderr)
+# --- Property: ground-truth inventories with one optional listing fault ---
+#
+# Boundary values sit on each cutoff (strict `<` deletes, `>=` keeps).
+CHAT_CUTOFF = NOW - 90 * 86400
+GRACE_CUTOFF = NOW - 86400
+ACCOUNT_CUTOFF = retention.months_before(NOW, 18)
+HTTP_FAULTS = ("http_404", "http_503", "network")
+LISTING_FAULTS = ("unknown_envelope", "invalid_entry", "duplicate", "bad_timestamp",
+                  "total_plus", "total_minus", "missing_total", "drop", "repeat_previous")
+DETAIL_FAULTS = ("wrong_id", "no_chat", "null_chat")
+FAULT_TARGETS = ("users", "groups", "chat_list", "files", "knowledge", "kb_files", "chat_detail")
+
+
+@st.composite
+def scenarios(draw):
+    """Small inventories: at most 3 users x 3 chats, 4 files, 2 knowledge bases.
+
+    Sizes shrink toward one of each, not zero, so Phase B is usually reached.
+    """
+    files = [{"id": f"{i:08x}-0000-4000-8000-{i:012x}",
+              "created_at": draw(st.sampled_from([GRACE_CUTOFF - 1, GRACE_CUTOFF, NOW]))}
+             for i in range(1, draw(st.sampled_from([1, 2, 3, 4, 0])) + 1)]
+    refs = (st.lists(st.sampled_from([f["id"] for f in files]), max_size=2, unique=True)
+            if files else st.just([]))
+    stamps = st.sampled_from([ACCOUNT_CUTOFF - 1, ACCOUNT_CUTOFF, NOW])
+    users = [{
+        "id": f"user-{i}", "role": draw(st.sampled_from(["user", "pending", "admin", "unknown"])),
+        "held": draw(st.booleans()), "created_at": draw(stamps), "last_active_at": draw(stamps),
+        "chats": [{"id": f"chat-{i}-{j}", "refs": draw(refs),
+                   "updated_at": draw(st.sampled_from([CHAT_CUTOFF - 1, CHAT_CUTOFF, NOW]))}
+                  for j in range(draw(st.sampled_from([1, 2, 3, 0])))],
+    } for i in range(draw(st.integers(1, 3)))]
+    kbs = [{"id": f"kb-{i}", "refs": draw(refs)} for i in range(draw(st.sampled_from([1, 2, 0])))]
+    layout = {
+        "users": draw(st.sampled_from(["bare", "users_total"])),
+        "chat_list": draw(st.sampled_from(["bare", "chats", "chats_total", "items_total"])),
+        "knowledge": draw(st.sampled_from(["bare", "items_total"])),
+        "kb_files": draw(st.sampled_from(["bare", "items", "items_total"])),
+        "page_size": draw(st.integers(1, 3)),
+    }
+    fault = None
+    if draw(st.integers(0, 3)):  # shrinks toward the fault-free run
+        target = draw(st.sampled_from(FAULT_TARGETS))
+        paged = target in ("users", "chat_list", "files", "knowledge")
+        fault = {
+            "target": target,
+            "index": draw(st.integers(0, 8)),  # which user, knowledge base or chat, modulo count
+            "page": draw(st.integers(1, 3)) if paged else 1,
+            "phase": draw(st.sampled_from(["A", "B"])),  # chat lists are read in both phases
+            # Transport and shape faults are drawn equally often, not per kind.
+            "kind": draw(st.sampled_from(("transient_503", *HTTP_FAULTS)) if draw(st.booleans())
+                         else st.sampled_from(DETAIL_FAULTS if target == "chat_detail" else LISTING_FAULTS)),
+        }
+    return {"files": files, "users": users, "kbs": kbs, "layout": layout,
+            "fault": fault, "dry_run": draw(st.booleans())}
+
+
+def expected_deletions(scenario):
+    """The policy, computed from ground truth rather than from API responses.
+
+    A dry run deletes no chats, so its reference scan still sees expired chats.
+    """
+    users = scenario["users"]
+    chats = {c["id"] for u in users if not u["held"] for c in u["chats"]
+             if c["updated_at"] < CHAT_CUTOFF}
+    gone = set() if scenario["dry_run"] else chats
+    referenced = {f for kb in scenario["kbs"] for f in kb["refs"]} | {
+        f for u in users for c in u["chats"] if c["id"] not in gone for f in c["refs"]}
+    files = {f["id"] for f in scenario["files"]
+             if f["created_at"] < GRACE_CUTOFF and f["id"] not in referenced}
+    accounts = {u["id"] for u in users if u["role"] in ("user", "pending") and not u["held"]
+                and max(u["created_at"], u["last_active_at"]) < ACCOUNT_CUTOFF}
+    return chats, files, accounts
+
+
+class FakeOWUI:
+    """Stateful synthetic OWUI: DELETEs mutate the inventory, as in production.
+
+    At most one fault is injected, on the listing page it names. `harmful`
+    records whether a fault that the job must detect was actually served.
+    """
+
+    def __init__(self, scenario):
+        self.scenario, self.layout, self.fault = scenario, scenario["layout"], scenario["fault"]
+        self.users = list(scenario["users"])
+        self.chats = {u["id"]: list(u["chats"]) for u in self.users}
+        self.files = list(scenario["files"])
+        self.requests, self.attempts = [], {}
+        self.harmful = False
+
+    def __call__(self, request):
+        self.requests.append(request)
+        path, page = request.url.path, int(request.url.params.get("page", "1"))
+        if request.method == "DELETE":
+            kind, _, ident = path.removeprefix("/api/v1/").partition("/")
+            if kind == "chats":
+                for chats in self.chats.values():
+                    chats[:] = [c for c in chats if c["id"] != ident]
+            elif kind == "files":
+                self.files = [f for f in self.files if f["id"] != ident]
+            elif kind == "users":
+                self.users = [u for u in self.users if u["id"] != ident]
+            return httpx.Response(200, json=True)
+        phase = "B" if any(r.url.path == "/api/v1/files/" for r in self.requests) else "A"
+        key = (path, page, phase)
+        self.attempts[key] = self.attempts.get(key, 0) + 1
+        target, index, items, shape = self.route(path)
+        body = self.page(items, shape, page, whole=target == "kb_files")
+        if self.matches(target, index, page, phase):
+            faulty = self.inject(body, items, shape, page, target, self.attempts[key])
+            if faulty is not None:
+                body = faulty
+        if isinstance(body, Exception):
+            raise body
+        return body if isinstance(body, httpx.Response) else httpx.Response(200, json=body)
+
+    def route(self, path):
+        """Return (fault target, entity index, full listing, response shape)."""
+        user_ids = [u["id"] for u in self.users]
+        if path == "/health":
+            return None, 0, None, {"status": True}
+        if path == "/api/v1/users/":
+            return "users", 0, [{"id": u["id"], "role": u["role"], "created_at": u["created_at"],
+                                 "last_active_at": u["last_active_at"],
+                                 "group_ids": ["hold"] if u["held"] else []}
+                                for u in self.users], self.layout["users"]
+        if path == "/api/v1/groups/":
+            return "groups", 0, [{"id": "hold", "name": "hold:synthetic"}], "bare"
+        if path.startswith("/api/v1/users/"):
+            user = next((u for u in self.users if u["id"] == path.rsplit("/", 1)[1]), None)
+            if user is None:  # already deleted
+                return None, 0, None, httpx.Response(404)
+            return None, 0, None, {
+                "id": user["id"], "role": user["role"], "created_at": user["created_at"],
+                "last_active_at": user["last_active_at"],
+                "groups": [{"id": "hold", "name": "hold:synthetic"}] if user["held"] else [],
+            }
+        if path.startswith("/api/v1/chats/list/user/"):
+            uid = path.rsplit("/", 1)[1]
+            return "chat_list", user_ids.index(uid), [
+                {"id": c["id"], "updated_at": c["updated_at"]} for c in self.chats[uid]
+            ], self.layout["chat_list"]
+        if path == "/api/v1/files/":
+            return "files", 0, list(self.files), "items_total"
+        if path == "/api/v1/knowledge/":
+            return "knowledge", 0, [{"id": kb["id"]} for kb in self.scenario["kbs"]], self.layout["knowledge"]
+        if path.startswith("/api/v1/knowledge/"):
+            kb_ids = [kb["id"] for kb in self.scenario["kbs"]]
+            kb = self.scenario["kbs"][kb_ids.index(path.split("/")[4])]
+            return "kb_files", kb_ids.index(kb["id"]), [{"id": f} for f in kb["refs"]], self.layout["kb_files"]
+        chat_ids = [c["id"] for u in self.scenario["users"] for c in u["chats"]]
+        chat_id = path.rsplit("/", 1)[1]
+        chat = next((c for chats in self.chats.values() for c in chats if c["id"] == chat_id), None)
+        if chat is None:  # already deleted
+            return None, 0, None, httpx.Response(404)
+        return "chat_detail", chat_ids.index(chat_id), None, {"id": chat_id, "chat": {"messages": [
+            {"files": [{"type": "file", "file": {"id": f}}]} for f in chat["refs"]
+        ]}}
+
+    def page(self, items, shape, page, whole=False):
+        if items is None:
+            return shape  # fixed, unpaginated body
+        if shape in ("bare", "chats", "items"):
+            batch = items if page == 1 else []
+            return batch if shape == "bare" else {shape: batch}
+        size = max(len(items), 1) if whole else self.layout["page_size"]  # KB files: one response
+        return {shape.split("_")[0]: items[(page - 1) * size:page * size], "total": len(items)}
+
+    def matches(self, target, index, page, phase):
+        fault = self.fault
+        if fault is None or fault["target"] != target or fault["page"] != page:
+            return False
+        if target == "chat_list" and fault["phase"] != phase:
+            return False
+        count = {"chat_list": len(self.scenario["users"]), "kb_files": len(self.scenario["kbs"]),
+                 "chat_detail": sum(len(u["chats"]) for u in self.scenario["users"])}.get(target, 1)
+        return fault["index"] % count == index
+
+    def inject(self, body, items, shape, page, target, attempt):
+        """Return a faulty response, or None when the fault does not apply here."""
+        kind = self.fault["kind"]
+        if kind == "transient_503":
+            return httpx.Response(503) if attempt == 1 else None  # retried, so benign
+        result = self.corrupt(kind, body, items, shape, page, target)
+        # Known tolerance: knowledge and KB-file responses without a total skip
+        # the duplicate check. A duplicate only adds references, so deletions
+        # must still match policy exactly, but the job does not abort.
+        tolerated = (kind == "duplicate" and target in ("knowledge", "kb_files")
+                     and (isinstance(body, list) or "total" not in body))
+        if result is not None and not tolerated:
+            self.harmful = True
+        return result
+
+    def corrupt(self, kind, body, items, shape, page, target):
+        if kind in HTTP_FAULTS:
+            return {"http_404": httpx.Response(404), "http_503": httpx.Response(503),
+                    "network": httpx.ConnectError("synthetic")}[kind]
+        if target == "chat_detail":
+            return {"wrong_id": {**body, "id": "other-chat"},
+                    "no_chat": {"id": body["id"]}, "null_chat": {"id": body["id"], "chat": None}}.get(kind)
+        key = None if isinstance(body, list) else next(iter(body))
+        batch = body if key is None else body[key]
+        has_total = isinstance(body, dict) and "total" in body
+
+        def rebuild(new_batch, **extra):
+            return new_batch if key is None else {**body, key: new_batch, **extra}
+
+        if kind == "unknown_envelope":
+            return {"results": batch}
+        if kind == "invalid_entry":
+            return rebuild([*batch, {}])
+        if kind == "duplicate" and batch:
+            return rebuild([*batch, batch[0]])
+        if kind == "bad_timestamp" and batch and target in ("chat_list", "files"):
+            field = "updated_at" if target == "chat_list" else "created_at"
+            return rebuild([{**batch[0], field: None}, *batch[1:]])
+        if kind == "total_plus" and has_total:
+            return {**body, "total": body["total"] + 1}
+        # A total that shrinks to exactly the entries served so far describes a
+        # consistent, smaller inventory. No client can detect that, so skip it.
+        served = (page - 1) * self.layout["page_size"] + len(batch)
+        if kind == "total_minus" and has_total and served != body["total"] - 1:
+            return {**body, "total": body["total"] - 1}
+        # Users and chats fall back to 30-entry pages without a total, so a
+        # dropped total there is a consistent, shorter listing. Files and
+        # knowledge bases require one.
+        if kind == "missing_total" and has_total and target in ("files", "knowledge"):
+            return {key: batch}
+        if kind == "drop" and has_total and batch:
+            return rebuild(batch[:-1])  # without a total, a missing entry is undetectable
+        if kind == "repeat_previous" and has_total and page > 1:
+            return rebuild(self.page(items, shape, page - 1)[key])
+        return None
+
+
+class RetentionPropertyTests(unittest.TestCase):
+    # Bounded: 1000 small examples take about 3 seconds; no example database.
+    @hypothesis.settings(max_examples=1000, deadline=timedelta(seconds=2), database=None)
+    @hypothesis.given(scenarios())
+    def test_deletions_follow_ground_truth_or_abort_without_file_deletes(self, scenario):
+        """Oracle, computed from the generated inventory rather than API responses.
+
+        - If a detectable listing fault was served (HTTP failure, unknown
+          envelope, invalid entry, duplicate, changed or wrong total, dropped
+          or repeated page, invalid chat detail), the run exits non-zero with
+          no file or account DELETE, and any chat DELETE was policy-expired.
+        - Otherwise (no fault, a recovered transient read, or a fault on a
+          page the job never needed) the run succeeds and its DELETEs equal
+          the policy exactly: expired chats of unheld users; files past grace
+          with no reference from a surviving chat or knowledge base; unheld
+          user/pending accounts inactive past the calendar-month cutoff.
+        - Every file DELETE follows all reference reads, dry runs never
+          DELETE, expired-account counts match policy, and no inventory
+          identifier reaches stdout or stderr.
+        """
+        server = FakeOWUI(scenario)
+        code, stdout, stderr = run_runner(server, retention.Settings(dry_run=scenario["dry_run"]))
+        deletes = [r.url.path for r in server.requests if r.method == "DELETE"]
+        deleted = {kind: {p.rsplit("/", 1)[1] for p in deletes if p.startswith(f"/api/v1/{kind}/")}
+                   for kind in ("chats", "files", "users")}
+        chats, files, accounts = expected_deletions(scenario)
+        if server.harmful:
+            self.assertEqual(code, 1, (stdout, stderr))
+            self.assertNotIn("status=ok", stdout)
+            self.assertEqual(deleted["files"], set())
+            self.assertEqual(deleted["users"], set())
+            self.assertLessEqual(deleted["chats"], chats)
+        else:
+            self.assertEqual(code, 0, (stdout, stderr))
+            self.assertIn("status=ok", stdout)
+            # The pre-delete recheck repeats the cutoff, so only the count
+            # exposes a wrong first-pass boundary.
+            self.assertIn(f"users_expired={len(accounts)}", stdout)
+            if scenario["dry_run"]:
+                self.assertEqual(deletes, [])
+                self.assertIn(f"chats_would_delete={len(chats)}", stdout)
+                self.assertIn(f"users_would_delete={len(accounts)}", stdout)
+                if files:
+                    self.assertIn(f"files_would_delete={len(files)}", stdout)
+            else:
+                self.assertEqual(deleted, {"chats": chats, "files": files, "users": accounts})
+        reference_reads = [i for i, r in enumerate(server.requests) if r.method == "GET" and (
+            r.url.path.startswith("/api/v1/knowledge/") or r.url.path.startswith("/api/v1/chats/"))]
+        file_deletes = [i for i, r in enumerate(server.requests)
+                        if r.method == "DELETE" and r.url.path.startswith("/api/v1/files/")]
+        if file_deletes and reference_reads:
+            self.assertLess(max(reference_reads), min(file_deletes))
+        identifiers = [f["id"] for f in scenario["files"]] + [u["id"] for u in scenario["users"]] + [
+            c["id"] for u in scenario["users"] for c in u["chats"]]
+        for identifier in identifiers:
+            self.assertNotIn(identifier, stdout + stderr)
 
 
 class RetentionCLITests(unittest.TestCase):

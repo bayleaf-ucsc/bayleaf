@@ -302,13 +302,17 @@ counts, never raw exception messages, URLs, response bodies, names, titles, or I
   run). At current scale (~500 chats) this completes in under two minutes.
 
 Offline transaction regressions exercise the import-safe `run_cleanup` runner
-with an explicit HTTP client (`httpx.MockTransport`), settings, and clock.
+with an explicit HTTP client (`httpx.MockTransport`), settings, and clock. A
+Hypothesis property generates small ground-truth inventories with at most one
+listing fault, served by a stateful fake OWUI, and checks that the job either
+deletes exactly what policy dictates or exits non-zero with no file or account
+deletes. Named pins keep each historical enumeration failure deterministic.
 Fresh-process CLI smoke tests cover side-effect-free import, help, missing
 credentials, and the `--live`/`DRY_RUN=true` guard. No live admin API or file
 storage access is used:
 
 ```bash
-uv run --offline --with httpx python -m unittest discover -s chat -p 'test_retention_cleanup.py' -v
+uv run --with httpx --with hypothesis python -m unittest discover -s chat -p 'test_retention_cleanup.py' -v
 ```
 
 The HTTP seam checks which DELETEs the job attempts, reference preservation,
