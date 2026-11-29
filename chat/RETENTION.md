@@ -434,36 +434,39 @@ history accessible to the administrator.
 ### 7a. Code Sandbox (Lathe) Data
 
 The Code Sandbox is an **opt-in** feature: users must explicitly enable the
-toolkit and invoke a tool before any sandbox is created. User data lives
+toolkit. Chat never creates a sandbox: BayLeaf Sandboxes or the BayLeaf API
+provisions it, and Chat's Lathe toolkit only finds and wakes it. User data lives
 entirely within the Daytona-managed sandbox VM filesystem
 (`/home/daytona/workspace`): project files, cloned repos, build artifacts,
 installed packages.
 
-**No persistent volume.** Lathe 1.1.0 has no built-in volume support (the former
+**No persistent volume.** Lathe has had no built-in volume support since 1.0 (the former
 `persistent_volume` valve was disabled here). There is no S3/FUSE-backed storage that survives sandbox
 destruction. When a sandbox is deleted, all user data within it is permanently
 removed.
 
-**Retention lifecycle (stop/archive by Daytona, deletion by the BayLeaf API's daily reaper):**
+**Retention lifecycle (pause by Daytona under BayLeaf's creation policy, deletion by the BayLeaf API's daily reaper):**
 
 | State | Trigger | Data preserved |
 |---|---|---|
-| Running | User tool call | Full VM filesystem |
-| Stopped | 15 min idle (`auto_stop_minutes`) | Full VM filesystem (dormant) |
-| Archived | 60 min after stop (`auto_archive_minutes`) | VM image compressed |
+| Running | A tool call or app wakes it | Full VM filesystem, memory and processes |
+| Paused | One hour without activity, or 24 hours of continuous running | Filesystem, memory and processes, frozen until it wakes |
+| Stopped | Only an explicit stop (Chat `stop()`, the API dashboard, or `POST /sandbox/stop`) | Filesystem and settings; running processes and interpreter state are lost |
 | **Deleted** | **30 days without recorded activity (from 2026-11-14; 90 days before), by the API's daily reaper; Daytona auto-delete is disabled** | **Nothing: permanently removed** |
 
 Users who need to preserve sandbox artifacts long-term should copy them out
 via a private file server started with `bash` and published with
 `expose(target="http:<port>", access="private")`, or a Git repository before the 30-day
-inactivity window closes. Any tool call resets the idle clock, so active users
-are never affected.
+window closes. The reaper counts only activity Daytona records (commands, file
+operations and wakes that reach the sandbox), not every tool call: some calls,
+such as reading Lathe's manual, never reach Daytona. Regular use keeps the clock
+from running out, but the 24-hour run cap still pauses a sandbox in continuous use.
 
-Lathe 1.1.0 also writes Python session journals and bounded run records inside
+Lathe also writes Python session journals and bounded run records inside
 the sandbox, including code and output. Completed run records are retained for
 at least 24 hours, with expiry checked on later submissions; this is not an
 independent 24-hour deletion job. Sandbox deletion removes this data with the
-rest of the filesystem. Python memory itself is lost on stop/restart or timeout.
+rest of the filesystem. Python memory itself is lost on a stop or an interpreter timeout; a pause, including the 24-hour run cap, keeps it.
 
 This aligns with the conversation window (§2), giving users a consistent
 expectation: inactive work is cleaned up after 30 days of inactivity regardless

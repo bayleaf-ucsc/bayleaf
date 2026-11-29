@@ -137,9 +137,10 @@ Exits:
 - **tradeoff-shown-at-toggle** gap: the toggle itself says, in a line, what leaves and to whom (search terms to Tavily; open-ended network reach from the sandbox; Google data into the conversation). Today the explanation lives in the guide and in the agent's reply, not at the toggle. serves: journey:toolkit-tradeoff-at-toggle, journey:borders-named-consistently.
 - **web-sources-inspectable** ?: expanding a search or extract call shows the exact queries, URLs and extracted text, and the agent will list its sources on request. serves: journey:verify-before-relying. (web_context_toolkit; GETTING-STARTED "Web Context")
 - **search-without-identity** ?: web queries go to Tavily without the user's identity, and BayLeaf keeps none. serves: journey:storage-stated-truly. (PRIVACY.md; no test)
-- **sandbox-setup-elsewhere** ?: with no sandbox yet, the agent tells the user exactly where to set one up and to come back and retry. serves: journey:chat-to-desktop. also: Cross borders (tools/lathe/valves.public.json missing-sandbox message)
-- **sandbox-keeps-files** ?: files persist across chats; the sandbox pauses when idle and resumes; Python memory is lost on restart but files are not. serves: journey:steer-with-agents-md. (DESIGN.md "Code Sandbox"; upstream Lathe tests not in this repo)
-- **preview-private-by-default** ?: a service the agent exposes is private to the owner by default; public links are possible and the risk of a model choosing public is stated, not hidden. serves: journey:participant-exposure-known. (DESIGN.md "Accepted risk"; api/PREVIEWS.md)
+- **sandbox-setup-elsewhere** ?: with no sandbox yet, the agent tells the user exactly where to set one up and to come back and retry. serves: journey:chat-to-desktop. also: Cross borders, lathe:provisioning-elsewhere (tools/lathe/valves.public.json missing-sandbox message)
+- **sandbox-keeps-files** ?: files persist across chats; the sandbox pauses when idle and wakes; a stop loses running processes and interpreter state but not files, and the agent is told what was lost. serves: journey:steer-with-agents-md. also: lathe:return-after-absence, lathe:told-what-was-lost, lathe:python-state-persists (DESIGN.md "Code Sandbox"; tagged upstream Lathe tests; BayLeaf's own configuration is not separately tested)
+- **preview-private-by-default** ?: every exposure requires the agent to choose private or public; private is the guidance and fails closed to the owner's login, but nothing enforces the choice: public links are possible and the risk of a model choosing public is stated, not hidden. serves: journey:participant-exposure-known. also: lathe:wrapper-plugs-in (DESIGN.md "Accepted risk"; api/PREVIEWS.md)
+- **sandbox-deletion-elsewhere** ?: asking the agent to delete the sandbox returns guidance to Delete Sandbox on the API dashboard, with no confirmation dialog and no Daytona request; BayLeaf's deletion revokes sandbox credentials and verifies removal. serves: journey:take-everything-out. also: lathe:deletion-elsewhere (tools/lathe/valves.public.json; Lathe 2.1.1+ unit tests; Adam's prod playtest 2026-11-28)
 - **sandbox-secrets-warned** ?: credentials placed in the sandbox's environment settings are masked in the UI but readable by the agent's shell, and the user is told to scope them narrowly. serves: journey:toolkit-tradeoff-at-toggle. (DESIGN.md "UserValves")
 - **workspace-consent-per-chat** ?: each chat starts with no Google access; the user consents per capability, up to a read-only ceiling; tokens live only in memory and vanish on restart. serves: journey:toolkit-tradeoff-at-toggle, journey:direct-integration-own-credentials. (gws_toolkit; chat/multiworker tests a lab variant, not production)
 - **trifecta-understood** obs: a user who enables Workspace and web together can say how private data could leak through them. serves: journey:can-say-where-prompt-went.
@@ -192,7 +193,7 @@ the exact model is named, so chat:which-model-am-i-talking-to depends on it.
 **Chat to a sandbox and back.** A Tinkerer enables Code Sandbox; the agent
 reports no sandbox and sends them to Sandboxes (chat:sandbox-setup-elsewhere →
 sandbox:one-workspace-many-apps), where a managed app provisions one
-under a separate sign-in; back in Chat, the same workspace resumes
+under a separate sign-in; back in Chat, the same workspace wakes
 (chat:sandbox-keeps-files). Exposing a service hands off again: a private
 preview needs the owner's API login (chat:preview-private-by-default →
 sandbox:app-links-owner-only). Two sign-ins for one person is the seam worth testing.
@@ -221,6 +222,15 @@ point: coursework belongs in the course's system of record.
 (chat:system-prompt-visible), finds it on GitHub, and files an issue
 (chat:request-from-chat → journey:group-request-traceable; the commons has
 no map yet).
+
+**Chat as Lathe's hosted platform.** Lathe's map treats BayLeaf Chat as its
+*hosted platform* constellation: provisioning, deletion, previews and retention
+live outside Lathe (lathe:provisioning-elsewhere, lathe:deletion-elsewhere,
+lathe:wrapper-plugs-in). Two Lathe stories stay open on both sides:
+lathe:many-workers-one-truth (live multi-worker qualification, lathe#110) and
+lathe:retention-is-the-admins-job, a gap Lathe ships no reference job for and
+that BayLeaf shares as journey:warned-before-loss. `lathe:` citations resolve
+against `tools/lathe/journeys.slugs`, refreshed on each Lathe bump.
 
 ## Pins
 

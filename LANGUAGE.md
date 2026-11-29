@@ -205,8 +205,8 @@ public means, at the moment of crossing (journey:public-link-least-power).
 | State | Means | How it gets there |
 |---|---|---|
 | **running** | programs run; compute is billed | opened, or woken by a person's action |
-| **paused** | programs are frozen and resume where they left off; files kept; memory kept as storage, which still costs | an hour without activity |
-| **stopped** | programs have ended, including unfinished agent tasks; files and settings kept | the 24-hour run cap, or an explicit stop |
+| **paused** | programs are frozen and resume where they left off; files kept; memory kept as storage, which still costs | an hour without activity, or the 24-hour run cap |
+| **stopped** | programs have ended, including unfinished agent tasks; files and settings kept | an explicit stop (Chat, the API dashboard, or the API) |
 | **deleted** | the sandbox and everything in it are gone | 30 days without recorded activity, or the owner deletes it |
 
 Say "recorded activity" when explaining the 30-day clock: it is what Daytona
@@ -338,6 +338,9 @@ Not yet swept; listed so new text stops adding them.
   property, not its name; "lane" retired outside Pouch history (Adam).
 - 2026-11-28: sandbox lifecycle words are **running / paused / stopped / deleted**,
   matching the upstream; "sleep" retired (Adam).
+- 2026-11-28: the 24-hour run cap leads to **paused**, not stopped: BayLeaf's and
+  Lathe's creation policies both set `on_timeout: pause`. Only an explicit stop
+  stops (#178).
 - 2026-11-28: **upstream** names third parties BayLeaf relies on, so people can see
   past BayLeaf to relationships they might someday have directly; bare "provider"
   keeps Pouch's meaning (Adam).
