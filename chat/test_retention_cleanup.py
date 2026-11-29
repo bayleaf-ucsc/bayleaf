@@ -810,8 +810,8 @@ class RetentionPropertyTests(unittest.TestCase):
           the policy exactly: expired chats of unheld users; files past grace
           with no reference from a surviving chat or knowledge base; unheld
           user/pending accounts inactive past the calendar-month cutoff.
-        - Every file DELETE follows all reference reads, dry runs never
-          DELETE, expired-account counts match policy, and no inventory
+        - Every file DELETE follows all reference reads, no object is
+          deleted twice, dry runs never DELETE (even when they abort), expired-account counts match policy, and no inventory
           identifier reaches stdout or stderr.
         """
         server = FakeOWUI(scenario)
@@ -820,6 +820,10 @@ class RetentionPropertyTests(unittest.TestCase):
         deleted = {kind: {p.rsplit("/", 1)[1] for p in deletes if p.startswith(f"/api/v1/{kind}/")}
                    for kind in ("chats", "files", "users")}
         chats, files, accounts = expected_deletions(scenario)
+        # FakeOWUI answers a repeated DELETE with success, so sets alone would hide it.
+        self.assertEqual(len(deletes), len(set(deletes)), deletes)
+        if scenario["dry_run"]:
+            self.assertEqual(deletes, [])          # aborted dry runs included
         if server.harmful:
             self.assertEqual(code, 1, (stdout, stderr))
             self.assertNotIn("status=ok", stdout)
@@ -833,7 +837,6 @@ class RetentionPropertyTests(unittest.TestCase):
             # exposes a wrong first-pass boundary.
             self.assertIn(f"users_expired={len(accounts)}", stdout)
             if scenario["dry_run"]:
-                self.assertEqual(deletes, [])
                 self.assertIn(f"chats_would_delete={len(chats)}", stdout)
                 self.assertIn(f"users_would_delete={len(accounts)}", stdout)
                 if files:
