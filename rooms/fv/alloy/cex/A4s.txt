@@ -1,0 +1,65 @@
+-- state 0
+   SPresence = {SPresence}
+   SAppend = {SAppend}
+   SManage = {SManage}
+   Scope = {SPresence, SAppend, SManage}
+   Read = {Read}
+   Export = {Export}
+   MintTicket = {MintTicket}
+   Append = {Append}
+   Presence = {Presence}
+   Redact = {Redact}
+   Op = {Read, Export, MintTicket, Append, Presence, Redact}
+   Owner = {Owner, Owner1}
+   Key = {Key}
+   ReadToken = {ReadToken}
+   ManageToken = {ManageToken}
+   Kind = {Key, ReadToken, ManageToken}
+   ApiCred = {ApiCred, ApiCred1}
+   ApiCred<:aowner = {ApiCred->Owner1, ApiCred1->Owner1}
+   ApiCred<:kind = {ApiCred->ManageToken, ApiCred1->Key}
+   OCreate = {OCreate}
+   OIssue = {OIssue}
+   ORevoke = {ORevoke}
+   ODelete = {ODelete}
+   OwnerOp = {OCreate, OIssue, ORevoke, ODelete}
+   Room = {Room, Room1}
+   Room<:owner = {Room->Owner1, Room1->Owner}
+   Live = {Live}
+   Destroying = {Destroying}
+   RowState = {Live, Destroying}
+   Cred = {Cred, Cred1, Cred2}
+   Cred<:scopes = {Cred2->SPresence, Cred2->SAppend, Cred2->SManage}
+   Principal = {Principal, Principal1}
+   Principal<:api = {Principal->ApiCred, Principal->ApiCred1, Principal1->ApiCred, Principal1->ApiCred1}
+   Authed = {Authed}
+   Owned = {Owned}
+   Phase = {Authed, Owned}
+   Call = {Call, Call1}
+   Call<:ccaller = {Call->Principal1, Call1->Principal}
+   Call<:cop = {Call->OCreate, Call1->OCreate}
+   Call<:croom = {Call1->Room1}
+   Req = {Req}
+   Req<:qp = {Req->Principal}
+   Req<:qc = {Req->Cred2}
+   Req<:qr = {Req->Room}
+   Tkt = {Tkt}
+   Sock = {Sock}
+   Sock<:sp = {Sock->Principal}
+   Ev = {Ev}
+-- state 1
+   Call<:cphase = {Call->Authed}
+   Call<:capi = {Call->ApiCred1}
+   Call<:ccaller = {Call->Principal, Call1->Principal}
+   Call<:croom = {Call->Room, Call1->Room1}
+-- state 2
+   ApiRevoked = {ApiCred1}
+-- state 3
+   Room<:row = {Room->Live}
+   Call<:cphase = {}
+   Ev<:odid = {Ev->ApiCred1->Room->OCreate}
+   Used = {Room}
+   Creating = {Room}
+-- state 4  (lasso loops back here)
+   Ev<:odid = {}
+   Retired = {Owner}

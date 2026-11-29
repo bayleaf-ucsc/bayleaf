@@ -1,0 +1,25 @@
+A1                               check holds in scope
+A2                               check holds in scope
+A3a                              check holds in scope
+A3b                              check holds in scope
+A3c                              check COUNTEREXAMPLE
+A3d                              check holds in scope
+A4                               check holds in scope
+A4s                              check COUNTEREXAMPLE
+A4t                              check COUNTEREXAMPLE
+A5                               check COUNTEREXAMPLE
+A5v                              check COUNTEREXAMPLE
+R1                               check COUNTEREXAMPLE
+P6                               check COUNTEREXAMPLE
+F_A3c                            check holds in scope
+F_A5                             check holds in scope
+F_R1                             check holds in scope
+F_P6                             check holds in scope
+F_A3a                            check holds in scope
+F_A4                             check holds in scope
+F_V2                             run   SAT (instance)
+M1_A3a_noRecheck                 check COUNTEREXAMPLE
+V1_appendThenRevoked             run   SAT (instance)
+V2_socketDeliveryThenDeleted     run   SAT (instance)
+V3_readOnlyExports               run   SAT (instance)
+V4_evictMidTeardown              run   SAT (instance)

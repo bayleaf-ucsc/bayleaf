@@ -1,0 +1,79 @@
+-- state 0
+   SPresence = {SPresence}
+   SAppend = {SAppend}
+   SManage = {SManage}
+   Scope = {SPresence, SAppend, SManage}
+   Read = {Read}
+   Export = {Export}
+   MintTicket = {MintTicket}
+   Append = {Append}
+   Presence = {Presence}
+   Redact = {Redact}
+   Op = {Read, Export, MintTicket, Append, Presence, Redact}
+   Owner = {Owner, Owner1}
+   Key = {Key}
+   ReadToken = {ReadToken}
+   ManageToken = {ManageToken}
+   Kind = {Key, ReadToken, ManageToken}
+   ApiCred = {ApiCred, ApiCred1}
+   ApiCred<:aowner = {ApiCred->Owner1, ApiCred1->Owner}
+   ApiCred<:kind = {ApiCred->Key, ApiCred1->Key}
+   OCreate = {OCreate}
+   OIssue = {OIssue}
+   ORevoke = {ORevoke}
+   ODelete = {ODelete}
+   OwnerOp = {OCreate, OIssue, ORevoke, ODelete}
+   Room = {Room, Room1}
+   Room<:owner = {Room->Owner1, Room1->Owner}
+   Live = {Live}
+   Destroying = {Destroying}
+   RowState = {Live, Destroying}
+   Cred = {Cred, Cred1, Cred2}
+   Cred<:scopes = {Cred->SAppend, Cred1->SPresence, Cred2->SPresence, Cred2->SManage}
+   Principal = {Principal, Principal1}
+   Principal<:api = {Principal->ApiCred, Principal->ApiCred1, Principal1->ApiCred, Principal1->ApiCred1}
+   Authed = {Authed}
+   Owned = {Owned}
+   Phase = {Authed, Owned}
+   Call = {Call, Call1}
+   Call<:capi = {Call->ApiCred, Call1->ApiCred}
+   Call<:ccaller = {Call->Principal1, Call1->Principal1}
+   Call<:cop = {Call->OCreate, Call1->OCreate}
+   Call<:croom = {Call->Room, Call1->Room}
+   Req = {Req}
+   Req<:qp = {Req->Principal1}
+   Req<:qc = {Req->Cred1}
+   Tkt = {Tkt}
+   Sock = {Sock}
+   Ev = {Ev}
+-- state 1
+   Call<:cphase = {Call1->Authed}
+-- state 2
+   Room<:row = {Room->Live}
+   Call<:cphase = {}
+   Ev<:odid = {Ev->ApiCred->Room->OCreate}
+   Used = {Room}
+   Creating = {Room}
+-- state 3
+   Call<:cphase = {Call1->Authed}
+   Call<:cop = {Call->OCreate, Call1->OIssue}
+   Ev<:odid = {}
+-- state 4
+   Call<:cphase = {Call1->Owned}
+-- state 5
+   Room<:row = {}
+   Creating = {}
+   DoExists = {Room}
+-- state 6
+   Room<:table = {Room->Cred2}
+   Cred<:mintedFor = {Cred2->Room}
+   Cred<:minter = {Cred2->ApiCred}
+   Principal<:holds = {Principal1->Cred2}
+   Call<:cphase = {}
+   Ev<:odid = {Ev->ApiCred->Room->OIssue}
+   Minted = {Cred2}
+-- state 7  (lasso loops back here)
+   Call<:cphase = {Call1->Authed}
+   Call<:cop = {Call->OCreate, Call1->ODelete}
+   Call<:croom = {Call->Room, Call1->Room1}
+   Ev<:odid = {}

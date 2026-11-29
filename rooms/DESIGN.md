@@ -104,7 +104,13 @@ removed when the room ends.
 
 Lifecycle (DECISIONS.md item 11): a fixed `expires_at` (default 30 days, at most
 90 days ahead). Use never renews it. There is one destruction path, `destroy(reason)`:
-mark the D1 row `destroying` → `end` to sockets → `deleteAll` → delete the D1 row.
+mark the D1 row `destroying` → `end` to sockets → `deleteAll` → write a tombstone →
+delete the D1 row. The tombstone is one content-free meta row (`tombstone`, no id,
+label or owner) that makes a late `create` refuse, so a torn-down object can never
+be resurrected without a D1 row; room ids are never reused, so it costs one tiny
+row per destroyed room. `createRoom` reserves the D1 row, then creates the object;
+if the create call fails it may still have written meta, so the failure goes
+through `destroy`, never a bare row delete (issue #183).
 The DO alarm fires at `expires_at` (or earlier, to end sockets of an expiring
 credential, then re-arms). A cron every 15 minutes is the backstop: it
 destroys index rows past expiry or stuck in `destroying`, at most 20 per run.

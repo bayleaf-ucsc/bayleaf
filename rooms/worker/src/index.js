@@ -181,6 +181,15 @@ async function destroyRoom(env, roomId, reason, room = stub(env, roomId)) {
   await env.DB.prepare("DELETE FROM rooms WHERE room_id = ?").bind(roomId).run();
 }
 
+// Create the object behind a reserved D1 row. A create that throws may still
+// have written meta (an RPC error after the side effect, or setAlarm failing in
+// schedule), so failure goes through destroyRoom, never a bare row delete; if
+// that fails too, the row stays `destroying` for the cron (issue #183).
+async function materialize(env, roomId, init) {
+  try { await stub(env, roomId).create(init); }
+  catch (e) { await destroyRoom(env, roomId, "deleted").catch(() => {}); throw e; }
+}
+
 // Cron backstop: rows past expiry whose alarm never fired, or stuck in destroying.
 async function sweep(env, now = Date.now()) {
   const rows = (await env.DB.prepare(`SELECT room_id, state, expires_at FROM rooms
@@ -242,8 +251,7 @@ const rpc = {
         AND NOT EXISTS (SELECT 1 FROM retired_owners WHERE owner = ?2)`)
       .bind(roomId, owner, label, codec, now, expires, limits(env).MAX_ROOMS_PER_OWNER).run();
     if (done.meta.changes !== 1) return err("limit");
-    try { await stub(env, roomId).create({ room_id: roomId, label, codec, expires_at: expires }); }
-    catch (e) { await env.DB.prepare("DELETE FROM rooms WHERE room_id = ?").bind(roomId).run(); throw e; }
+    await materialize(env, roomId, { room_id: roomId, label, codec, expires_at: expires });
     const c = new Counter(env);
     if (c.add("room.lifecycle", { codec, outcome: "created" })) await c.flush().catch(() => {});
     return roomView({ room_id: roomId, label, codec, created_at: now, expires_at: expires }, { mode: "open" });
@@ -361,6 +369,15 @@ async function devOwner(req, env, parts) {
   const owner = req.headers.get("X-Dev-Owner") ?? "dev-owner-0000000000";
   const body = ["POST", "PATCH"].includes(req.method) ? await req.json().catch(() => ({})) : undefined;
   const [, what, id, sub, cid] = parts, m = req.method;
+  // Test-only: run the createRoom object step on its own, so tests can order it
+  // after a teardown or a successful create (issue #183). Bypasses D1 ownership.
+  if (what === "_materialize" && m === "POST") {
+    if (typeof body?.room_id !== "string" || !ROOM_ID.test(body.room_id)) return fail(400, "invalid");
+    let created = true;
+    try { await materialize(env, body.room_id, { room_id: body.room_id, label: "", codec: "json", expires_at: Date.now() + DAY }); }
+    catch { created = false; }
+    return json({ created, view: await stub(env, body.room_id).view() });
+  }
   const route =
     what === "retire" && m === "POST" ? ["retireOwner", []] :
     what !== "rooms" ? null :
@@ -472,6 +489,10 @@ export class Room extends DurableObject {
 
   async create({ room_id, label, codec, expires_at }) {
     if (this.exists) throw new Error("exists");
+    // A torn-down object stays down. Without this, a create that lost a race
+    // with teardown would resurrect a room whose D1 row is already gone
+    // (issue #183, found by the Alloy model in rooms/fv/alloy).
+    if (this.meta("tombstone") !== null) throw new Error("destroyed");
     this.destroying = false;
     this.setMeta("room_id", room_id);
     this.setMeta("label", label);
@@ -563,6 +584,7 @@ export class Room extends DurableObject {
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
     this.schema();
+    this.setMeta("tombstone", 1);         // content-free; makes a late create refuse (see create)
   }
 
   // --- One alarm, three jobs: expiry, the telemetry flush, ending sockets

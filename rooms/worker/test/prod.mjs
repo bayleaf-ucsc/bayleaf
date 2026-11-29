@@ -176,6 +176,22 @@ if (phase === "main") {
   check(fenced.every((r) => r.body?.error === "not_found"), "retired owner is fenced: not_found on limits, create, list");
   check((await owner(ret, "/retire", "POST")).body?.rooms === 0, "retireOwner is idempotent");
 
+  // --- No resurrection (issue #183, from the Alloy model in rooms/fv/alloy) -----
+  // A5/A3c ordering: teardown reaches the object before a late create.
+  const z = acct("resurrect");
+  const za = await room(z);
+  check((await owner(z, `/rooms/${za.id}`, "DELETE")).status === 200, "resurrection: room deleted first");
+  const late = (await owner(z, "/_materialize", "POST", { room_id: za.id })).body;
+  check(late?.created === false && late.view === null, "a late create cannot resurrect a torn-down room");
+  check(rows(za.id).length === 0 && (await part(za.id, za.key)).status === 404, "no D1 row, and the old link stays dead");
+  // P6 ordering: the create call throws after the object already holds the room,
+  // so the failure path must destroy the object, not just drop the D1 row.
+  const zb = await room(z), zs = await sock(zb.id, zb.key);
+  const failed = (await owner(z, "/_materialize", "POST", { room_id: zb.id })).body;
+  check(failed?.created === false && failed.view === null, "a failed create tears the object down through destroy");
+  check(await until(() => zs.ended() === "deleted"), "the failed create ends sockets with 'deleted'");
+  check(rows(zb.id).length === 0 && (await part(zb.id, zb.key)).status === 404, "no orphan: no D1 row and no live link");
+
   // --- Expiry by alarm, with no participant request to trigger it --------------
   const e = acct("expiry");
   const er = await room(e, { expires_at: new Date(Date.now() + 3000).toISOString() });
