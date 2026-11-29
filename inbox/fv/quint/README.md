@@ -1,5 +1,10 @@
 # Quint model of the BayLeaf Inboxes storage and quota state machine
 
+**Status:** H1, H2 and H3 are fixed on branch `fix/inbox-sweep-race` (see "The fix"
+below). The model carries both behaviours behind the constant `FIXED`: `false` is
+the code as built at `414df4a`, where the hazards still reproduce for the record,
+and `true` is the fix, where they do not.
+
 A formal-methods proof of concept (2026-11-29) for the reception, quota,
 removal, destruction and reconciliation logic in `inbox/src/worker.js` (at
 commit `414df4a`). The goal was either to find a real ordering hazard, or to
@@ -7,7 +12,8 @@ establish invariants under stated atomicity assumptions. It found three
 hazards, one of them a silent loss of an acknowledged delivery, and found no
 violation of the core storage invariants within the explored bounds.
 
-Nothing here changes the Worker. The fixes below are suggestions, not applied.
+The analysis below describes the code as built. The fixes it suggested were
+applied afterwards; "The fix" records how, and what the model shows about them.
 
 Files: `inbox.qnt` (spec, scenarios, configurations), `run.sh` (reproduction),
 `SKILL-NOTES.md` (lessons for future modelling).
@@ -221,6 +227,65 @@ lexicographically), and count an older-day request against the current day.
 - *R2 writes are outside the transaction (L252-254):* confirmed. That is W1,
   covered by I3, and the slow-put precondition behind H1 and H2.
 
+## The fix
+
+Applied in `inbox/src/worker.js`, with the contract change first in
+`inbox/DESIGN.md` (Atomic reservation, Lifecycle and cleanup, HTTP step 7, email
+step 6, Clarifications, Limits):
+
+- **H1:** `removeMessages(env, ids, state)` adds `AND state = ?` to both
+  statements of its first batch (the `deleting` mark and the `cleanup_prefixes`
+  insert). The sweep passes each step's selection state: expired `stored`, stale
+  `pending`, retried `deleting`. Owner deletion, destruction and the receiver's
+  cleanup of its own row pass none and keep marking in any state. It is still the
+  single removal path.
+- **H2:** `commit` always reads inbox liveness after the stored-mark batch. A lost
+  stored mark in a still-live inbox returns `storage_failed` (HTTP 503
+  `{"error":"unavailable"}`; email throws `storage unavailable`, the existing
+  temporary path). A dead inbox still answers `not_found`.
+- **H3:** the daily key is `date(unixepoch(), 'unixepoch')` (D1's clock, like
+  LIVE), and the update never moves `day` backwards: `day_count = CASE WHEN day <
+  today THEN 1 ELSE day_count + 1 END, day = MAX(day, today)`. The admission
+  condition is `day < today OR day_count < MAX`.
+
+In the model (`FIXED = true`): `RemB1` marks only rows in `expectedFor(cause)`;
+`Commit` always proceeds to `LiveCheck`, which answers `sfdel`/`sfail` (storage
+failure) when it lost the mark but the inbox is live; `Reserve` uses the SQL day
+monotonically. I7 now ignores `not_found` answers within `SKEW` of expiry (the
+JS recheck), uniformly for both behaviours.
+
+Regression tests in `inbox/test/inbox.test.mjs` ("sweep and commit races") drive
+the H1 and H2 orderings with the existing SQL latches and H3 with a per-request
+skewed Worker clock. Mutation check: reverting each fix alone fails exactly its
+own test and no other.
+
+```
+$ quint test --main=scenarios_fixed inbox.qnt
+    ok happyPathFixedTest passed 1 test(s)
+    ok h1FixedTest passed 1 test(s)
+    ok h2FixedTest passed 1 test(s)
+    ok expiryDuringCommitFixedTest passed 1 test(s)
+$ quint test --main=scenarios_fixed_daily inbox.qnt
+    ok h3DailyFixedTest passed 1 test(s)
+
+# quint run --step=<S> --invariant=<I> --max-samples=50000 --max-steps=200
+fixed        stepDeliver    C1_NoAck               [violation] Found an issue (41440ms at 324 traces/second).
+main         stepDeliver    I6_AckDurable          [violation] Found an issue (86575ms at 444 traces/second).
+fixed        stepDeliver    I6_AckDurable          [ok] No violation found (76508ms at 654 traces/second).
+main         stepDeliver    I7_NoFalseNotFound     [violation] Found an issue (86760ms at 477 traces/second).
+fixed        stepDeliver    I7_NoFalseNotFound     [ok] No violation found (76071ms at 657 traces/second).
+fixed        stepLifecycle  I6_AckDurable          [ok] No violation found (75447ms at 663 traces/second).
+fixed        stepLifecycle  I7_NoFalseNotFound     [ok] No violation found (75671ms at 661 traces/second).
+fixed        stepLifecycle  Safety                 [ok] No violation found (83029ms at 602 traces/second).
+daily_skew1  stepDeliver    I2_DailyCap            [violation] Found an issue (56208ms at 334 traces/second).
+fixed_daily  stepDeliver    I2_DailyCap            [ok] No violation found (83790ms at 597 traces/second).
+```
+
+Read this modestly. At the same 50,000-trace budget, the as-built model hit I6
+and I7 only after about 38,000-41,000 traces, so a clean fixed run is real but
+thin evidence. The scenarios, which replay the exact interleavings, carry most of
+the weight. No TLC/Apalache run was repeated for the fixed model.
+
 ## What this does not show
 
 - **No liveness.** "Every orphan is eventually removed after quiescence" was
@@ -245,7 +310,7 @@ lexicographically), and count an older-day request against the current day.
 
 ```bash
 npm i -g @informalsystems/quint      # 0.35.0 used
-./inbox/fv/quint/run.sh              # typecheck, scenarios, short simulations (~5 min, no Java)
+./inbox/fv/quint/run.sh              # typecheck, as-built and fixed scenarios, simulations (~10 min, no Java)
 LONG=1 ./inbox/fv/quint/run.sh       # adds TLC/Apalache, capped at 25 min each, all cores
 ```
 

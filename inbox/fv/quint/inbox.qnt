@@ -35,6 +35,10 @@ module inbox {
   const MAXM: int   // MAX_INBOX_MESSAGES
   const MAXO: int   // MAX_OWNER_BYTES
   const MAXD: int   // MAX_DAILY_RECEIPTS
+  // false: the code as built at 414df4a (hazards H1-H3). true: the fix on branch
+  // fix/inbox-sweep-race (state-guarded removal, storage_failed for a live inbox,
+  // daily key from the SQL clock, moving only forward).
+  const FIXED: bool
   const MSGS: Set[str]      // each id is one delivery attempt (fresh nonce, line 218)
   const SIZE: str -> int    // byte size per delivery
   const TMAX: int           // clock bound for finite exploration
@@ -60,7 +64,7 @@ module inbox {
   type D1 = { inboxes: str -> Inbox, retired: bool, prefixes: Set[str],
               msgs: str -> Msg, events: str -> int }
   // Receiver (email() or fetch()) program counter per delivery.
-  type Recv = { pc: str, ibx: str, started: int }
+  type Recv = { pc: str, ibx: str, started: int, won: bool }   // won: stored mark changed a row
   type Procs = { recv: str -> Recv,
                  rem: (str, str) -> str,        // remover pc: idle | b1 | r2 | b2
                  fin: str -> str,               // tryFinalize pc: idle | list | relist | batch
@@ -72,7 +76,7 @@ module inbox {
                  cidx: str -> int,     // seq allocated at commit (commit order)
                  rday: str -> int,     // JS utcDay used at reservation
                  dead: Set[str],       // inbox has ever been non-live
-                 falseNF: bool,        // not_found answered while inbox was live
+                 falseNF: bool,        // not_found answered while inbox live (beyond clock skew)
                  badStore: bool,       // pending/stored row created in a dead inbox
                  staleOnStored: bool } // stale-pending sweep marked a STORED row deleting
 
@@ -102,6 +106,9 @@ module inbox {
     INBOXES.fold(0, (a, i) => if (d.inboxes.get(i).st == "gone") a else a + d.inboxes.get(i).bytes)
   pure def deadIn(d: D1, t: int): Set[str] = INBOXES.filter(i => not(live(d, i, t)))
   pure def spawn(p: Procs, c: str, m: str): Procs = { ...p, rem: p.rem.set((c, m), "b1") }
+  // FIXED: the state each sweep step selected its rows in ("" = any state).
+  pure def expectedFor(c: str): str =
+    if (c == "stale") "pending" else if (c == "expired") "stored" else if (c == "retry") "deleting" else ""
   // beginDestroy, lines 337-356 (one batch): prefix INSERT OR IGNORE, state change,
   // destroy_requested_at = MIN(now, COALESCE(expires_at, now)); credentials not modelled.
   pure def beginDestroy(d: D1, i: str, t: int): D1 = {
@@ -125,7 +132,7 @@ module inbox {
     r2' = Set(),
     inflight' = Set(),
     landed' = Set(),
-    procs' = { recv: MSGS.mapBy(m => { pc: "idle", ibx: "", started: 0 }),
+    procs' = { recv: MSGS.mapBy(m => { pc: "idle", ibx: "", started: 0, won: false }),
                rem: tuples(CAUSES, MSGS).mapBy(k => "idle"),
                fin: INBOXES.mapBy(i => "idle"),
                finNow: INBOXES.mapBy(i => 0),
@@ -146,7 +153,7 @@ module inbox {
   // receiveHttp line 467 / handleEmail line 705: startedMs = Date.now().
   action Start(m: str, i: str, sk: int): bool = all {
     procs.recv.get(m).pc == "idle",
-    procs' = { ...procs, recv: procs.recv.set(m, { pc: "reserve", ibx: i, started: js(now, sk) }) },
+    procs' = { ...procs, recv: procs.recv.set(m, { pc: "reserve", ibx: i, started: js(now, sk), won: false }) },
     now' = now, d1' = d1, r2' = r2, inflight' = inflight, landed' = landed, ghost' = ghost,
   }
 
@@ -158,17 +165,22 @@ module inbox {
     val i = r.ibx
     val ib = d1.inboxes.get(i)
     val t = js(now, sk)
-    val today = t / DAY
+    // as built: JS day (line 217); FIXED: SQL day (SQL_DAY), never moving backwards
+    val today = if (FIXED) now / DAY else t / DAY
     val sz = SIZE.get(m)
     val ok = and {
       live(d1, i, now),
       ib.bytes + sz <= MAXB,                       // line 228
       ib.cnt + 1 <= MAXM,                            // line 229
-      or { ib.day != today, ib.dcnt < MAXD },        // line 230
+      if (FIXED) or { ib.day < today, ib.dcnt < MAXD }
+      else or { ib.day != today, ib.dcnt < MAXD },   // line 230
       ownerBytes(d1) + sz <= MAXO,                 // line 231
     }
-    val ib2 = { ...ib, bytes: ib.bytes + sz, cnt: ib.cnt + 1,
-                dcnt: if (ib.day == today) ib.dcnt + 1 else 1, day: today }   // line 236
+    val ib2 = if (FIXED) { ...ib, bytes: ib.bytes + sz, cnt: ib.cnt + 1,
+                           dcnt: if (ib.day < today) 1 else ib.dcnt + 1,
+                           day: if (ib.day < today) today else ib.day }
+              else { ...ib, bytes: ib.bytes + sz, cnt: ib.cnt + 1,
+                     dcnt: if (ib.day == today) ib.dcnt + 1 else 1, day: today }   // line 236
     all {
       r.pc == "reserve",
       d1' = if (ok) { ...d1, inboxes: d1.inboxes.set(i, ib2),
@@ -244,14 +256,15 @@ module inbox {
       d1' = if (fresh) { ...d1, msgs: msgs1, inboxes: d1.inboxes.set(i, { ...ib, seq: seq1 }),
                          events: d1.events.set(m, seq1) }
             else { ...d1, msgs: msgs1 },
-      // done.meta.changes === 1 (line 280) else lines 288-290.
-      procs' = if (ok1) { ...procs, recv: procs.recv.set(m, { ...r, pc: "livecheck" }) }
-               else { ...spawn(procs, "recv", m), recv: procs.recv.set(m, { ...r, pc: "nfdel" }) },
+      // as built: done.meta.changes === 1 (line 280) else lines 288-290.
+      // FIXED: the live read always follows; LiveCheck decides the answer.
+      procs' = if (ok1 or FIXED) { ...procs, recv: procs.recv.set(m, { ...r, pc: "livecheck", won: ok1 }) }
+               else { ...spawn(procs, "recv", m), recv: procs.recv.set(m, { ...r, pc: "nfdel", won: false }) },
       ghost' = { ...ghost,
                  cidx: if (fresh) ghost.cidx.set(m, seq1) else ghost.cidx,
                  badStore: ghost.badStore or (ok1 and i.in(ghost.dead)),
                  // the sender will be told not_found although the inbox is live right now
-                 falseNF: ghost.falseNF or (not(ok1) and live(d1, i, now)) },
+                 falseNF: ghost.falseNF or (not(ok1) and not(FIXED) and live(d1, i, now + SKEW)) },
       now' = now, r2' = r2, inflight' = inflight, landed' = landed,
     }
   }
@@ -261,28 +274,33 @@ module inbox {
   action LiveCheck(m: str, sk: int): bool = {
     val r = procs.recv.get(m)
     val i = r.ibx
-    val ok = live(d1, i, now) and d1.inboxes.get(i).exp > js(now, sk)
+    val isLive = live(d1, i, now) and d1.inboxes.get(i).exp > js(now, sk)
+    val ok = r.won and isLive
+    // FIXED: lost the stored mark but the inbox is live -> storage_failed (503 / throw)
+    val failPc = if (FIXED and isLive) "sfdel" else "nfdel"
     all {
       r.pc == "livecheck",
       procs' = if (ok) { ...procs, recv: procs.recv.set(m, { ...r, pc: "acked" }) }
-               else { ...spawn(procs, "recv", m), recv: procs.recv.set(m, { ...r, pc: "nfdel" }) },
-      ghost' = if (ok) { ...ghost, acked: ghost.acked.union(Set(m)) } else ghost,
+               else { ...spawn(procs, "recv", m), recv: procs.recv.set(m, { ...r, pc: failPc }) },
+      ghost' = if (ok) { ...ghost, acked: ghost.acked.union(Set(m)) }
+               else { ...ghost, falseNF: ghost.falseNF or (failPc == "nfdel" and live(d1, i, now + SKEW)) },
       now' = now, d1' = d1, r2' = r2, inflight' = inflight, landed' = landed,
     }
   }
 
   // line 289: after removeMessages (awaited, line 288) delete our own object.
   action NfDel(m: str): bool = all {
-    procs.recv.get(m).pc == "nfdel",
+    procs.recv.get(m).pc.in(Set("nfdel", "sfdel")),
     procs.rem.get(("recv", m)) == "idle",
     r2' = r2.exclude(Set(m)),
-    procs' = { ...procs, recv: procs.recv.set(m, { ...procs.recv.get(m), pc: "notfound" }) },
+    procs' = { ...procs, recv: procs.recv.set(m, { ...procs.recv.get(m),
+               pc: if (procs.recv.get(m).pc == "nfdel") "notfound" else "sfail" }) },
     now' = now, d1' = d1, inflight' = inflight, landed' = landed, ghost' = ghost,
   }
 
   // Worker cancelled / isolate evicted mid-flight. Issued puts keep going.
   action CrashRecv(m: str): bool = all {
-    procs.recv.get(m).pc.in(Set("reserve", "check", "put", "putting", "commit", "livecheck", "nfdel")),
+    procs.recv.get(m).pc.in(Set("reserve", "check", "put", "putting", "commit", "livecheck", "nfdel", "sfdel")),
     procs' = { ...procs, recv: procs.recv.set(m, { ...procs.recv.get(m), pc: "crashed" }) },
     now' = now, d1' = d1, r2' = r2, inflight' = inflight, landed' = landed, ghost' = ghost,
   }
@@ -290,18 +308,20 @@ module inbox {
   // ------------------------------------------------------ removeMessages 296-330
   // Batch 1, lines 299-304: cleanup_prefixes for PENDING rows, then
   // `UPDATE messages SET state='deleting' WHERE id IN (...)` with NO state predicate.
+  // FIXED: both statements carry `AND state = ?` with the caller's selection state.
   action RemB1(c: str, m: str): bool = {
     val mm = d1.msgs.get(m)
+    val marked = mm.st.in(ROW) and (not(FIXED) or expectedFor(c) == "" or mm.st == expectedFor(c))
     all {
       procs.rem.get((c, m)) == "b1",
       d1' = { ...d1,
-              prefixes: if (mm.st == "pending") d1.prefixes.union(Set(mm.ibx)) else d1.prefixes,
-              msgs: if (mm.st.in(ROW)) d1.msgs.set(m, { ...mm, st: "deleting" }) else d1.msgs },
+              prefixes: if (marked and mm.st == "pending") d1.prefixes.union(Set(mm.ibx)) else d1.prefixes,
+              msgs: if (marked) d1.msgs.set(m, { ...mm, st: "deleting" }) else d1.msgs },
       procs' = { ...procs, rem: procs.rem.set((c, m), "r2") },
       ghost' = { ...ghost,
-                 legit: if (mm.st == "stored" and c.in(Set("owner", "expired", "destroy")))
+                 legit: if (marked and mm.st == "stored" and c.in(Set("owner", "expired", "destroy")))
                           ghost.legit.union(Set(m)) else ghost.legit,
-                 staleOnStored: ghost.staleOnStored or (mm.st == "stored" and c == "stale") },
+                 staleOnStored: ghost.staleOnStored or (marked and mm.st == "stored" and c == "stale") },
       now' = now, r2' = r2, inflight' = inflight, landed' = landed,
     }
   }
@@ -574,7 +594,7 @@ module inbox {
   // I6b: the stale-PENDING sweep only ever removes pending rows.
   val I6b_StaleOnlyPending = not(ghost.staleOnStored)
   // I7: not_found ("5.1.1 Address not found", HTTP 404) is answered only when the
-  // inbox really is not live at the decision point.
+  // inbox really is not live at the decision point (or within clock skew of expiry).
   val I7_NoFalseNotFound = not(ghost.falseNF)
 
   // Expected to FAIL (documented windows), used as witnesses that the window exists.
@@ -600,7 +620,7 @@ module inbox {
 
 // Parameterizations. `main` is the general configuration.
 module main {
-  import inbox(SKEW = 1, MAXB = 2, MAXM = 2, MAXO = 3, MAXD = 2,
+  import inbox(SKEW = 1, MAXB = 2, MAXM = 2, MAXO = 3, MAXD = 2, FIXED = false,
                 MSGS = Set("m1", "m2", "m3"), SIZE = Map("m1" -> 1, "m2" -> 1, "m3" -> 2), TMAX = 12).*
 }
 // Daily-cap study: storage quotas out of the way, MAX_DAILY_RECEIPTS = 1.
@@ -608,15 +628,15 @@ module main {
 // deliveries, clock bound 7 (enough for quiescence, stale sweep, A's expiry at 6).
 // m1 + m2 = 3 bytes exceeds both the inbox (2) and owner (2) byte quotas.
 module small {
-  import inbox(SKEW = 1, MAXB = 2, MAXM = 2, MAXO = 2, MAXD = 1,
+  import inbox(SKEW = 1, MAXB = 2, MAXM = 2, MAXO = 2, MAXD = 1, FIXED = false,
                MSGS = Set("m1", "m2"), SIZE = Map("m1" -> 1, "m2" -> 2), TMAX = 7).*
 }
 module daily_skew1 {
-  import inbox(SKEW = 1, MAXB = 9, MAXM = 9, MAXO = 9, MAXD = 1,
+  import inbox(SKEW = 1, MAXB = 9, MAXM = 9, MAXO = 9, MAXD = 1, FIXED = false,
                 MSGS = Set("m1", "m2", "m3"), SIZE = Map("m1" -> 1, "m2" -> 1, "m3" -> 2), TMAX = 12).*
 }
 module daily_skew0 {
-  import inbox(SKEW = 0, MAXB = 9, MAXM = 9, MAXO = 9, MAXD = 1,
+  import inbox(SKEW = 0, MAXB = 9, MAXM = 9, MAXO = 9, MAXD = 1, FIXED = false,
                 MSGS = Set("m1", "m2", "m3"), SIZE = Map("m1" -> 1, "m2" -> 1, "m3" -> 2), TMAX = 12).*
 }
 
@@ -624,7 +644,7 @@ module daily_skew0 {
 // against the same actions the model checker explores. SKEW = 0 for clarity:
 // none of these hazards needs clock skew.
 module scenarios {
-  import inbox(SKEW = 0, MAXB = 2, MAXM = 2, MAXO = 3, MAXD = 2,
+  import inbox(SKEW = 0, MAXB = 2, MAXM = 2, MAXO = 3, MAXD = 2, FIXED = false,
                 MSGS = Set("m1", "m2", "m3"), SIZE = Map("m1" -> 1, "m2" -> 1, "m3" -> 2), TMAX = 12).*
 
   // Shared prefix: m1 is delivered to B (no lifetime), reserved and put at t=0.
@@ -710,7 +730,7 @@ module scenarios {
 // OLDER day (JS clock behind, or timestamp computed before a delayed batch)
 // resets the counter, and the next new-day request resets it again.
 module scenarios_daily {
-  import inbox(SKEW = 1, MAXB = 9, MAXM = 9, MAXO = 9, MAXD = 1,
+  import inbox(SKEW = 1, MAXB = 9, MAXM = 9, MAXO = 9, MAXD = 1, FIXED = false,
                MSGS = Set("m1", "m2", "m3"), SIZE = Map("m1" -> 1, "m2" -> 1, "m3" -> 2), TMAX = 12).*
 
   run h3DailyResetTest =
@@ -720,4 +740,66 @@ module scenarios_daily {
       .then(Start("m3", "B", 0)).then(Reserve("m3", 0))  // JS 4: day 1 <> 0, so allowed; count := 1
       .expect(and { ghost.rday.get("m1") == 1, ghost.rday.get("m3") == 1,
                     not(I2_DailyCap), Safety })
+}
+
+// ------------------------------------------------------------ the fix (FIXED)
+module fixed {
+  import inbox(SKEW = 1, MAXB = 2, MAXM = 2, MAXO = 3, MAXD = 2, FIXED = true,
+               MSGS = Set("m1", "m2", "m3"), SIZE = Map("m1" -> 1, "m2" -> 1, "m3" -> 2), TMAX = 12).*
+}
+module fixed_daily {
+  import inbox(SKEW = 1, MAXB = 9, MAXM = 9, MAXO = 9, MAXD = 1, FIXED = true,
+               MSGS = Set("m1", "m2", "m3"), SIZE = Map("m1" -> 1, "m2" -> 1, "m3" -> 2), TMAX = 12).*
+}
+
+// The same interleavings as H1-H3 above, against the fixed code.
+module scenarios_fixed {
+  import inbox(SKEW = 0, MAXB = 2, MAXM = 2, MAXO = 3, MAXD = 2, FIXED = true,
+               MSGS = Set("m1", "m2", "m3"), SIZE = Map("m1" -> 1, "m2" -> 1, "m3" -> 2), TMAX = 12).*
+
+  action deliverUpToCommit(m: str, i: str): bool =
+    Start(m, i, 0).then(Reserve(m, 0)).then(Check(m, 0)).then(PutIssue(m)).then(Land(m)).then(PutOk(m))
+
+  run happyPathFixedTest =
+    init.then(deliverUpToCommit("m1", "B")).then(Commit("m1")).then(LiveCheck("m1", 0))
+      .expect(and { ghost.acked == Set("m1"), d1.msgs.get("m1").st == "stored", Safety, I6_AckDurable })
+
+  // H1 fixed: the sweep's guarded mark (state = 'pending') skips the stored row.
+  run h1FixedTest =
+    init.then(deliverUpToCommit("m1", "B")).then(4.reps(_ => Tick))
+      .then(SelStale("m1", 0)).then(Commit("m1")).then(RemB1("stale", "m1"))
+      .then(LiveCheck("m1", 0)).then(RemR2("stale", "m1"))
+      .expect(and { ghost.acked == Set("m1"), d1.msgs.get("m1").st == "stored", r2 == Set("m1"),
+                    procs.rem.get(("stale", "m1")) == "idle",
+                    I6_AckDurable, I6b_StaleOnlyPending, Safety })
+
+  // H2 fixed: the sweep legitimately removes the pending row first; the receiver
+  // sees a live inbox and answers storage_failed (503 / throw), cleaning its object.
+  run h2FixedTest =
+    init.then(deliverUpToCommit("m1", "B")).then(4.reps(_ => Tick))
+      .then(SelStale("m1", 0)).then(RemB1("stale", "m1"))
+      .then(Commit("m1")).then(LiveCheck("m1", 0))
+      .then(RemB1("recv", "m1")).then(RemR2("recv", "m1")).then(RemB2("recv", "m1")).then(NfDel("m1"))
+      .expect(and { procs.recv.get("m1").pc == "sfail", r2 == Set(), I7_NoFalseNotFound, Safety })
+
+  // A dead inbox still answers not_found (A expires at 6).
+  run expiryDuringCommitFixedTest =
+    init.then(5.reps(_ => Tick)).then(deliverUpToCommit("m1", "A")).then(Tick).then(Commit("m1"))
+      .then(LiveCheck("m1", 0))
+      .expect(and { procs.recv.get("m1").pc == "nfdel", I7_NoFalseNotFound, I5_NoStoreAfterDeath, Safety })
+}
+
+module scenarios_fixed_daily {
+  import inbox(SKEW = 1, MAXB = 9, MAXM = 9, MAXO = 9, MAXD = 1, FIXED = true,
+               MSGS = Set("m1", "m2", "m3"), SIZE = Map("m1" -> 1, "m2" -> 1, "m3" -> 2), TMAX = 12).*
+
+  // H3 fixed: the day comes from the SQL clock, so the skewed second request counts
+  // against day 1 and is refused, as is the third.
+  run h3DailyFixedTest =
+    init.then(4.reps(_ => Tick))
+      .then(Start("m1", "B", 0)).then(Reserve("m1", 0))
+      .then(Start("m2", "B", 0)).then(Reserve("m2", -1))
+      .then(Start("m3", "B", 0)).then(Reserve("m3", 0))
+      .expect(and { procs.recv.get("m2").pc == "rejected", procs.recv.get("m3").pc == "rejected",
+                    I2_DailyCap, Safety })
 }

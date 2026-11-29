@@ -66,6 +66,10 @@ const PRESETS = { experiment: 900 }; // 15 minutes
 // check time, so an expired endpoint stops before any sweep runs.
 const LIVE = (alias) => `${alias}state = 'active' AND (${alias}expires_at IS NULL OR ${alias}expires_at > unixepoch()) AND NOT EXISTS (SELECT 1 FROM retired_owners r WHERE r.owner = ${alias || 'inboxes.'}owner)`;
 
+// The daily receipt key: the UTC day on D1's execution clock, like LIVE. Never the
+// Worker clock, whose skew or a batch delayed across midnight would move it backwards.
+const SQL_DAY = "date(unixepoch(), 'unixepoch')";
+
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 const utcDay = s => new Date(s * 1000).toISOString().slice(0, 10);
 const untilMidnight = s => 86400 - (s % 86400);
@@ -210,42 +214,41 @@ async function readBounded(stream, max) {
 
 // Reserve quota and insert a pending row in one transaction. The INSERT ... SELECT
 // only produces a row when every quota holds, and the UPDATE only counts it when
-// that row exists, so concurrent receivers cannot overshoot.
+// that row exists, so concurrent receivers cannot overshoot. The day only moves forward.
 async function reserve(env, inboxId, { size, meta, searchText, credentialId = null, emailPolicyJson = null }) {
   const L = limits(env);
   const now = nowSeconds();
-  const today = utcDay(now);
   const id = `msg_${nonce()}`;
   const [inserted] = await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO messages (id, inbox_id, state, received_at, expires_at, archived, size, meta_json, search_text)
        SELECT ?1, i.id, 'pending', ?2, ?3, 0, ?4, ?5, ?6 FROM inboxes i
          WHERE i.id = ?7 AND ${LIVE('i.')}
-          AND (i.type <> 'email' OR i.email_auth_json IS ?14)
+          AND (i.type <> 'email' OR i.email_auth_json IS ?13)
           AND (i.type <> 'http' OR i.auth_required = 0 OR EXISTS (
-            SELECT 1 FROM credentials c WHERE c.id = ?13 AND c.inbox_id = i.id
+            SELECT 1 FROM credentials c WHERE c.id = ?12 AND c.inbox_id = i.id
               AND (c.expires_at IS NULL OR c.expires_at > unixepoch())))
          AND i.bytes_stored + ?4 <= ?8
          AND i.message_count + 1 <= ?9
-         AND (i.day <> ?10 OR i.day_count < ?11)
-         AND (SELECT COALESCE(SUM(bytes_stored), 0) FROM inboxes WHERE owner = i.owner) + ?4 <= ?12`
+         AND (i.day < ${SQL_DAY} OR i.day_count < ?10)
+         AND (SELECT COALESCE(SUM(bytes_stored), 0) FROM inboxes WHERE owner = i.owner) + ?4 <= ?11`
     ).bind(id, now, now + L.RETENTION_SECONDS, size, JSON.stringify(meta), searchText, inboxId,
-      L.MAX_INBOX_BYTES, L.MAX_INBOX_MESSAGES, today, L.MAX_DAILY_RECEIPTS, L.MAX_OWNER_BYTES, credentialId, emailPolicyJson),
+      L.MAX_INBOX_BYTES, L.MAX_INBOX_MESSAGES, L.MAX_DAILY_RECEIPTS, L.MAX_OWNER_BYTES, credentialId, emailPolicyJson),
     env.DB.prepare(
       `UPDATE inboxes SET bytes_stored = bytes_stored + ?1, message_count = message_count + 1,
-         day_count = CASE WHEN day = ?2 THEN day_count + 1 ELSE 1 END, day = ?2
-       WHERE id = ?3 AND EXISTS (SELECT 1 FROM messages WHERE id = ?4)`
-    ).bind(size, today, inboxId, id),
+         day_count = CASE WHEN day < ${SQL_DAY} THEN 1 ELSE day_count + 1 END, day = MAX(day, ${SQL_DAY})
+       WHERE id = ?2 AND EXISTS (SELECT 1 FROM messages WHERE id = ?3)`
+    ).bind(size, inboxId, id),
   ]);
   if (inserted.meta.changes === 1) return { ok: true, id };
-  const row = await env.DB.prepare(`SELECT state, expires_at, type, auth_required, day, day_count,
+  const row = await env.DB.prepare(`SELECT state, expires_at, type, auth_required, day, day_count, ${SQL_DAY} AS today,
     EXISTS (SELECT 1 FROM retired_owners WHERE owner=inboxes.owner) AS retired,
     EXISTS (SELECT 1 FROM credentials WHERE inbox_id = ?1 AND id = ?2
       AND (expires_at IS NULL OR expires_at > unixepoch())) AS authorized
     FROM inboxes WHERE id = ?1`).bind(inboxId, credentialId).first();
   if (!row || row.retired || row.state !== 'active' || (row.expires_at !== null && row.expires_at <= nowSeconds())) return { ok: false, reason: 'not_found' };
   if (row.type === 'http' && row.auth_required && !row.authorized) return { ok: false, reason: 'unauthorized' };
-  if (row.day === today && row.day_count >= L.MAX_DAILY_RECEIPTS) return { ok: false, reason: 'daily', retryAfter: untilMidnight(now) };
+  if (row.day >= row.today && row.day_count >= L.MAX_DAILY_RECEIPTS) return { ok: false, reason: 'daily', retryAfter: untilMidnight(now) };
   return { ok: false, reason: 'full' };
 }
 
@@ -277,30 +280,36 @@ async function commit(env, inboxId, messageId, bytes, startedMs) {
       SELECT id, event_seq, ?1, 'message.received', ?3 FROM inboxes WHERE id = ?2 AND ${fresh}`)
       .bind(messageId, inboxId, nowSeconds()),
   ]);
-  if (done.meta.changes === 1) {
-    const live = await env.DB.prepare(`SELECT expires_at FROM inboxes WHERE id = ? AND ${LIVE('')}`)
-      .bind(inboxId).first();
-    if (live && (live.expires_at === null || live.expires_at > nowSeconds())) return 'stored';
-  }
-  // The inbox was destroyed or its lifetime ended meanwhile. Remove our own pending
-  // row (if still there) and object so nothing outlives the endpoint; the destroy
-  // sweep's R2 list and prefix reconciliation are the backstop.
+  const row = await env.DB.prepare(`SELECT expires_at FROM inboxes WHERE id = ? AND ${LIVE('')}`)
+    .bind(inboxId).first();
+  const live = row && (row.expires_at === null || row.expires_at > nowSeconds());
+  if (done.meta.changes === 1 && live) return 'stored';
+  // Remove our own row (if still there) and object so nothing outlives the endpoint;
+  // the destroy sweep's R2 list and prefix reconciliation are the backstop. A dead
+  // inbox answers not_found. A live one lost our pending row to a race (the stale
+  // sweep after a very slow put): a temporary failure, never a permanent 5.1.1.
   await removeMessages(env, [messageId]).catch(() => {});
   await env.BLOBS.delete(key).catch(() => {});
-  return 'not_found';
+  return live ? 'storage_failed' : 'not_found';
 }
 
 // The single removal path for any cause (expiry, owner delete, stale pending, destroy).
 // Mark deleting (hidden at once), delete the objects, then remove rows and decrement
 // the reservation counters in one batch. If R2 fails, rows stay deleting for the sweep.
-async function removeMessages(env, ids) {
+// A sweep passes the state it selected rows in: its SELECT is an earlier transaction,
+// so only rows still in that state are marked (a stale pending row whose receiver
+// committed meanwhile stays stored). Owner, destruction and receiver cleanup pass
+// none and mark rows in any state.
+async function removeMessages(env, ids, state = null) {
   let removed = 0;
+  const guard = state === null ? '' : ' AND state = ?';
   for (const group of chunks(ids)) {
+    const args = state === null ? group : [...group, state];
     await env.DB.batch([
       env.DB.prepare(`INSERT OR IGNORE INTO cleanup_prefixes (inbox_id, turn)
         SELECT inbox_id, (SELECT COALESCE(MAX(turn), 0) + 1 FROM cleanup_prefixes)
-        FROM messages WHERE state = 'pending' AND id IN (${marks(group.length)})`).bind(...group),
-      env.DB.prepare(`UPDATE messages SET state = 'deleting' WHERE id IN (${marks(group.length)})`).bind(...group),
+        FROM messages WHERE state = 'pending' AND id IN (${marks(group.length)})${guard}`).bind(...args),
+      env.DB.prepare(`UPDATE messages SET state = 'deleting' WHERE id IN (${marks(group.length)})${guard}`).bind(...args),
     ]);
     const rows = (await env.DB.prepare(`SELECT id, inbox_id FROM messages WHERE state = 'deleting' AND id IN (${marks(group.length)})`)
       .bind(...group).all()).results;
@@ -815,17 +824,18 @@ async function sweep(env) {
       ON CONFLICT(name) DO UPDATE SET cursor=excluded.cursor`).bind(name, page.at(-1).id).run();
     return page.map(r => r.id);
   };
-  const step = async (name, condition, ...args) => {
+  // `state` is the state each step selects; removal marks only rows still in it.
+  const step = async (name, state, condition, ...args) => {
     for (let round = 0; round < SWEEP_ROUNDS; round++) {
       const batch = await ids(name, 'messages', condition, args);
       if (!batch.length) break;
-      counts[name] += await removeMessages(env, batch);
+      counts[name] += await removeMessages(env, batch, state);
       if (batch.length < BATCH) break;
     }
   };
-  await step('expired', "state = 'stored' AND expires_at <= ?", now);
-  await step('stale', "state = 'pending' AND received_at < ?", now - quiesce);
-  await step('retried', "state = 'deleting'");
+  await step('expired', 'stored', "state = 'stored' AND expires_at <= ?", now);
+  await step('stale', 'pending', "state = 'pending' AND received_at < ?", now - quiesce);
+  await step('retried', 'deleting', "state = 'deleting'");
   const destroying = await ids('destroying', 'inboxes', "state = 'destroying'", [], DESTROY_PER_SWEEP);
   for (const id of destroying) {
     for (let round = 0; round < SWEEP_ROUNDS; round++) {

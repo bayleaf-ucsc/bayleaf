@@ -17,8 +17,10 @@ echo "### 1. typecheck"
 quint typecheck "$SPEC" || exit 1
 
 echo "### 2. deterministic scenarios (hazard replays, witnesses, sanity)"
-quint test --main=scenarios "$SPEC"
-quint test --main=scenarios_daily "$SPEC"
+quint test --main=scenarios "$SPEC"              # as built: H1, H2 reproduce
+quint test --main=scenarios_daily "$SPEC"        # as built: H3 reproduces
+quint test --main=scenarios_fixed "$SPEC"        # fixed: same interleavings, invariants hold
+quint test --main=scenarios_fixed_daily "$SPEC"  # fixed: H3 interleaving refused
 
 sim() { # module step invariant
   printf '%-12s %-14s %-24s ' "$1" "$2" "$3"
@@ -34,6 +36,14 @@ sim main stepDeliver I6_AckDurable       # H1, found without guidance
 sim main stepDeliver I7_NoFalseNotFound  # H2, found without guidance
 sim daily_skew1 stepDeliver I2_DailyCap  # H3 with skew
 sim daily_skew0 stepDeliver I2_DailyCap  # H3 needs skew/delay
+echo "### 3b. the fix (FIXED = true), same budget"
+sim fixed stepDeliver   C1_NoAck         # coverage: MUST be a violation
+sim fixed stepDeliver   I6_AckDurable
+sim fixed stepDeliver   I7_NoFalseNotFound
+sim fixed stepLifecycle I6_AckDurable
+sim fixed stepLifecycle I7_NoFalseNotFound
+sim fixed stepLifecycle Safety
+sim fixed_daily stepDeliver I2_DailyCap
 
 if [ "${LONG:-0}" = 1 ]; then
   export JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk}"

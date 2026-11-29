@@ -261,7 +261,7 @@ raw MIME on demand.
 | `MAX_INBOX_BYTES` | 209715200 | 200 MiB stored per inbox. |
 | `MAX_OWNER_BYTES` | 524288000 | 500 MiB stored per owner across inboxes. |
 | `MAX_INBOX_MESSAGES` | 5000 | Stored messages per inbox. |
-| `MAX_DAILY_RECEIPTS` | 1000 | Accepted receipts per inbox per UTC day. |
+| `MAX_DAILY_RECEIPTS` | 1000 | Accepted receipts per inbox per UTC day (D1's clock). |
 | `MAX_SEARCH_TEXT` | 32768 | Characters of indexed text per message. |
 | `DESTROY_QUIESCE_SECONDS` | 900 | See destruction below. |
 | `MAX_INBOX_TTL_SECONDS` | 2592000 | 30 days: longest explicit endpoint lifetime. |
@@ -354,6 +354,8 @@ Inbox host, in order (cheap checks first):
    exceeded → 507 `{"error":"inbox_full"}`.
 7. Put the R2 object, then mark the row `stored`. Storage failure → 503 (senders
    retry); the pending row is cleaned up by the stale-pending sweep or deleted inline.
+   A stored mark lost to a race while the inbox is still live is also a storage
+   failure (503), not 404; see Atomic reservation.
 8. Respond **200** `{"ok":true}`, plus `Access-Control-Allow-Origin: *`. The
    response is fixed and never user-programmable. `HEAD` gets 200 with no body.
 
@@ -476,7 +478,8 @@ reception adds the pre-reservation verification and tighter bounds above.
    see the preflight and maintained-parser limits in the hardening revision below.
 5. Reserve and insert pending (same as HTTP). Over quota →
    `setReject("5.2.2 Mailbox full")`.
-6. Put R2, mark stored. On a storage failure, **throw** (do not call `setReject`), so
+6. Put R2, mark stored. On a storage failure, including a stored mark lost to a race
+   while the inbox is still live, **throw** (do not call `setReject`), so
    the platform's failure behavior applies. Whether that yields a temporary SMTP
    failure is a qualification item.
 
@@ -509,18 +512,29 @@ One `DB.batch` (a single transaction):
    AND (i.expires_at IS NULL OR i.expires_at > unixepoch())
    AND i.bytes_stored + :size <= MAX_INBOX_BYTES
    AND i.message_count + 1 <= MAX_INBOX_MESSAGES
-   AND (i.day <> :today OR i.day_count < MAX_DAILY_RECEIPTS)
+   AND (i.day < :today OR i.day_count < MAX_DAILY_RECEIPTS)
    AND (SELECT COALESCE(SUM(bytes_stored),0) FROM inboxes WHERE owner=i.owner) + :size <= MAX_OWNER_BYTES`
    with `state='pending'`.
 2. `UPDATE inboxes SET bytes_stored=bytes_stored+:size, message_count=message_count+1,
-   day_count=CASE WHEN day=:today THEN day_count+1 ELSE 1 END, day=:today
+   day_count=CASE WHEN day < :today THEN 1 ELSE day_count+1 END, day=MAX(day, :today)
    WHERE id=? AND EXISTS (SELECT 1 FROM messages WHERE id=:msg)`.
+
+`:today` is `date(unixepoch(), 'unixepoch')`, the UTC day on D1's execution clock,
+the same clock as liveness. It is never taken from the Worker's clock: a receiver
+whose timestamp is behind (clock skew, or a batch delayed across midnight) would
+otherwise move `day` backwards and reset the count, so the cap could be exceeded
+around UTC midnight. `day` only moves forward; a row whose `day` is somehow ahead of
+`:today` keeps counting against that day.
 
 If the insert changed zero rows, diagnose with a follow-up read. Inactive or expired
 → 404 or reject. The lifetime is rechecked here, after a slow body or message has been
 read, exactly like authentication; marking the row `stored` after the R2 put checks
-liveness once more, and a receiver that loses either check removes its own row and
-object and answers as for an unknown address. Daily → 429. Otherwise full → 507. Reservation counters are decremented
+liveness once more. A receiver that loses either check because the inbox is no longer
+live removes its own row and object and answers as for an unknown address. If the
+stored mark fails while the inbox is still live (its pending row was removed
+meanwhile, for example by the stale-pending sweep after a very slow put), it removes
+its own object and answers as a storage failure (HTTP 503; email throws), never as
+an unknown address, because `5.1.1` is a permanent rejection. Daily → 429. Otherwise full → 507. Reservation counters are decremented
 whenever a message row is removed (expiry, deletion, stale pending), in the same batch
 as the row deletion.
 
@@ -535,6 +549,15 @@ Removing a message (any cause): set `state='deleting'` (it is hidden at once), d
 the R2 object (idempotent), then in one batch delete the row and decrement
 `bytes_stored` and `message_count`. If the R2 delete fails, the row stays `deleting`
 and the sweep retries.
+
+The removal path is single but state-guarded. A sweep step selects rows by state in
+one query and removes them in later transactions, so it passes the state it selected
+and the `deleting` mark applies only to rows still in that state: expiry only
+`stored`, stale pending only `pending`, retry only `deleting`. A pending row whose
+receiver commits between the stale selection and the mark therefore stays stored and
+acknowledged; without the guard it would be acknowledged and then silently deleted.
+Owner deletion, inbox destruction and a receiver's cleanup of its own row mark the
+row in any state.
 
 **Inbox destruction** (`destroyInbox`, or the sweep for an expired lifetime; one
 shared transition):
@@ -750,7 +773,9 @@ HTTP/scripts-only; dedicated hosted/desktop/Chat export adapters are deferred.
 - Email past the daily receipt cap is rejected with `5.2.2 Mailbox full`, like other
   quota failures.
 - If a receiver's pending row vanished because the inbox was destroyed meanwhile, the
-  receiver deletes its own object and answers as for an unknown address.
+  receiver deletes its own object and answers as for an unknown address. If it
+  vanished while the inbox is still live, the receiver deletes its own object and
+  answers as a storage failure (HTTP 503, email throw).
 - Redaction keeps the scheme word only for `authorization` (`Bearer [redacted]`);
   `proxy-authorization` and `cookie` become `[redacted]`.
 - HTTP bodies carry a sender-chosen content type, so owner-facing downloads must be

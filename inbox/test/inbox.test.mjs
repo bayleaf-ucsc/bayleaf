@@ -187,6 +187,14 @@ export default {
       }; } };
       return call('fetch', { url: target, method: 'POST', headers: new Headers(headers), body }, env, ctx);
     }
+    const skew = req.headers.get('x-harness-clock-skew');
+    if (skew) {
+      // One request with a skewed Worker clock (milliseconds), as from another isolate
+      // or a timestamp computed before a batch delayed across midnight.
+      const real = Date.now;
+      Date.now = () => real() + Number(skew);
+      try { return await call('fetch', req, env, ctx); } finally { Date.now = real; }
+    }
     const delay = req.headers.get('x-harness-delay-put');
     if (delay) {
       const blobs = env.BLOBS;
@@ -2036,6 +2044,70 @@ describe('durable delayed-write reconciliation', () => {
     for (let i = 0; i < 4; i++) await h.sweep();
     assert.deepEqual(await h.objects(`m/${paged}/`), [], 'R2 cursor survives bounded page traversal');
     assert.equal((await h.db.prepare('SELECT COUNT(*) AS n FROM cleanup_prefixes').first()).n, 56, 'empty prefixes are retained');
+  });
+});
+
+// Orderings found by the Quint model in fv/quint (README there, hazards H1-H3).
+describe('sweep and commit races (fv/quint H1-H3)', () => {
+  const QUIESCE = Number(LIMITS.DESTROY_QUIESCE_SECONDS);
+  let h;
+  before(async () => { h = await harness(); });
+  after(async () => { await h?.mf.dispose(); });
+
+  // A receiver paused just before its stored-mark batch, after its R2 put, with the
+  // pending row aged past quiescence so the stale-pending step selects it.
+  async function pausedReceiver(ibx) {
+    const latch = b32(16);
+    const receiving = h.delayed('receive', [ibx.url], "UPDATE messages SET state = 'stored'", latch);
+    await h.putControl(latch, 'wait');
+    const { id } = await h.db.prepare('SELECT id FROM messages WHERE inbox_id=?').bind(ibx.id).first();
+    await h.db.prepare('UPDATE messages SET received_at=? WHERE id=?').bind(now() - QUIESCE - 60, id).run();
+    return { latch, receiving, id };
+  }
+
+  it('H1: a stale selection never removes a row whose receiver committed meanwhile', { timeout: 30000 }, async () => {
+    const o = owner(), ibx = await h.create(o, 'http');
+    const r = await pausedReceiver(ibx);
+    const latch = b32(16);
+    let sweeping;
+    try {
+      sweeping = h.delayed('sweep', [], "after:SELECT id FROM messages WHERE state = 'pending'", latch);
+      await h.putControl(latch, 'wait');
+    } finally { await h.putControl(r.latch, 'release'); }
+    assert.equal((await r.receiving).status, 200, 'the receiver commits and acknowledges');
+    await h.putControl(latch, 'release');
+    assert.equal((await sweeping).status, 200);
+    assert.equal((await h.row('messages', r.id))?.state, 'stored', 'an acknowledged receipt is never swept as stale');
+    assert.deepEqual(await h.objects(`m/${ibx.id}/`), [`m/${ibx.id}/${r.id}`]);
+    assert.equal((await h.list(o, ibx.id)).messages.length, 1);
+    assert.equal((await h.row('inboxes', ibx.id)).message_count, 1);
+  });
+
+  it('H2: a live inbox whose pending row was swept answers 503, not 404', { timeout: 30000 }, async () => {
+    const o = owner(), ibx = await h.create(o, 'http');
+    const r = await pausedReceiver(ibx);
+    try { await h.sweep(); } finally { await h.putControl(r.latch, 'release'); }
+    const response = await r.receiving;
+    assert.equal(response.status, 503, 'temporary failure for a live inbox');
+    assert.deepEqual(await response.json(), { error: 'unavailable' });
+    assert.equal(await h.row('messages', r.id), null);
+    assert.deepEqual(await h.objects(`m/${ibx.id}/`), []);
+    assert.equal((await h.row('inboxes', ibx.id)).message_count, 0);
+  });
+
+  it('H3: a Worker clock skewed past UTC midnight cannot reset the daily cap backwards', async () => {
+    const local = await harness({ vars: { MAX_DAILY_RECEIPTS: '1' } });
+    try {
+      const ibx = await local.create(owner(), 'http');
+      const tomorrow = String((86400 - (now() % 86400) + 5) * 1000);
+      const post = skew => local.http(ibx.url, { method: 'POST', body: 'x',
+        headers: skew ? { 'x-harness-clock-skew': skew } : {} });
+      const statuses = [];
+      for (const skew of [tomorrow, null, tomorrow]) statuses.push((await post(skew)).status);
+      assert.deepEqual(statuses, [200, 429, 429], 'one receipt per D1 day, whatever the Worker clock says');
+      const row = await local.row('inboxes', ibx.id);
+      assert.deepEqual([row.day, row.day_count, row.message_count], [today(), 1, 1]);
+    } finally { await local.mf.dispose(); }
   });
 });
 
