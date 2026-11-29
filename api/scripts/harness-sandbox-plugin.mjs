@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 function assertRequiredTools(tools) {
-  for (const id of ['webfetch','bayleaf_usage','bayleaf_whoami','bayleaf_directory','bayleaf_expose','bayleaf_unexpose']) {
+  for (const id of ['webfetch','bayleaf_usage','bayleaf_whoami','bayleaf_directory','bayleaf_expose','bayleaf_unexpose','bayleaf_sandbox_pause','bayleaf_sandbox_stop']) {
     assert.equal(tools.filter(tool=>tool.id===id).length,1,`required runtime tool: ${id}`);
   }
 }
@@ -17,7 +17,7 @@ function assertRequiredTools(tools) {
 // Bounded offline check of the qualification gate, without starting OpenCode or
 // loading/installing a plugin. The actual runtime inventory crosses the same gate.
 if (process.argv.includes('--self-test-tools')) {
-  const tools = ['webfetch','bayleaf_usage','bayleaf_whoami','bayleaf_directory','bayleaf_expose','bayleaf_unexpose'].map(id=>({id}));
+  const tools = ['webfetch','bayleaf_usage','bayleaf_whoami','bayleaf_directory','bayleaf_expose','bayleaf_unexpose','bayleaf_sandbox_pause','bayleaf_sandbox_stop'].map(id=>({id}));
   assertRequiredTools(tools);
   for (const {id} of tools) {
     assert.throws(()=>assertRequiredTools(tools.filter(tool=>tool.id!==id)),
@@ -61,6 +61,8 @@ const fixture = createServer(async (req,res) => {
       ...(exposeAck===undefined?{}:{upstream_headers_applied:exposeAck})}));
   }
   if (path === '/sandbox/expose/8000') {res.statusCode=204;return res.end();}
+  if (path === '/sandbox/pause' || path === '/sandbox/stop') {res.setHeader('Content-Type','application/json');
+    return res.end(JSON.stringify({id:'sbx_fixture',state:path.endsWith('stop')?'stopped':'paused',changed:true}));}
   if (path === '/.well-known/opencode') return res.end(JSON.stringify({
     auth:{command:['false'],env:'BAYLEAF_API_KEY'},
     remote_config:{url:origin+'/config',headers:{Authorization:'Bearer {env:BAYLEAF_API_KEY}'}} }));
@@ -236,7 +238,16 @@ m.bootstrap(${port},${JSON.stringify(operation)},'synthetic-password',origin=${J
       const output=(await pending).output;
       assert.ok(output.content);assert.ok(!output.error);
     }
-    console.log('PASS native usage and preview creation/revocation with real V2 permission approval');
+    for(const name of ['bayleaf_sandbox_pause','bayleaf_sandbox_stop']) {
+      const session=await create([{action:name,resource:'*',effect:'ask'}]);
+      const sessionID=session.id??session.data.id;
+      const pending=rpc('fetch',{sessionID,name,args:{}});
+      const request=await wait(async()=>{const r=await api('/api/session/'+sessionID+'/permission');return r.data[0];});
+      await api(`/api/session/${sessionID}/permission/${request.id}/reply`,{decision:'once'});
+      const output=(await pending).output;
+      assert.ok(output.content);assert.ok(!output.error);
+    }
+    console.log('PASS native usage and preview creation/revocation and sandbox standby with real V2 permission approval');
     const schema=first.output.tools.find(t=>t.id==='bayleaf_expose').input;
     assert.equal(schema.properties.upstream_headers.type,'object');
     assert.equal(schema.properties.upstream_headers.additionalProperties.type,'string');

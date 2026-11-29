@@ -9,8 +9,11 @@ Consult for diagnosis; current procedure lives in the linked file.
   stop and (already) delete, "die to live another day", since the guest can already
   destroy its files; Chat not applicable (Lathe's own pause/stop); desktop via
   `llms.txt` lines with ask-first guidance; Sandboxes copy only, controls stay on the
-  API dashboard. Deferred: in-guest discovery through a sandbox-plugin skill note
-  (separate repo/pin; revisit when the plugin is next touched). Synthetic suites
+  API dashboard. In-guest discovery: plugin `0fef6c3` adds `bayleaf_sandbox_pause`/`_stop` (native
+  permission per verb) and a skill paragraph; real V2 harness passed, including Git
+  loading of the exact commit; API `8dda52dc` carries the pin. Stopping a paused
+  machine resumes it first, which renews the reaper's activity clock (see
+  maintain-sandbox evidence). Synthetic suites
   pass after three independent review rounds; deployed API `455f56f1`, Sandboxes `755f94d7`. Adam's live dashboard trial passed.
 
 - 2026-11-11 (Rooms #159): Skills only, no MCP tools, by decision. A skill-only capability

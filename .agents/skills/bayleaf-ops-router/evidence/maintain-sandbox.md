@@ -1,5 +1,12 @@
 # Run evidence: maintain-sandbox
 
+- 2026-11-28 Pacific (plugin `0fef6c3`, API `8dda52dc`): added in-guest
+  `bayleaf_sandbox_pause`/`_stop` tools over the owner standby routes. 38 plugin
+  tests; the real OpenCode 2.4.2 harness passed with the local checkout and with Git
+  loading of the exact commit, including native permission approval for both verbs.
+  The pinned guest OpenCode binary was not run separately; sleeping sandboxes pick the
+  pin up on their next launch. Live in-guest use is unexercised.
+
 - 2026-11-28 Pacific: Daytona v2 rejected a direct stop of a paused Linux import with HTTP 409. One authorized resume/stop pilot reached Stopped and preserved its disk and automatic pause policy, but resume advanced the last-activity timestamp used by BayLeaf's 30-day reaper. The final read showed 22 imports Paused, one Stopped and one absent. Kept the existing pause and retention design. [Daytona's v2 billing docs](https://www.daytona.com/docs/billing#sandbox-billing) charge storage for paused memory; at the [published storage rate](https://www.daytona.com/pricing), dropping it for 29 days would save about $0.075 per billed GiB.
 
 - 2026-11-28 Pacific recovery: approved pause/resume of Adam's sandbox left the TLS mismatch in place. Full Daytona stop/start preserved the disk and restored verified HTTPS to BayLeaf, BayLeaf API and npm; the deployed installer verified and extracted the actual 2.4.1 package in a temporary directory on the recovered guest, and the binary reported 2.4.1. Adam reported that both ttyd and OpenCode Web worked after recovery.
