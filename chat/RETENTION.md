@@ -271,7 +271,8 @@ counts, never raw exception messages, URLs, response bodies, names, titles, or I
 
 - **Discovery must complete before file deletion**: unknown list envelopes,
   malformed required IDs/timestamps, inconsistent pagination totals, repeated
-  entries, and truncated reference discovery abort the run, rather than being
+  entries in any listing (paginated or not, including groups, knowledge bases
+  and per-KB files), and truncated reference discovery abort the run, rather than being
   treated as an empty reference set. A listed chat that cannot be fetched
   (including HTTP 404) also aborts the sweep. Concurrent removal can therefore
   defer cleanup until the next run. This is fail-closed enforcement, not a change

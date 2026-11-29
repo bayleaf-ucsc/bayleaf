@@ -171,6 +171,12 @@ def response_items(data, keys: tuple[str, ...], label: str) -> list[dict]:
     return items
 
 
+def require_unique(records: list[dict], label: str):
+    """A repeated id means a confused upstream, paginated or not."""
+    if len({item["id"] for item in records}) != len(records):
+        fail(f"Duplicate {label} entries")
+
+
 def page_finished(
     data, records: list[dict], batch: list[dict], label: str,
     page_size: int | None = None, expected_total: int | None = None,
@@ -180,8 +186,7 @@ def page_finished(
     Users/chats also support lists or envelopes without totals, with OWUI's
     fixed 30-entry pages. Files/knowledge envelopes require an explicit total.
     """
-    if len({item["id"] for item in records}) != len(records):
-        fail(f"Duplicate {label} entries during pagination")
+    require_unique(records, label)
     if expected_total is not None and (
         not isinstance(data, dict) or data.get("total") != expected_total
     ):
@@ -250,8 +255,7 @@ def get_all_groups(client: httpx.Client) -> dict[str, str]:
     groups = response_items(groups, (), "groups")
     if any(not isinstance(g.get("name"), str) or not g["name"].strip() for g in groups):
         fail("Invalid group names")
-    if len({g["id"] for g in groups}) != len(groups):
-        fail("Duplicate groups")
+    require_unique(groups, "groups")
     return {g["id"]: g["name"] for g in groups}
 
 
@@ -335,6 +339,7 @@ def get_all_knowledge_bases(client: httpx.Client) -> list[dict]:
             if expected_total is not None:
                 fail("Changed knowledge pagination total")
             kbs.extend(response_items(data, ("items",), "knowledge"))
+            require_unique(kbs, "knowledge")
             break
         if isinstance(data, dict) and "items" in data:
             batch = response_items(data, ("items",), "knowledge")
@@ -354,6 +359,7 @@ def get_kb_file_ids(client: httpx.Client, kb_id: str) -> set[str]:
     """Return the set of file ids attached to a knowledge base."""
     data = get_json(client, f"/api/v1/knowledge/{kb_id}/files", "knowledge_files")
     items = response_items(data, ("items",), "KB files")
+    require_unique(items, "KB files")
     # This endpoint is fetched once, so a declared remaining page is incomplete.
     if isinstance(data, dict) and "total" in data:
         if not page_finished(data, items, items, "KB files"):

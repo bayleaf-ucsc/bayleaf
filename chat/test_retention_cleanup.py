@@ -317,8 +317,8 @@ class RetentionTransactionTests(unittest.TestCase):
     # here: value-validation tables the generator does not vary, OWUI's
     # 30-entry bare pages (larger than generated inventories), and one named
     # pin per historical failure class (empty remaining page, repeated page,
-    # reduced or discarded total, unknown later page, HTTP or network error,
-    # page-2 reference),
+    # reduced or discarded total, unknown later page, unpaginated duplicate,
+    # HTTP or network error, page-2 reference),
     # each deterministic rather than dependent on the random seed.
     def test_invalid_chat_lists_and_entries_abort_even_in_reference_phase(self):
         for payload in (
@@ -374,6 +374,16 @@ class RetentionTransactionTests(unittest.TestCase):
         self.assert_aborts_without_file_deletes({
             "/api/v1/users/": users, ("/api/v1/users/", 2): {"results": []},
         })
+
+    def test_duplicate_in_unpaginated_knowledge_listing_aborts(self):
+        # A duplicate only adds references, but still means a confused upstream.
+        for overrides in (
+            {"/api/v1/knowledge/": [{"id": "synthetic-kb"}] * 2, KB: []},
+            {"/api/v1/knowledge/": [{"id": "synthetic-kb"}], KB: [{"id": REFERENCED}] * 2},
+            {"/api/v1/knowledge/": [{"id": "synthetic-kb"}], KB: {"items": [{"id": REFERENCED}] * 2}},
+        ):
+            with self.subTest(overrides=overrides):
+                self.assert_aborts_without_file_deletes(overrides)
 
     def test_reference_http_or_network_failure_aborts_before_file_delete(self):
         for path, overrides in (
@@ -738,12 +748,7 @@ class FakeOWUI:
         if kind == "transient_503":
             return httpx.Response(503) if attempt == 1 else None  # retried, so benign
         result = self.corrupt(kind, body, items, shape, page, target)
-        # Known tolerance: knowledge and KB-file responses without a total skip
-        # the duplicate check. A duplicate only adds references, so deletions
-        # must still match policy exactly, but the job does not abort.
-        tolerated = (kind == "duplicate" and target in ("knowledge", "kb_files")
-                     and (isinstance(body, list) or "total" not in body))
-        if result is not None and not tolerated:
+        if result is not None:
             self.harmful = True
         return result
 
