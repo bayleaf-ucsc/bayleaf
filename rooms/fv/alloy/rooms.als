@@ -210,6 +210,26 @@ pred createFail[r: Room] {
   keepOwners keepCreds keepCalls keepReqs keepTkts keepSocks
 }
 
+-- Fix, reset between deleteAll and the tombstone write (review of #184): the two
+-- are separate storage operations, so a reset can keep the wipe and lose the
+-- tombstone. Input gates deliver no other event between them (deleteAll is a
+-- storage await), so the wipe and the reset are one step here. The row stays
+-- destroying (deleteRow needs TornDown), a late create may succeed, and the cron
+-- retries teardown; the properties below must still hold.
+pred wipeThenEvictFixed[r: Room] {
+  r in Tearing
+  Tearing' = Tearing - r
+  DoDestroying' = DoDestroying - r
+  DoExists' = DoExists - r
+  table' = table - r -> Cred
+  tc' = tc - (tr.r <: tc) and tr' = tr - (tr.r <: tr)
+  qop' = qop - (qr.r <: qop)
+  noEvent unchanged[row] unchanged[Used] unchanged[Creating] unchanged[TornDown] unchanged[Gone]
+  unchanged[RoomExpired]
+  unchanged[Minted] unchanged[Revoked] unchanged[CredExpired] unchanged[mintedFor] unchanged[minter] unchanged[holds]
+  keepOwners keepCalls unchanged[qp] unchanged[qc] unchanged[qr] keepSocks
+}
+
 -- PROPOSED FIX, part 2: on a failed create, use the single destroy path (mark the
 -- row destroying and leave it for destroyRoom or the cron) instead of deleting it.
 pred createFailFixed[r: Room] {
@@ -536,7 +556,7 @@ pred common {
 }
 
 pred asBuilt { some r: Room | createDO[r] or createFail[r] }
-pred fixed   { some r: Room | createDOFixed[r] or createFailFixed[r] }
+pred fixed   { some r: Room | createDOFixed[r] or createFailFixed[r] or wipeThenEvictFixed[r] }
 pred trace          { init and always (common or asBuilt or (some q: Req | reqAct[q])) }
 pred traceNoRecheck { init and always (common or asBuilt or (some q: Req | reqActNoRecheck[q])) }
 pred traceFixed     { init and always (common or fixed or (some q: Req | reqAct[q])) }
@@ -592,10 +612,12 @@ pred A5 { always all r: Room | r in Gone implies after always r not in actRoom[A
 pred A5v { always all r: Room | (r in Used and r.row != Live) implies after always r not in actRoom[Append] }
 
 -- R1 retirement (D:84, js:316-321): once an owner is retired and has no rows left,
--- no credential of theirs is usable and none can be minted.
+-- no credential of theirs is usable and none is minted (checked directly, not only
+-- through later use).
 pred R1 { always all o: Owner |
   (o in Retired and no (owner.o & (row.RowState + Creating))) implies
-    after always no (Minted & mintedFor.(owner.o) & actCred) }
+    ((after always no (Minted & mintedFor.(owner.o) & actCred))
+      and always no ((Minted' - Minted) & mintedFor'.(owner.o))) }
 
 -- P6 no orphan authority: a usable credential's room has a D1 row (so the owner
 -- can still see, revoke and delete it), or is being torn down.
@@ -629,6 +651,12 @@ check F_A3a { traceFixed implies A3a } for 3 but 2 Owner, 2 Room, 3 Cred, 2 Prin
 check F_A4 { traceFixed implies A4 } for 3 but 2 Owner, 2 Room, 3 Cred, 2 Principal, 2 ApiCred, 2 Call, 1 Req, 1 Tkt, 1 Sock, 1..16 steps
 run F_V2 { traceFixed and some s: Sock, r: Room | eventually (
     sockDeliver[s] and s.sr = r and after eventually r in Gone) } for 3 but 2 Owner, 2 Room, 3 Cred, 2 Principal, 2 ApiCred, 2 Call, 1 Req, 1 Tkt, 1 Sock, 1..16 steps
+
+-- Non-vacuity of the reset step: a reset between wipe and tombstone, then a late
+-- create on the same room, is reachable (and the F_ checks above still hold).
+run F_V5_wipeResetThenCreate { traceFixed and some r: Room | eventually (
+    wipeThenEvictFixed[r] and after eventually r in DoExists) }
+  for 3 but 2 Owner, 2 Room, 3 Cred, 2 Principal, 2 ApiCred, 2 Call, 1 Req, 1 Tkt, 1 Sock, 1..16 steps
 
 -- Model validation: the mutant without the recheck must break revocation.
 check M1_A3a_noRecheck { traceNoRecheck implies A3a } for 3 but 2 Owner, 2 Room, 3 Cred, 2 Principal, 2 ApiCred, 2 Call, 1 Req, 1 Tkt, 1 Sock, 1..16 steps

@@ -93,10 +93,10 @@ delete the D1 row. Owner delete, retirement, cron and the alarm all use it.
 | A4t | After an app token is revoked, links it minted stop working | counterexample (by design) | |
 | A5 | A deleted room accepts no further appends | **counterexample** | holds |
 | A5v | Once the D1 row is no longer live, no appends | counterexample (expected) | |
-| R1 | After retirement completes, no credential of the owner's rooms works or is minted | **counterexample** | holds |
+| R1 | After retirement completes, no credential of the owner's rooms works or is minted (minting checked directly, not only through later use) | **counterexample** | holds |
 | P6 | Every usable credential's room still has a D1 row (owner can see, revoke, delete it) | **counterexample** | holds |
 | M1 | Mutant: A3a with the post-await recheck removed | counterexample (required) | |
-| V1-V4, F_V2 | Non-vacuity runs: append then revoke; socket delivery then delete; scope-less link exports; eviction mid-teardown; fixed model reaches delete | all SAT | SAT |
+| V1-V4, F_V2, F_V5 | Non-vacuity runs, each bound to one credential or room in order: append then revoke; socket delivery then delete; scope-less link exports; eviction mid-teardown; fixed model reaches delete; reset between wipe and tombstone, then a late create | all SAT | SAT |
 
 `results.txt` holds the raw verdicts and `cex/*.txt` the counterexample traces,
 printed as per-state diffs by `trace.py`.
@@ -164,6 +164,13 @@ A3c, A4, A5, R1 and P6 hold in the same scope and F_V2 shows deletion is still
 reachable. A first version of the fix that let a failed create write meta
 onto a tombstoned object still failed. That shows each half is needed, at least
 in this model.
+
+The fixed model also lets a Durable Object reset fall between `deleteAll` and the
+tombstone write (`wipeThenEvictFixed`; they are separate storage operations, and
+input gates keep other events out between them). The tombstone is then lost, but
+the D1 row stays `destroying`, so `owned()` refuses new issues, the cron retries
+`destroyRoom`, and a late create lives at most until that retry. The F_ checks
+hold with this step, and F_V5 shows it is reachable. No code change is needed.
 
 ### Expected or by-design counterexamples
 

@@ -18,6 +18,7 @@ F_P6                             check holds in scope
 F_A3a                            check holds in scope
 F_A4                             check holds in scope
 F_V2                             run   SAT (instance)
+F_V5_wipeResetThenCreate         run   SAT (instance)
 M1_A3a_noRecheck                 check COUNTEREXAMPLE
 V1_appendThenRevoked             run   SAT (instance)
 V2_socketDeliveryThenDeleted     run   SAT (instance)
