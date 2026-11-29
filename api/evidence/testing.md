@@ -80,7 +80,9 @@ to report the stored key absent (404). `npm run test:grants` covers both.
 
 Rodney 0.4.0 drove its headless Chromium binary `chromium-1321438` (CDP
 `Browser.getVersion`: Chrome/128.0.6568.0; page UA reported Chrome/114.0.0.0).
-The commands above were exercised locally with synthetic identities/backends.
+This run tested the since-retired hosted OpenChamber app using the
+[historical procedure](https://github.com/bayleaf-ucsc/bayleaf/blob/f785b8b/api/TESTING.md#sandboxes-passive-reads-explicit-actions-failure-and-expiry)
+with synthetic identities and upstreams.
 Observed: six passive startup GETs, click-to-opening-to-ready, collapsed repair
 disclosure followed by restart-to-ready, failure/Try again-to-ready, both action-time and
 passive expiry, and no expired-service refresh after a dispatched Window focus

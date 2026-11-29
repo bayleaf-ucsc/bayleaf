@@ -29,7 +29,7 @@ In your browser, visit <https://chat.bayleaf.dev/>. If this is your first time v
 > 🔑 Continue with UCSC
 
 Chat works on or off campus. Sign in with an identity that supplies a `ucsc.edu`
-email; another institution’s identity will be refused. Without a UCSC account,
+email; Chat refuses sign-in if the asserted email has a different domain. Without a UCSC account,
 you can still use [Pouch](https://pouch.bayleaf.dev/) for files and local models.
 
 [Open WebUI](https://github.com/open-webui/open-webui) is the open-source software we run to operate our chat services. It doesn't provide inference services on its own. It's just, as the name suggests, a web-based user interface for accessing inference services that the BayLeaf platform obtains from other providers.

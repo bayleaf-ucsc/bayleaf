@@ -147,9 +147,9 @@ try {
    assert.equal(catalogResponse.status, 200, 'Catalog is public');
    const catalog = await catalogResponse.json();
     assert.deepEqual(catalog.skills, [
-      { name: 'bayleaf-platform', version: '8-inboxes-rooms', files: ['bayleaf-platform.md'] },
-      { name: 'bayleaf-inboxes', version: '4', files: ['bayleaf-inboxes.md'] },
-      { name: 'bayleaf-rooms', version: '1', files: ['bayleaf-rooms.md'] },
+      { name: 'bayleaf-platform', version: '9-inboxes-rooms', files: ['bayleaf-platform.md'] },
+      { name: 'bayleaf-inboxes', version: '5', files: ['bayleaf-inboxes.md'] },
+      { name: 'bayleaf-rooms', version: '2', files: ['bayleaf-rooms.md'] },
     ]);
     const roomSkill = await (await get(catalogBase + 'bayleaf-rooms/bayleaf-rooms.md')).text();
     assert.match(roomSkill, /^---\nname: bayleaf-rooms\ndescription: .+\n---\n/);
@@ -226,13 +226,13 @@ try {
     }
     const pilotHeaders = { 'X-Test-Deployment': 'pilot' };
     const pilotCatalog = await (await get(catalogBase + 'index.json', pilotHeaders)).json();
-    assert.equal(pilotCatalog.skills.find(s => s.name === 'bayleaf-platform').version, '8-inboxes-pilot-rooms');
-    assert.equal(pilotCatalog.skills.find(s => s.name === 'bayleaf-inboxes').version, '1-pilot');
+    assert.equal(pilotCatalog.skills.find(s => s.name === 'bayleaf-platform').version, '9-inboxes-pilot-rooms');
+    assert.equal(pilotCatalog.skills.find(s => s.name === 'bayleaf-inboxes').version, '2-pilot');
     assert.ok((await (await get(inboxSkillPath, pilotHeaders)).text()).includes('Operator-only pilot'));
     assert.ok((await (await get('/docs/inboxes.md', pilotHeaders)).text()).includes('Other accounts receive 404'));
     const disabledHeaders = { 'X-Test-Deployment': 'alternate' };
     const disabledCatalog = await (await get(catalogBase + 'index.json', disabledHeaders)).json();
-    assert.deepEqual(disabledCatalog.skills, [{ name: 'bayleaf-platform', version: '8', files: ['bayleaf-platform.md'] }]);
+    assert.deepEqual(disabledCatalog.skills, [{ name: 'bayleaf-platform', version: '9', files: ['bayleaf-platform.md'] }]);
     assert.equal((await get(catalogBase + 'bayleaf-rooms/bayleaf-rooms.md', disabledHeaders)).status, 404);
     assert.ok((await (await get('/docs/rooms.md', disabledHeaders)).text()).includes('Status: not enabled'));
     assert.equal((await get(inboxSkillPath, disabledHeaders)).status, 404, 'Stale skill URL must not claim disabled access');

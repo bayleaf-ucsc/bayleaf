@@ -1,6 +1,8 @@
 # Inboxes community release evidence
 
 Dated launch baseline and measurements, not current pins. Original relative paths refer to [`../QUALIFICATION.md`](../QUALIFICATION.md).
+Inboxes store received content outside the inference API’s zero-data-retention
+and zero-operator-access posture.
 
 ## Launch baseline
 
@@ -65,7 +67,7 @@ trials establish their measured paths, not a new full trial on each release.
 | Isolated live DKIM | Correct-pin incoming UCSC mail accepted in no-storage fixture; wrong-pin and wrong-domain retries matched fixture and provider recorded fixed authorization rejection at 17:09:39/17:17:55 UTC | First negative attempts hit catch-all during propagation and are not policy evidence. No full receiver storage, final SMTP numeric reply, oversize, DNS/storage retry or duplicate qualification |
 | Hosted adapters | Published Nanobot MCP/live API: limits, native TTL/shorten, finite cursor resume across process shutdown, exact mode-0600 quarantine save, archive, role separation and real expiry. Disposable Linux V2/MCP runtime + sleep/restart marker passed, VM deleted with exact-ID 404 | macOS live service and Linux fixture results are distinct. Actual managed gateway/browser approvals/automatic refresh/relink and live arrival during managed sleep remain unqualified |
 | Current OpenCode headless AX | GLM trial on the published head reports 11 inbox tools, live owner limit 100, creation-TTL readback, finite cursor/client-off resume, and a 58-byte mode-0600 save. Mutation approvals used native permission events/API, answered by the harness | Agent-reported observations, not independently replayed evidence. Deny-before-write was reported but the harness deletes downloads after rejection, so absence alone cannot verify it. No browser UI, Nanobot gateway, host-sleep or physical-finalization proof; ambiguous lifetime/404 attribution and exact trial counts excluded |
-| Diagnostics/telemetry | Real UCSC owner login and metadata rendering; public apex arrivals verified. Scheduled HTTP/lifecycle counters and export **2 pages/1,064,448 bytes** independently in collector | Best-effort generation counts, not delivery accounting. Email/scheduled-cleanup coverage details in [telemetry qualification](../telemetry/qualification/inboxes.md); private-preview navigation belongs to [diagnostics](../telemetry/qualification/diagnostics.md) |
+| Diagnostics/telemetry | Real UCSC owner login and metadata rendering; public apex arrivals verified. Scheduled HTTP/lifecycle counters and export **2 pages/1,064,448 bytes** independently in collector | Best-effort generation counts, not delivery accounting. Email/scheduled-cleanup coverage details in [telemetry qualification](../../telemetry/qualification/inboxes.md); private-preview navigation belongs to [diagnostics](../../telemetry/qualification/diagnostics.md) |
 
 Discovery fixes from AX are incorporated: four separate clocks, owner/sender roles,
 wait-for-ready ordering, SSE frames/stop reasons, response-header-to-query export

@@ -30,19 +30,26 @@ CONTEXTUAL = re.compile(
 def main():
     problems = []
     for filename in PUBLIC_COPY:
-        fence = False
+        fence = None
         comment = False
         for number, line in enumerate((ROOT / filename).read_text().splitlines(), 1):
-            if re.match(r"\s*(?:```|\$\{fence\})", line):
-                fence = not fence
-                continue
             stripped = line.strip()
+            delimiter = re.fullmatch(r"(`{3,}|~{3,}|\$\{fence\})(.*)", stripped)
+            if fence is not None:
+                if delimiter and not delimiter[2].strip():
+                    marker = delimiter[1]
+                    if marker == fence or (fence[0] in "`~" and marker.startswith(fence)):
+                        fence = None
+                continue
             if stripped.startswith("/*"):
                 comment = True
             if comment:
                 comment = "*/" not in stripped
                 continue
-            if fence or stripped.startswith("//"):
+            if delimiter:
+                fence = delimiter[1]
+                continue
+            if stripped.startswith("//"):
                 continue
             prose = re.sub(r"(?:`[^`]*`|\$\{bt\}.*?\$\{bt\})", "", line)
             for term in (*RETIRED.finditer(prose), *CONTEXTUAL.finditer(prose)):

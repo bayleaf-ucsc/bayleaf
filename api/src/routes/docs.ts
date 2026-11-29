@@ -53,11 +53,11 @@ docsRoutes.get('/SKILL.md', (c) => c.redirect('/llms.txt', 301));
 docsRoutes.get('/opencode/skills/index.json', (c) => c.json({
   skills: [
     { name: 'bayleaf-platform', version: (c.env.INBOXES_ENABLED === 'true'
-      ? (c.env.INBOXES_PILOT_OWNER ? '8-inboxes-pilot' : '8-inboxes') : '8') + (c.env.ROOMS_ENABLED === 'true' ? '-rooms' : ''),
+      ? (c.env.INBOXES_PILOT_OWNER ? '9-inboxes-pilot' : '9-inboxes') : '9') + (c.env.ROOMS_ENABLED === 'true' ? '-rooms' : ''),
       files: ['bayleaf-platform.md'] },
     ...(c.env.INBOXES_ENABLED === 'true' ? [{ name: 'bayleaf-inboxes',
-      version: c.env.INBOXES_PILOT_OWNER ? '1-pilot' : '4', files: ['bayleaf-inboxes.md'] }] : []),
-    ...(c.env.ROOMS_ENABLED === 'true' ? [{ name: 'bayleaf-rooms', version: '1', files: ['bayleaf-rooms.md'] }] : []),
+      version: c.env.INBOXES_PILOT_OWNER ? '2-pilot' : '5', files: ['bayleaf-inboxes.md'] }] : []),
+    ...(c.env.ROOMS_ENABLED === 'true' ? [{ name: 'bayleaf-rooms', version: '2', files: ['bayleaf-rooms.md'] }] : []),
   ],
 }));
 

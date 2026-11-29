@@ -22,7 +22,7 @@ illustration and OpenChamber-first guidance, with no hero connection controls.
 
 **Nanobot and CollabMD retired 2026-11-04 Pacific; deployed:** neither is a supported
 managed app. Existing user files and collaboration sidecars are not deleted.
-[`api/COLLABMD.md`](../api/COLLABMD.md) preserves historical deployment evidence.
+[`api/COLLABMD.md`](../../api/COLLABMD.md) preserves historical deployment evidence.
 API `16453c35-0daf-4909-93b3-4cc44088f0f0` and Sandboxes
 `c004e183-59a2-423c-963c-4409b1a50b64` are active at 100%. Public home and API
 guidance readbacks confirm removal; synthetic lifecycle tests cover legacy-slot
@@ -36,7 +36,7 @@ Signed-in owners can manage OpenCode Web, code-server,
 JupyterLab, dufs and ttyd. They use the same sandbox files; all
 retain an owner-authenticated private gateway. A Desktop card (Daytona's noVNC,
 private, no VNC password; deployed 2026-10-24) is described in
-[`api/DESKTOP.md`](../api/DESKTOP.md). The hero's small desktop illustration is
+[`api/DESKTOP.md`](../../api/DESKTOP.md). The hero's small desktop illustration is
 decorative only, signed in or out: no login, launch control, or live connection.
 OpenCode Web is the sandbox's agent surface; desktop OpenChamber runs the same
 OpenCode underneath, so project instructions and skills transfer when users take
@@ -50,7 +50,7 @@ by this page.
 OpenChamber, and the only one since that retirement. It shares project files and the BayLeaf allowance, but not agent
 conversations or app settings. It uses the existing private gateway and managed
 setup/stop lifecycle. Current sizing and retention are documented in
-[`api/RETENTION.md`](../api/RETENTION.md).
+[`api/RETENTION.md`](../../api/RETENTION.md).
 
 Dashboard redesign, 2026-10-12 (local only): the public overview and signed-in
 directory now introduce the shared cloud computer before its apps. Grouped rows
@@ -137,7 +137,7 @@ Updated adapter/two-Worker checks passed before the final frontend deployment.
 The 2026-10-09 investigation added JupyterLab and a Nanobot preview alongside
 OpenChamber, code-server and Files. Nanobot was retired on 2026-11-04 and is not
 a supported managed surface. JupyterLab qualification and remaining live gates
-are recorded in [`../api/JUPYTER-POC.md`](../api/JUPYTER-POC.md). Neither addition
+are recorded in [`api/JUPYTER-POC.md`](../../api/JUPYTER-POC.md). Neither addition
 changed the CILogon/session authority.
 ## Shell (ttyd)
 

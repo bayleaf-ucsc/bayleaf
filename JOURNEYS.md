@@ -217,7 +217,7 @@ and mint a new slug; never reuse one. Every cited slug must exist here, which a
 lint can check.
 
 ### Hear
-- **hear-by-name** ?: a First-year hears about BayLeaf from a syllabus, TA or friend and can find it by name. Each surface is reachable from the places people already look; today Pouch and Inboxes are not mentioned by the landing page or the guides. (landing, search; rooms:found-by-request-words)
+- **hear-by-name** ?: a First-year hears about BayLeaf from a syllabus, TA or friend and can find it by name. Getting Started links to Pouch; the landing page still has no direct Pouch or Inboxes entry. (landing:choose-by-need, search; rooms:found-by-request-words)
 - **what-it-is-and-isnt** ?: a Skeptic finds in one page what BayLeaf is, who runs it, what it stores and does not, and what it is not (not ITS-adopted, not a vendor). (landing, README; sandbox:sandbox-explained-before-signin, rooms:fit-and-misfit-stated)
 - **politics-stated-plainly** gap: an Organizer finds BayLeaf's political position and its unresolved tensions stated plainly, not as marketing. (politics/POSITION.md exists; linkage from landing unaudited)
 - **heard-from-peers** obs: people hear of BayLeaf through BLUGs and colleagues, not only through the operator. also: Lead

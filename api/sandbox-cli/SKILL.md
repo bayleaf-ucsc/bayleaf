@@ -29,7 +29,7 @@ An idle hour or the 24-hour run cap pauses the sandbox. Files, histories and
 processes survive a pause; an explicit stop ends processes and keeps files.
 Schedules cannot wake the sandbox or replay missed runs. Browser links last
 at most 24 hours; expiry does not stop apps. Resume at https://sandbox.bayleaf.dev/.
-BayLeaf deletes paused or stopped sandboxes after 30 days without recorded activity.
+BayLeaf deletes eligible paused or stopped sandboxes after 30 days without recorded activity.
 Standard inference uses zero-data-retention endpoints through OpenRouter; stored files/history are
 operator-accessible, not ZDR or zero-operator-access storage. Never print credentials,
 environment dumps or HTTP traces. Detailed contracts: https://api.bayleaf.dev/docs

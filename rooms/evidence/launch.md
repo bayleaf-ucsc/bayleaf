@@ -2,6 +2,8 @@
 
 Historical evidence moved from [`QUALIFICATION.md`](../QUALIFICATION.md).
 Paths in the original notes are relative to that document.
+Rooms store participant content outside the inference API’s zero-data-retention
+and zero-operator-access posture.
 
 ## Launch evidence (2026-11-11, Pacific)
 

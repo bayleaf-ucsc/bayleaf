@@ -1,9 +1,9 @@
 {
   "open-webui": {
     "owui": "v0.13.5",
-    "image": "ghcr.io/bayleaf-ucsc/bayleaf-chat:open-webui-v0.13.5-fce9977148c0",
-    "digest": "sha256:bed21deaf8e9281654ad571dfa8b9703fb600092a4828f9b4614af3cf6d8045c",
-    "fingerprint": "fce9977148c002637d709772c98dcfe8a06dc6245ab244346bb9b6e5a3acb582"
+    "image": "ghcr.io/bayleaf-ucsc/bayleaf-chat:open-webui-v0.13.5-cfdfd7ffb15b",
+    "digest": "sha256:1831146af09a6f1a5266877cc9b914b9c86e867889bd26b61b71ce9685355f87",
+    "fingerprint": "cfdfd7ffb15b2d1a66812fd8b672f63d0553f95a7e55c47299caae93dab7116c"
   },
   "retention-cleanup": {
     "image": "ghcr.io/bayleaf-ucsc/bayleaf-chat:retention-cleanup-536797ae4857",
