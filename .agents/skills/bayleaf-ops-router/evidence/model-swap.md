@@ -3,6 +3,16 @@
 Dated record of past runs of [`model-swap.md`](../playbooks/model-swap.md), newest first unless noted.
 Consult for diagnosis; current procedure lives in the linked file.
 
+- 2026-12-03: swapped Qwen3.8-27B for Amazon Ergo 1.0 in
+  `OPENCODE_CURATED_MODELS` (issue #190 prompted the look). Qwen was dominated
+  by GLM-5.3-Flash on ZDR output price ($1.35 vs $0.13/M) and on every shared
+  coding benchmark. Ergo (ZDR $0.90/$2.70/M, text-only, Amazon Ergo
+  Open-Weights License) trails Kimi K3.1 Pro on Terminal-Bench but nears it
+  on SWE benchmarks, all self-reported at launch. Ordinary and tool-use canaries
+  passed (Reka, InferenceNet). Deployed as a trial (API `fd29e02f`, probe
+  `694960ec`, `/models/curated` ok); Adam's OpenCode session then passed the
+  personal-experience gate. Committed as `da050d7`.
+
 - 2026-11-05: prepared DeepSeek V4.1 Flash recommendations for both API lanes,
   dated 1017 on OpenRouter and upgraded-in-place bare ID on Tinfoil; refreshed
   Kimi companions to K3.1 Pro and removed Gemma/GPT-OSS from Sealed curation.

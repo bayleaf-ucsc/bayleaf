@@ -241,6 +241,27 @@ Restore the prior `RECOMMENDED_MODEL` and curated-list decision in
 `api/wrangler.jsonc`, redeploy, and repeat the endpoint and OpenCode-config
 checks. Inference requests that explicitly named either model are unaffected.
 
+## API curated companions (`OPENCODE_CURATED_MODELS`)
+
+Grooming the companion list follows the shared gates and the API canary above,
+with lighter promotion:
+
+1. Compare the candidate with each current entry on **ZDR** prices (cheapest
+   `endpoints/zdr` entry, not OpenRouter's headline price), input modalities,
+   and benchmarks sharing a source and harness. Each entry should hold a
+   distinct cost/capability tier; drop one that another entry dominates on
+   both cost and capability.
+2. Run the ordinary and tool-use canary requests with the namespaced slug.
+3. Edit `OPENCODE_CURATED_MODELS` and `CURATED_LISTS` in `chat/probe/index.mjs`
+   together; run `npm test` there and `npx tsc --noEmit` in `api/`.
+4. The personal-experience gate may be met by deploying as a trial: deploy the
+   API, confirm the authenticated `/.well-known/opencode/config` lists the
+   candidate, deploy the probe and check `/models/curated`, then Adam uses the
+   model in a real OpenCode session before the commit. Rollback is the same
+   two-line edit and both deploys.
+5. Record as `update: swap <old> for <new> in OpenCode curated models`.
+   Removed models stay callable by explicit slug.
+
 ## API Sealed path (recommended and curated models)
 
 1. Confirm each candidate is present in `GET /sealed/models`, has the required
