@@ -143,6 +143,34 @@ BayLeaf applies ZDR everywhere and pursues ZOA where practical.
   sells, and it makes BayLeaf a code and instruction supplier to those agents.
   Security-sensitive users should copy the config locally and pin it.
 
+#### Post-quantum migration
+
+Cloudflare's [hybrid TLS key exchange](https://developers.cloudflare.com/ssl/post-quantum-cryptography/pqc-cloudflare-products/)
+protects connections that negotiate it against later decryption of recorded
+traffic. Each outbound connection negotiates separately. On 2026-12-02, direct
+OpenSSL probes negotiated TLS 1.3 `X25519MLKEM768` with the API, Chat, Sandboxes,
+and Chat's public DigitalOcean ingress. `cilogon.org`, `api.daytona.com`, and
+`api.tavily.com` negotiated classical TLS 1.3 but did not complete a handshake
+when offered only `X25519MLKEM768`. These are endpoint checks, not measurements
+of production Worker or origin connections.
+
+Prefer automatic negotiation over setting the production zone's outbound
+TLS 1.3 [Post-quantum hybrid requirement](https://developers.cloudflare.com/ssl/origin-configuration/automatic-key-exchange/).
+That requirement also covers Worker `fetch()` calls and can turn incompatible
+destinations into HTTP 525 errors. Before enforcing it, qualify login, standard
+and Sealed inference, sandbox control and data paths, and web tools from
+non-production Workers under the same policy. Include dynamic destinations
+such as sandbox toolbox and Tinfoil enclave hosts. Production rollback is to
+remove the hybrid requirement and restore the previous negotiation settings.
+
+Sealed's [EHBP](https://docs.tinfoil.sh/resources/ehbp) currently uses X25519 at
+the application layer. The TLS setting does not change that encryption or the
+attestation signature chain. Adopt a post-quantum EHBP format only once Tinfoil
+ships enclave and client support. Verify that the client binds the selected
+suite and key to verified attestation, rejects downgrade in PQ-required mode,
+and still decrypts both streaming and non-streaming responses through the
+opaque relay. Track post-quantum attestation signatures separately.
+
 ### 2.4 Retention and deletion
 
 - **User-initiated deletion is honest.** When a user deletes a conversation
