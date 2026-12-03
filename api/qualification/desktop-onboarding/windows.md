@@ -6,7 +6,40 @@ app-relaunch persistence and local logout. This evidence supports the common
 operations playbook, not general Windows compatibility. No credentials,
 personal login inputs or approval tokens are recorded here.
 
-## Environment and current scope
+## 2026-12-03 run: OpenChamber 2.8.2 with the standalone CLI
+
+User-path qualification PASSED for the `GETTING-STARTED.md` workaround on
+Daytona `windows-medium` (Windows Server 2025 Datacenter 10.0.26100, curl
+8.8.0), OpenChamber 2.8.2 x64 (digest matched GitHub's) and the standalone
+OpenCode CLI 2.4.4 ZIP.
+
+- **Baseline failure reproduced.** In OpenChamber's integrated terminal, which
+  is `cmd.exe` on Windows, `opencode --version` answered "not recognized".
+- **Workaround.** Explorer showed the extracted folder's `opencode.exe` as
+  "opencode" (extensions hidden). Right-click → **Open in Terminal** opened
+  Windows PowerShell there. `.\opencode.exe auth login https://api.bayleaf.dev`
+  printed the claim URL; after human approval it showed `Connected` and `Done`.
+- **Pickup.** The window's close button fully quit OpenChamber. After relaunch
+  the default model was DeepSeek V4.1 Flash 1017 with tooltip provider
+  **BayLeaf**, and the context panel listed 6 skills.
+- **Task.** Two-tool GUI task wrote `result.txt` = `10`, SHA-256
+  `4a44dc15364204a80fe80e9039455cc1608281820fe2b24f1e5233ade6af1dd5`, verified
+  over the guest shell. Client-reported cost $0.002.
+- **Background service.** The CLI login leaves `opencode.exe serve --service`
+  running from the extracted folder. With it stopped, OpenChamber relaunched
+  with BayLeaf, the conversation and the result intact: OpenChamber's bundled
+  server reads the stored credential itself.
+- **Not a product failure.** Within about four minutes of guest boot, the 2.8.2
+  and a repeated 2.8.2 launch exited 0 silently (NSIS unpacked `System.dll`
+  only). After that, 2.7.0, a 2.8.2 upgrade and a clean 2.8.2 reinstall all
+  showed setup and installed. Treat it as a fresh-guest artifact.
+
+No local logout: the guest's deletion removed the stored credential, and the
+shared BayLeaf key was not revoked. The guest lived about 19 minutes; deletion
+was verified by detail 404 and an empty inventory. Private screenshots:
+`~/.local/state/bayleaf-ops/2026-12-02-win-cli-onboarding/`.
+
+## Environment and current scope (2026-11-11 run)
 
 - Daytona `windows-medium`, US: 2 vCPU, 8 GiB RAM, 50 GiB disk.
 - Snapshot reference `windows-server-2025-cu-r2`, Windows Server 2025 Datacenter,

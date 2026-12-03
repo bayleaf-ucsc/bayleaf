@@ -71,6 +71,11 @@ Read only the selected detailed record, including its limitations:
   through the interactive desktop, not Toolbox's SYSTEM/session-0 shell. Wait
   for Run-dialog focus before typing. Let a transient
   install-OpenCode screen resolve to the bundled binary before intervening.
+  If the installer shows nothing, launch it from a visible prompt with
+  `start /wait <installer> & echo %errorlevel%`; in the first minutes after boot
+  it can exit 0 silently, so wait and retry before calling it a product failure.
+  Toolbox commands need a Windows `--cwd`, and PowerShell scripts survive
+  quoting only as `-EncodedCommand`.
 - **Linux:** `api/qualification/desktop-onboarding/linux.md`. Daytona
   `daytona-large` is a Debian container desktop sharing a host kernel, not a VM
   or clean ordinary workstation. Verify/install the official amd64 DEB. If
@@ -85,7 +90,12 @@ Read only the selected detailed record, including its limitations:
   ZIP, checksum, Apple signature and Gatekeeper
   checks inside the guest. This does not qualify a novice DMG workflow. If
   daemon-backed control fails, use the record's direct authenticated guest CLI
-  control rather than installing a host driver or disabling a VPN.
+  control rather than installing a host driver or disabling a VPN. If
+  `cua sandbox create` fails with "no IP address", clone the base with Lume and
+  run the clone instead, and if Cua's binaries then cannot reach the guest,
+  tunnel to its spacesd over SSH: the macOS record has both routes. Find
+  controls through the accessibility tree before sending a prompt; a missed
+  click can arm Goal mode.
 - **macOS, hosted:** `api/qualification/desktop-onboarding/macos-daytona.md`.
   Use Daytona v2 for a non-Mac operator, a release batch, or a hosted
   reproduction. Check live price and stock; stage the cases and approval

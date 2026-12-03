@@ -2,6 +2,44 @@
 
 **2026-11-11: isolated guest smoke passed; task guest deleted.** This is qualification evidence, not the common operations playbook.
 
+## 2026-12-03 run: OpenChamber 2.8.2 with the standalone CLI
+
+User-path qualification PASSED for the standalone-CLI workaround. Guest macOS
+26.5.2 (25F84) arm64, cloned from the retained `cua-base-57b1d14676cd`; host Cua
+Spaces with `cua` 0.27.7. OpenChamber 2.8.2 arm64 ZIP: digest matched GitHub's,
+`codesign` passed (team 5J7WJGPA2Q), Gatekeeper accepted it as Notarized
+Developer ID. Installed over SSH, so no quarantine first-open prompt was tested.
+
+- **Baseline failure.** OpenChamber's terminal (zsh): `command not found: opencode`.
+- **CLI install.** `curl -fsSL https://opencode.ai/v2/install | bash` installed
+  2.4.4 and added it to `~/.zshrc`. `opencode` stayed "command not found" in the
+  same terminal until `exec $SHELL`, which the installer prints.
+- **Login.** `opencode auth login https://api.bayleaf.dev` printed the claim URL;
+  after human approval it showed `Connected` and `Done`. The login left
+  `~/.opencode/bin/opencode serve --service` running.
+- **Pickup.** After Cmd+Q and relaunch, the composer showed DeepSeek V4.1 Flash
+  1017. The model picker listed only the **BayLeaf** provider; the accessibility
+  label named `bayleaf-remote`. Context sources showed 6 skills.
+- **Task.** The GUI task wrote `~/bayleaf-smoke/result.txt` = `10`, SHA-256
+  `4a44dc15364204a80fe80e9039455cc1608281820fe2b24f1e5233ade6af1dd5`, verified
+  over SSH. Client-reported cost $0.006.
+
+**Controller route.** `cua sandbox create macos:26` failed after 180 s with "has
+no IP address", as on 2026-11-16; `--keep-on-failure` no longer exists and Cua
+deleted the failed clone. Cloning the base with Cua's Lume 0.7.0 and running it
+`--no-display` got an IP in 11 s. Cua's binaries (CLI and Lume 0.7.0) then got
+"No route to host" to the guest while `curl`, `nc`, `ssh` and the standalone
+Lume 0.6.1 reached it: consistent with macOS Local Network permission missing
+for the new binaries (unverified; no host setting changed). Control went over an
+SSH tunnel to the guest's spacesd on loopback, `SystemService/Init` with a fresh
+token (the guest serves `--insecure-bootstrap`), then `DriverService/CallTool`.
+The driver's `move_cursor` is a virtual cursor and shows no hover tooltips; an
+off-target click armed Goal mode, found in the accessibility tree and disarmed
+before sending. Create's cache cleanup evicted one approved unused 2.0 GiB Linux
+image. No local logout: the guest was deleted with its credential; both Lume
+servers then listed only the stopped base. Private captures:
+`~/.local/state/bayleaf-ops/2026-12-03-macos-onboarding/`.
+
 ## Scope and measured versions
 
 - Host was only the controller. No host OpenChamber/OpenCode installation, restart, configuration/auth edit, GUI input/capture, network/VPN/security change, runtime update, or standalone driver installation. Earlier authorized opening of existing Cua Spaces is not guest-install evidence.

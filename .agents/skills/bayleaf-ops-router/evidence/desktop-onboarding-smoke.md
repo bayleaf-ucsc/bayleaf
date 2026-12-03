@@ -3,6 +3,17 @@
 Dated record of past runs of [`desktop-onboarding-smoke.md`](../playbooks/desktop-onboarding-smoke.md), newest first unless noted.
 Consult for diagnosis; current procedure lives in the linked file.
 
+- 2026-12-03: macOS user-path run of the standalone-CLI workaround PASSED
+  (OpenChamber 2.8.2, CLI 2.4.4 via the curl installer, local Lume guest).
+  Surprises: `cua sandbox create` failed for lack of a guest IP; Cua binaries
+  could not reach the guest; the installed CLI needed `exec $SHELL`. Details in
+  `api/qualification/desktop-onboarding/macos.md`.
+- 2026-12-03: Windows user-path run of the standalone-CLI workaround PASSED
+  (OpenChamber 2.8.2, CLI 2.4.4, Daytona Server 2025, guest `b169e883`, about
+  19 min). Surprises: installer silent exits in the first minutes after boot;
+  the helper's Linux default `cwd` and PowerShell quote stripping broke guest
+  commands; the CLI leaves a background `serve --service` running. Details in
+  `api/qualification/desktop-onboarding/windows.md`. Windows 11 still untested.
 - 2026-12-02: Verified release digests and inspected the Windows x64 installers:
   2.7.2 includes `resources/opencode-cli/opencode.exe`; 2.7.3 and 2.8.2 ship
   `resources/opencode-server/serve.mjs` instead. Canonical discovery returned HTTP
