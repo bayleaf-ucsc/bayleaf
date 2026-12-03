@@ -146,11 +146,12 @@ You only need to do one of these.
 [OpenChamber](https://openchamber.dev/) uses OpenCode as its backend and shares
 OpenCode's providers, models, and credentials. OpenCode supports a provider-discovery
 mechanism via ${bt}.well-known/opencode${bt}, so connecting BayLeaf needs zero edits
-to ${bt}opencode.json${bt}. Open OpenChamber's built-in terminal and choose one of the two
-configurations below. Use the current OpenChamber Desktop release: it bundles and updates
-the matching OpenCode backend, so no separate OpenCode installation or version check is
-needed. For the standalone OpenCode terminal interface, use OpenCode V2. Legacy OpenCode
-V1 is outside BayLeaf's supported managed setup; upgrade before troubleshooting.
+to ${bt}opencode.json${bt}. OpenChamber Desktop 2.7.3 and later bundle the server but not
+the command-line tool. Check ${bt}opencode --version${bt}; if it is missing or reports V1,
+get the [OpenCode 2 CLI](https://opencode.ai/docs/#cli). Run one of the commands below in
+a native terminal under the same user account as OpenChamber. On Windows, you can run
+${bt}.\\opencode.exe auth login …${bt} in PowerShell from the extracted CLI folder without
+editing PATH. Legacy OpenCode V1 is outside BayLeaf's supported managed setup.
 OpenChamber installations using a separately managed OpenCode backend are custom setups;
 use the custom-configuration guidance below rather than assuming the managed setup applies.
 

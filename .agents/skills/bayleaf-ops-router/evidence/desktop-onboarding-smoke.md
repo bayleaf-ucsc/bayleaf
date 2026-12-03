@@ -3,6 +3,11 @@
 Dated record of past runs of [`desktop-onboarding-smoke.md`](../playbooks/desktop-onboarding-smoke.md), newest first unless noted.
 Consult for diagnosis; current procedure lives in the linked file.
 
+- 2026-12-02: Verified release digests and inspected the Windows x64 installers:
+  2.7.2 includes `resources/opencode-cli/opencode.exe`; 2.7.3 and 2.8.2 ship
+  `resources/opencode-server/serve.mjs` instead. Canonical discovery returned HTTP
+  200 and `test:claim-curl` passed. Standalone CLI login and GUI handoff on a
+  current Windows guest remain untested.
 - 2026-11-11: Derived from three successful platform runs with OpenChamber 2.7.0
   and OpenCode 2.2.6, not an independent replay of this assembled document. Fixed
   delete-on-idle-stop handoff loss; recorded Linux sandbox/PATH repairs and an

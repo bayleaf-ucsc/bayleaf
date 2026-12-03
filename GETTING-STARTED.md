@@ -133,7 +133,7 @@ With BayLeaf Chat, you often had to give up some privacy to get more capability.
 
 The [download page for OpenChamber](https://openchamber.dev/download/) offers installers for Windows, macOS, and Linux, split by processor architecture. This guide can't cover every combination, so I'll assume you can figure out how to install the desktop app and launch it for the first time.
 
-Current OpenChamber desktop installers include OpenCode, so you do not need to install it separately.
+OpenChamber Desktop includes the OpenCode server it needs to run. Starting with OpenChamber 2.7.3, it no longer includes the `opencode` command-line tool used for BayLeaf setup. If you don't already have that command, get the [OpenCode 2 CLI for your platform](https://opencode.ai/docs/#cli). You only need the CLI, not the separate OpenCode Desktop app.
 
 When you launch OpenChamber, you'll be greeted with a user interface that looks a lot like the one from BayLeaf Chat. You've got a big chat window in the middle with a sidebar of your past conversations on the left.
 
@@ -145,17 +145,21 @@ When you launch OpenChamber, you'll be greeted with a user interface that looks 
 
 This is the only technical process required to use OpenChamber with the BayLeaf API, but it is easy to get lost in it.
 
+Use the terminal for browser approval and automatic BayLeaf setup. OpenChamber's **Custom provider** form is for [manual API-key setup](#bayleaf-api-as-an-openai-compatible-inference-provider); its **Base URL** field does not start that sign-in flow.
+
 On the far-right menu bar, find the Terminal button with a little `>_` icon.
 
 ![OpenChamber's Terminal button highlighted in the far-right sidebar, with the terminal panel open.](docs-assets/openchamber-terminal-button.png)
 
-Click this to launch a terminal in the right sidebar. When the terminal panel opens, type (better yet, copy-paste) the following command:
+Click this to launch a terminal in the right sidebar. If `opencode --version` reports version 2.x there, run:
 
 ```sh
 opencode auth login https://api.bayleaf.dev
 ```
 
-The same command works on Windows, macOS, and Linux (it uses the curl that ships with each). Unused approval requests expire after ten minutes.
+If the terminal can't find `opencode` after you've installed it, use a regular terminal on the same computer and under the same user account. On Windows, the standalone download is a ZIP: extract it, open the extracted folder in File Explorer, and choose **Open in Terminal** from the folder's right-click menu. In PowerShell, run `.\opencode.exe auth login https://api.bayleaf.dev`. This works without editing PATH. Use Windows PowerShell rather than a WSL shell so the CLI signs in under your Windows account.
+
+The login uses curl 7.84 or newer. Unused approval requests expire after ten minutes.
 
 After a moment, you'll see a message like this:
 
@@ -168,7 +172,7 @@ https://api.bayleaf.dev/auth/claim?c=PMKX-21D3
 
 Copy-paste that link into your browser (or control/command-click it to open it directly). It will route you through the CILogon authentication process (just like in BayLeaf Chat), landing you on a page that says "Authorize OpenCode for BayLeaf," references the claim code you spotted in the terminal, and has some big Approve and Deny buttons. For this process, we want to Approve. A moment later, you'll see a new page with a message like "OpenCode for BayLeaf has been authorized. Return to your terminal, then restart OpenCode to access BayLeaf." (It says OpenCode instead of OpenChamber because OpenChamber is an OpenCode wrapper and we haven't yet built a graphical version of the onboarding flow originally designed for the command-line tools.)
 
-You can close that browser tab and return to OpenChamber now. Hopefully, after a moment, you'll see a message like "Logged into https://api.bayleaf.dev." If so, close and reopen OpenChamber for the change to take effect.
+Return to the terminal and wait for the login to complete. Then fully quit and reopen OpenChamber for the change to take effect.
 
 After the restart, you'll be back at the OpenChamber main screen, but instead of seeing *Big Pickle* listed as your default model in the message composition box, you'll see something like *Z.ai: GLM-5.3-Flash*. When you mouse over this model name, you'll see a tooltip confirming *BayLeaf* as the model's inference provider.
 
@@ -267,7 +271,7 @@ Most features of the BayLeaf API require you to get an API key. Just log into th
 
 ### BayLeaf API as an OpenAI-compatible Inference Provider
 
-Above, when I had you run `opencode auth login https://api.bayleaf.dev`, you were letting BayLeaf make some fairly invasive changes to your OpenChamber installation. You can instead plug in the BayLeaf API as a boring, OpenAI-compatible inference provider. You'll need your API key, the endpoint URL `https://api.bayleaf.dev/v1`, and a valid model name. The API dashboard page has an Available Models list with links to upstream information about each model. Note that we only provide access to confirmed open-weight models (models that are freely available to download, even if most are too big to run on your personal computer).
+For manual inference-only setup in OpenChamber, go to **Settings → Providers → Connect provider → Custom provider**. Select **OpenAI Chat Completions** and set **Base URL** to `https://api.bayleaf.dev/v1`. You'll also need your API key and a valid model ID from **Available Models** on the API dashboard. This setup does not import the curated BayLeaf configuration or start browser approval. The standard BayLeaf API serves confirmed open-weight models.
 
 For the models provided by our OpenRouter backend, we give you a daily spending limit ($5/day for most users, currently). Different models cost different amounts to process a given amount of text, so shop around, balancing cost and capability. As of September 2026, [DeepSWE](https://deepswe.datacurve.ai/) gives a reasonable cost-versus-capability landscape analysis. This benchmark is targeted at "long-horizon engineering tasks" rather than "everyday use." You might just skim to see what's cheap while hitting a score above 50%.
 

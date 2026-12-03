@@ -108,12 +108,17 @@ as the backstop. A requested timeout is not evidence of enforcement.
 2. Observe a settled, usable desktop window before every input. Titles can appear
    during splash screens; blind coordinate clicks can trigger starter prompts.
    **Do not send a default-provider prompt.** Record accidental requests honestly.
-3. Open the built-in terminal and check which OpenCode executable it resolves.
-   For user-path qualification run `opencode auth login https://api.bayleaf.dev` there,
-   using the explicit bundled executable if PATH is contaminated. Never erase an
-   existing database to make the command work. Capture the public claim URL only.
-   For smoke, the same bundled executable over guest SSH is acceptable: keep
-   the claim client alive through approval and confirm `Connected`/`Done`.
+3. Open the built-in terminal and check which OpenCode executable it resolves
+   and what version it reports. Record this on a clean install before adding a
+   separate CLI. Official builds that bundle only the server cannot run
+   `opencode auth login` with that bundle. Qualify the current guide's standalone
+   OpenCode 2 CLI path as a separate checkpoint, under the same native OS user as
+   OpenChamber (not WSL or SYSTEM on Windows). For older CLI-bundled builds, use
+   the explicit bundled executable if PATH resolves another copy. Never erase
+   an existing database to make the command work. Capture the public claim URL
+   only. For smoke, guest SSH is acceptable if it runs the intended CLI under
+   the same user: keep the claim client alive through approval and confirm
+   `Connected`/`Done`.
 4. The coordinator opens that exact URL in the operator's trusted signed-in
    browser. With explicit authorization for this run, the agent may verify the
    account and matching request code, click **Approve**, and confirm the Approved

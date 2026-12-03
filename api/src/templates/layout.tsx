@@ -294,10 +294,11 @@ export const CodingAgentCard: FC<{ recommendedModel: string }> = ({ recommendedM
  */
 export const OpenCodeQuickstartCard: FC = () => (
   <div class={cardStyle} style="background: #eef7ee; border-color: #2d7d46;">
-    <h2>Connect BayLeaf to <a href="https://openchamber.dev/" target="_blank">OpenChamber</a> in one command</h2>
+    <h2>Connect BayLeaf to <a href="https://openchamber.dev/" target="_blank">OpenChamber</a></h2>
     <p>
-      OpenChamber is a graphical interface over OpenCode and shares its provider settings.
-      Open its built-in terminal and run this command once to register BayLeaf,
+      OpenChamber 2.7.3 and later include the OpenCode server but not the command-line tool.
+      This setup needs the <a href="https://opencode.ai/docs/#cli">OpenCode 2 CLI</a>.
+      Run this command in a terminal under the same user account as OpenChamber,
       with no config files to edit:
     </p>
     <button type="button" class={copyBoxStyle} onclick="copyToClipboard(this)" style="margin-top: 0.5rem;">
@@ -307,7 +308,8 @@ export const OpenCodeQuickstartCard: FC = () => (
     <p style="margin-top: 0.75rem;">
       Your terminal will show a short URL and request code. Open the URL, sign in with UCSC,
       check the compact request code, and approve the connection. Your key is delivered directly
-      to OpenCode without appearing on screen or in your shell history. Then restart OpenCode to
+      to OpenCode without appearing on screen or in your shell history. When login completes,
+      fully quit and reopen OpenChamber (or restart the OpenCode CLI) to
       access BayLeaf. This standard setup uses zero-data-retention
       inference and offers the widest compatibility and model choice.
     </p>
