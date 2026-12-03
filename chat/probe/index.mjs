@@ -265,7 +265,7 @@ export async function probeSealed(apiKey, signal, {
 // publishes deprecated:true ahead of removal, reported as metadata, not failure.
 export const CATALOG_BASE = { openrouter: 'deepseek/deepseek-v4.1-flash-1017', tinfoil: 'deepseek-v4-1-flash' };
 export const CURATED_LISTS = {
-  openrouter: ['z-ai/glm-5.3-flash', 'qwen/qwen3.8-27b', 'moonshotai/kimi-k3.1-pro'],
+  openrouter: ['z-ai/glm-5.3-flash', 'amazon/ergo-1.0', 'moonshotai/kimi-k3.1-pro'],
   tinfoil: ['glm-5-3', 'kimi-k3-1-pro'],
 };
 export const CATALOG_URL = {

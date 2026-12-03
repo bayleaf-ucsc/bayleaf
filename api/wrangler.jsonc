@@ -249,7 +249,7 @@
     // injected automatically as the first entry; this list adds further picks the
     // user can select from /models in OpenCode without a full /v1/models browse.
     // Empty string is allowed and means "recommended model only".
-    "OPENCODE_CURATED_MODELS": "openrouter:z-ai/glm-5.3-flash,openrouter:qwen/qwen3.8-27b,openrouter:moonshotai/kimi-k3.1-pro",
+    "OPENCODE_CURATED_MODELS": "openrouter:z-ai/glm-5.3-flash,openrouter:amazon/ergo-1.0,openrouter:moonshotai/kimi-k3.1-pro",
 
     // Sealed recommendation and curated companions. These are bare Tinfoil IDs:
     // the dedicated /sealed route establishes provider provenance, while the
