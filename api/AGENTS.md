@@ -95,6 +95,19 @@ requests; importing it does not run it. Offline cleanup/CLI-guard checks:
 key"), so anything that provisions a key fails locally with a 500 until you
 override it. See the recipe at the top of `TESTING.md`.
 
+**Operator maintenance keys** live in `api/.env` (gitignored), separate from the
+Worker's secrets: `OPENROUTER_MAINTENANCE_KEY` and `DAYTONA_MAINTENANCE_KEY`.
+The Daytona key is a project API key for the same project as the Worker's
+`DAYTONA_API_KEY`, on `https://api.daytona.com` (v2), with no expiry. It
+can read, create, pause, wake, delete and Toolbox-exec into any user's sandbox,
+and read their Daytona Secrets: standing operator access to user files. Read-only
+inventory and diagnosis (labels stripped from output) need no approval; any state
+change, Toolbox access or deletion needs the operator's explicit approval each
+time. Daytona does not return deleted sandboxes from search, and audit logs are
+not on BayLeaf's plan, so record IDs and timestamps before acting. Never copy it
+into a Worker, the sandbox plugin or any committed file. `.dev.vars`'
+`DAYTONA_API_KEY` is a stale pre-v2 key (401).
+
 ## File Structure
 
 ```

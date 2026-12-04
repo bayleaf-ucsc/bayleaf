@@ -1,5 +1,17 @@
 # Run evidence: maintain-sandbox
 
+- 2026-12-04 UTC (probe fixture loss): Wake canary 503 at 06:44; the passive
+  monitor first failed at 08:02 with `sandbox_absent`. The probe's v2 fixture was
+  gone and its D1 binding NULL (likely cleared by the 08:17 reaper reconcile; the
+  owner is exempt from deletion). Search returns no deleted, failed or lost records,
+  and audit logs are not on BayLeaf's Daytona plan, so the deleter is unknown.
+  Adam has seen stale personal Daytona sandboxes fail to resume and reported it to
+  support the same morning. Read-only inventory: 24 user sandboxes (23 paused, one
+  stopped), none failed. With approval, created a replacement with the new
+  `DAYTONA_MAINTENANCE_KEY` using `createV2Sandbox`'s exact body (idempotency
+  generation 0 was fresh), paused it,
+  and the passive probe returned 200. The wake canary was left to its daily check.
+
 - 2026-11-28 Pacific (plugin `0fef6c3`, API `8dda52dc`): added in-guest
   `bayleaf_sandbox_pause`/`_stop` tools over the owner standby routes. 38 plugin
   tests; the real OpenCode 2.4.2 harness passed with the local checkout and with Git

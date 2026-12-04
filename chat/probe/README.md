@@ -180,9 +180,15 @@ was still refusing capacity. It points to `https://probe.bayleaf.dev/api/sandbox
 with HTTP Basic username `probe`, the existing monitoring password and email
 contact, a 60-second timeout and a 24-hour interval (one scheduled wake/day
 before retries). The old landing response-time history remains attached; use
-only samples after cutover to evaluate wake performance. The active monitor is
-not on BayLeaf Status. UptimeRobot recorded `503 Service Unavailable` after
+only samples after cutover to evaluate wake performance. The active monitor
+appears on BayLeaf Status (observed 2026-12-04). UptimeRobot recorded `503 Service Unavailable` after
 cutover. Actual failure/recovery alert delivery remains unverified.
+A Daytona resume failure can be followed, within about an hour, by the fixture
+disappearing entirely; Daytona search then shows no record of it. Both sandbox
+monitors then stay red with `sandbox_absent` (the probe never provisions). To
+recover, with operator approval, recreate it with `DAYTONA_MAINTENANCE_KEY`
+(`api/.env`) using `createV2Sandbox`'s exact request body for
+`probe@bayleaf.dev`, pause it, and confirm the passive route returns 200.
 To stop active traffic, pause its monitor and set
 `SANDBOX_WAKE_ENABLED=false`; the passive monitor has its own route and
 admission key.
