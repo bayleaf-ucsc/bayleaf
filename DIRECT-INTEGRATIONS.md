@@ -1,7 +1,7 @@
 # Direct Agent Integrations
 
-BayLeaf helps campus users connect agents to services such as Google Workspace
-and Canvas LMS. Some of those connections run through BayLeaf Chat, but others
+BayLeaf helps campus users connect agents to services such as Google Workspace,
+Canvas LMS and the National Research Platform. Some of those connections run through BayLeaf Chat, but others
 run directly from an agent on the user's computer to the service's own API.
 These are different architectures with different privacy and trust boundaries.
 
@@ -109,6 +109,31 @@ not yet been granted. Running a Canvas API request directly does not erase that
 boundary if the local agent subsequently sends record content to BayLeaf for
 inference.
 
+## NRP Nautilus
+
+The [National Research Platform](https://nrp.ai/) (NRP), operated by SDSC at UC
+San Diego, offers Kubernetes compute (pods, Jobs, GPUs, volumes) on its Nautilus
+cluster and open-weight LLMs through an OpenAI-compatible endpoint. A local agent
+reaches both directly with `kubectl` and NRP-issued tokens. BayLeaf does not
+proxy this traffic, and a BayLeaf key authorizes nothing at NRP.
+
+Access requires membership in an NRP namespace, and LLM tokens require a group
+with LLM access enabled. This is not automated. People who lack a namespace can
+email the BayLeaf operator, who works out with each person whether to admit them
+to a BayLeaf-associated namespace, connect them with another admin, or help them
+become a namespace admin themselves. Nobody receives automatic access. In a
+shared namespace the admin is accountable to NRP for members' workloads and can
+see them, so BayLeaf's no-operator-access posture does not extend there.
+
+NRP's [Acceptable Use Policy](https://nrp.ai/NRP-AUP.pdf) forbids introducing
+FERPA, HIPAA, PII, CUI or other statute- or agreement-protected data to any NRP
+resource, LLMs included. That ceiling is stricter than BayLeaf's: an agent must
+not pass, for example, Canvas student records to an NRP model or pod.
+
+BayLeaf's `llms.txt` sketches the pattern and defers to NRP's documentation and
+NRP-maintained agent skills for commands, policies, models and limits, because
+those change faster than BayLeaf's guide could track.
+
 ## Why BayLeaf supports direct integrations
 
 This design serves several counterplatform commitments:
@@ -127,7 +152,7 @@ This design serves several counterplatform commitments:
 ## Support boundary
 
 BayLeaf supports the documented setup and the shared Google OAuth application's
-quota configuration. Google, Instructure, the CLI projects, the local harness,
+quota configuration. Google, Instructure, NRP, the CLI projects, the local harness,
 and UCSC each retain responsibility for their own systems. BayLeaf is not an
 ITS-operated help desk for those services.
 

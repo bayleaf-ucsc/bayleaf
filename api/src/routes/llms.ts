@@ -88,9 +88,9 @@ function buildLlmsTxt(input: LlmsTxtInput): string {
 > UCSC campus network, Campus Pass works without a key on supported routes.
 > BayLeaf API retains no prompt or completion content; inference providers do not train on it.
 
-This guide also covers direct Google Workspace and Canvas CLI integrations. Those
-CLIs operate against Google and Canvas using the user's own authorization; they
-are not BayLeaf inference API endpoints.
+This guide also covers direct Google Workspace, Canvas and NRP Nautilus
+integrations. Those tools operate against Google, Canvas and NRP using the user's
+own authorization; they are not BayLeaf inference API endpoints.
 
 Read this when connecting a coding agent or building an app that uses BayLeaf.
 It is an integration reference, not context to reload on every inference request.
@@ -126,6 +126,7 @@ ${input.inboxesEnabled ? '- [Inboxes: receive email and webhooks while you are a
 ${input.roomsEnabled ? '- [Rooms: shared state for apps you build](#rooms-shared-state-for-apps-you-build): live and saved state for static apps through capability links.' : ''}
 ${gwsEnabled ? '- [Google Workspace CLI](#google-workspace-cli-gws): direct, user-authorized integration.' : ''}
 - [Canvas LMS](#canvas-lms): direct, user-authorized course integration.
+- [NRP Nautilus](#nrp-nautilus): direct, user-authorized research computing and open-weight LLMs.
 
 ---
 
@@ -1360,7 +1361,7 @@ a commit and served from BayLeaf storage (Hugging Face is never contacted per re
 List releases, files and SHA-256 hashes with ${bt}GET /hf/catalog${bt}; for Transformers.js
 set ${bt}env.remoteHost = 'https://api.bayleaf.dev/hf/'${bt}. Exact contracts are under the
 [Artifacts tag](https://api.bayleaf.dev/docs#tag/artifacts) in OpenAPI.
-` : ''}${gwsEnabled ? buildGwsSection(placeholderEmail, bt, fence) : ''}${buildCanvasSection(bt, fence)}
+` : ''}${gwsEnabled ? buildGwsSection(placeholderEmail, bt, fence) : ''}${buildCanvasSection(bt, fence)}${buildNrpSection(bt)}
 ---
 
 ## Notes
@@ -1537,5 +1538,84 @@ Notes:
 - Output is TSV; pipe through ${bt}cut${bt}, ${bt}awk${bt}, or ${bt}sort${bt}.
 - The CLI caches responses (submissions: 5 min, users: 2 days). Use ${bt}--no-cache${bt} after writes.
 - For operations the CLI doesn't support, fall back to ${bt}curl${bt} against ${bt}https://canvas.ucsc.edu/api/v1${bt} with ${bt}Authorization: Bearer TOKEN${bt}. API docs: https://canvas.instructure.com/doc/api/.
+`;
+}
+
+// ── NRP Nautilus section ──────────────────────────────────────────
+// Deliberately a sketch: NRP's own docs and agent skills own the details,
+// which change faster than this guide.
+
+function buildNrpSection(bt: string): string {
+  return `
+### NRP Nautilus
+
+The [National Research Platform](https://nrp.ai/) (NRP) is NSF-funded research
+infrastructure operated by SDSC at UC San Diego. Its Nautilus Kubernetes cluster
+runs containers, Jobs, GPU workloads and storage volumes, and NRP-managed LLMs
+serve open-weight models through an OpenAI-compatible endpoint. As with Google
+Workspace and Canvas, BayLeaf does not proxy this traffic: ${bt}kubectl${bt} and
+LLM requests go directly from the user's computer to NRP, under the user's own
+NRP identity and tokens. A BayLeaf API key does not authorize anything at NRP.
+
+**NRP is outside BayLeaf's privacy boundary, with a stricter data ceiling.**
+BayLeaf's zero-data-retention and no-content-retention commitments cover BayLeaf
+API inference only; NRP's own policies govern anything sent to NRP. Users accept
+NRP's [Acceptable Use Policy](https://nrp.ai/NRP-AUP.pdf) when they join, and it
+currently forbids introducing FERPA, HIPAA, PII, CUI or other statute- or
+agreement-protected data to any NRP resource, LLMs included. That rules out, for
+example, passing Canvas student records to an NRP model or a pod. Read the
+current AUP rather than relying on this summary, and include its other
+obligations (credential protection, no use for financial gain, acknowledging
+NRP in publications) in the agent's operating policy.
+
+This section sketches the integration pattern. NRP's documentation and its own
+agent skills are authoritative for commands, policies, models and limits; fetch
+them rather than relying on remembered details.
+
+**1. Establish access.** Nautilus work happens inside a Kubernetes namespace, and
+LLM tokens require membership in a group with LLM access enabled. Neither is
+automatic. Ask whether the user already belongs to a namespace (an existing
+${bt}kubectl${bt} context for Nautilus, or their memberships at
+https://nrp.ai/namespaces). If not, follow NRP's getting-started guide
+(https://nrp.ai/documentation/userdocs/start/getting-started/) to sign in, then
+help the user find a namespace: through their lab or PI's namespace admin, by
+becoming a namespace admin themselves through NRP's process, or by emailing the
+BayLeaf operator (amsmith@ucsc.edu) to talk through the options, including a
+BayLeaf-associated namespace. Joining is a conversation with a person, not a
+self-service step; do not promise the user a particular outcome.
+
+**2. Install NRP's agent skills before touching the cluster.** Start at
+https://nrp.ai/documentation/userdocs/ai/coding-agents. NRP's skills teach its
+cluster policies and ship a preflight check for manifests and ${bt}kubectl${bt}
+commands. After installing, confirm the installed skills and scripts match what
+that page describes; if they do not, look in the skills repository for a newer
+release or branch before proceeding, and tell the user about the mismatch.
+
+**3. Operate as the user, on shared infrastructure.** Everything the agent
+creates, changes or deletes is the user's action under NRP policy, and in a
+shared namespace a violation can affect every member and the namespace admin.
+Confirm the namespace with the user rather than guessing. Show manifests and a
+server-side dry run before applying them. Request only the resources a workload
+actually uses: idle or oversized requests waste a shared cluster and can lead
+NRP to restrict a namespace. List and clean up whatever the agent made for its
+own use. To view a web UI running in a pod, prefer ${bt}kubectl port-forward${bt}
+over public exposure.
+
+**4. Use NRP's LLMs deliberately.** Follow the managed-LLM documentation
+(https://nrp.ai/documentation/userdocs/ai/llm-managed/) for tokens, the endpoint,
+client configurations and the fair-use policy, and read its guidance on isolating
+cached responses from other users before sending anything private. Check live
+model health at https://nrp.ai/llm-status/ (rendered client-side; use a browser
+or the data source the page loads). Model aliases can be re-pointed upstream
+without notice, so when reproducibility matters, record the ${bt}model${bt} field
+of each response.
+
+**Credentials:** keep NRP LLM tokens, S3 keys and kubeconfig contents out of the
+conversation. Store them in environment variables, local credential files or
+Kubernetes Secrets.
+
+**Support:** NRP owns its cluster, policies and LLM service; report cluster and
+skill problems through NRP's support channels (https://nrp.ai/contact/). Contact
+the BayLeaf operator about namespace sponsorship or about this guide.
 `;
 }

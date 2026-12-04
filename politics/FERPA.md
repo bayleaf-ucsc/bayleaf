@@ -438,8 +438,9 @@ active providers support three distinct paths:
   and [§ 5.3](#53-inference-layer-proposed-aws-bedrock).
 - **NRP / SDSC** ([National Research Platform](https://nrp.ai/)):
   configured alternative serving open-weight models on NSF-funded
-  research infrastructure at UC San Diego. Currently disabled because
-  NRP's policy is to log prompts.
+  research infrastructure at UC San Diego. Currently disabled: NRP's
+  Acceptable Use Policy forbids FERPA and other protected data on any
+  NRP resource (see [§ 5.5](#55-inference-layer-alternative-nrp--sdsc)).
 
 For the purpose of FERPA analysis, the question is: when a user sends a
 prompt to BayLeaf, where does that prompt go, and under what contract is
@@ -1448,22 +1449,34 @@ The [National Research Platform](https://nrp.ai/), operated out of
 UC San Diego and funded by NSF, serves open-weight models on
 UC-affiliated research infrastructure. BayLeaf has this configured as
 an alternative inference path for open-weight models, currently
-disabled because NRP's documented policy is to log prompts (incompatible
-with the no-retention posture required of a P3-handling subprocessor).
+disabled.
 
-NRP is UC-operated infrastructure. Traffic to NRP does not leave the UC
-system boundary in the same way that traffic to a commercial provider
-does. The FERPA posture is different in kind from the commercial paths
-above: there is no redisclosure-to-commercial-vendor question, because
-there is no commercial vendor. The relevant questions are UC-internal
-data-handling and inter-campus agreements, which are substantially
-easier to satisfy than commercial-vendor terms.
+Technically, NRP looks like a promising route. It is UC-operated
+infrastructure, so traffic to it does not leave the UC system boundary
+the way traffic to a commercial provider does. There would be no
+redisclosure-to-commercial-vendor question, because there is no
+commercial vendor; the relevant questions would be UC-internal
+data-handling and inter-campus agreements.
 
-For the FERPA basis in [§ 4](#4-bayleafs-ferpa-basis), NRP would be the strongest inference
-path available for the open-weight models it serves, conditional on a
-no-logging arrangement for BayLeaf traffic. The other limitation is
-that NRP does not serve the frontier proprietary models (Claude, GPT,
-Gemini) that much of BayLeaf's user base relies on.
+As policy, it is an immediate dead end. NRP's
+[Acceptable Use Policy](https://nrp.ai/NRP-AUP.pdf), which every user
+accepts, states that NRP does not provide services meeting the security
+requirements for HIPAA, PII, CUI, FERPA or other statute- or
+agreement-protected data, and that users agree not to introduce such
+data to NRP resources. NRP also retains operational logs until they age
+out under its retention policy. An earlier version of this section
+treated a no-logging arrangement as sufficient; it is not, because the
+exclusion of FERPA data is categorical. Making NRP usable for BayLeaf's
+FERPA basis in [§ 4](#4-bayleafs-ferpa-basis) would require NRP to change
+its policy or to establish a separately governed service with an
+agreement covering protected data. Even then, NRP does not serve the
+frontier proprietary models (Claude, GPT, Gemini) that much of BayLeaf's
+user base relies on.
+
+BayLeaf separately documents NRP as a direct integration that users
+reach with their own NRP access ([`DIRECT-INTEGRATIONS.md`](../DIRECT-INTEGRATIONS.md)).
+The AUP binds that path too: agents must not send education records to
+NRP models or workloads.
 
 ---
 

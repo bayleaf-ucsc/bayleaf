@@ -20,7 +20,7 @@ is better than a procurement contract with a 5-year renewal and no exit clause.
 | Chat hosting + DB | DigitalOcean | Public (NYSE: DOCN) | US cloud provider. Holds the OWUI PostgreSQL database: user accounts, conversation histories, access grants. | Migrate Docker + Postgres to any host. | Moderate |
 | Identity | CILogon (InCommon Federation) | Internet2 / UCSC IdP | Authentication via institutional SAML/OIDC through CILogon. Users authenticate against UCSC's own IdP, not Google directly. Exposes `affiliation` claim (student/staff/faculty). Could extend to any InCommon institution. | Switch OIDC_ISSUER to any compliant provider. Google config documented as fallback. | Low |
 | LLM gateway | OpenRouter | a16z, Menlo Ventures ($40M) | a16z founders donated $25M+ to Trump-aligned political committees in 2024. Every API call generates revenue flowing to a16z portfolio returns. | [Agent Router](https://theagentrouter.ai/) (formerly Envoy AI Gateway; open source and used by NRP), [LiteLLM](https://www.litellm.ai/) (self-hostable), or direct API calls to providers. These replace routing software, not OpenRouter's provider marketplace, contracts, catalog, or billing. | Moderate |
-| LLM inference (institutional) | [NRP / SDSC](https://nrp.ai/documentation/userdocs/ai/llm-managed/) | NSF-funded, operated by SDSC (UC San Diego) | Public research infrastructure. Open-weight models served via what NRP documents as Envoy AI Gateway (now Agent Router) on NRP Nautilus with CILogon auth. Configured but disabled because NRP's documented prompt-logging policy does not meet BayLeaf's ZDR floor. | Technically integrated, but not a current exit until the retention policy changes or a non-logging endpoint is established. | Low |
+| LLM inference (institutional) | [NRP / SDSC](https://nrp.ai/documentation/userdocs/ai/llm-managed/) | NSF-funded, operated by SDSC (UC San Diego) | Public research infrastructure. Open-weight models served via what NRP documents as Envoy AI Gateway (now Agent Router) on NRP Nautilus with CILogon auth. Configured as a BayLeaf backend but disabled. NRP's [Acceptable Use Policy](https://nrp.ai/NRP-AUP.pdf) forbids introducing FERPA, HIPAA, PII, CUI or other statute- or agreement-protected data to any NRP resource, and reserves operational logging until it ages out. That data ceiling is below what BayLeaf users may send, so a no-logging endpoint alone would not make NRP eligible. BayLeaf instead documents NRP as a direct integration that users reach with their own NRP access (`llms.txt`, [`DIRECT-INTEGRATIONS.md`](../DIRECT-INTEGRATIONS.md)). | Technically integrated, but not a current exit for the BayLeaf API: it would require an agreement covering protected data, not only a retention change. | Low technically; blocked by policy |
 | LLM inference (institutional commercial path) | Google Vertex AI | Alphabet (NASDAQ: GOOGL) | UC/UCSC has negotiated Google Cloud data-protection agreements, but coverage of BayLeaf's operator-controlled project is not confirmed. Disabled because Google did not grant or confirm the Abuse Monitoring opt-out required for ZDR parity. | Bedrock for overlapping models, OpenRouter ZDR endpoints, or an ITS-managed GCP project with confirmed coverage and retention settings. | Moderate |
 | LLM inference (institutional commercial path) | Amazon Bedrock (mantle) | Amazon (NASDAQ: AMZN) | UC has institutional AWS/BAA arrangements, but BayLeaf's POC credential is from the operator's personal account and is uncovered. The account was tested in retention mode `none`; the lane remains disabled pending an institutional credential and an enforceable open-weight listing policy. | Vertex for overlapping models, OpenRouter ZDR endpoints, or a UCSC enterprise AWS account satisfying the enablement checklist. | Moderate |
 | LLM inference (confidential) | [Tinfoil](https://tinfoil.sh/) | Private, venture-funded startup (Y Combinator S25) | Open-weight models inside hardware-isolated enclaves. A correctly verifying client encrypts content to the attested workload, architecturally excluding BayLeaf, Tinfoil, and infrastructure operators from plaintext access. Tinfoil still receives identity-linked key metadata, timing, model, token counts, and billing data. Security depends on TEE hardware and firmware, attestation roots, reproducible builds, an approved-measurement policy, and correct client verification. | [NEAR AI Cloud](https://near.ai/) offers a close architectural alternative using TDX + NVIDIA confidential computing, open verification tooling, and direct per-model endpoints. Its contractual ZDR language and independent evidence remain less settled; run the same conformance suite before switching. | Moderate |
@@ -39,8 +39,9 @@ across commercial providers. NRP runs what its documentation calls Envoy AI Gate
 (the project is now [Agent Router](https://theagentrouter.ai/)) in front of
 [vLLM](https://vllm.ai/) on NSF-funded GPUs: open-source software on public
 infrastructure, serving open-weight models. That path demonstrates technical portability,
-but NRP is disabled because its prompt-logging policy does not meet BayLeaf's ZDR floor.
-It is an implemented exit path, not a currently usable one.
+but NRP is disabled because its acceptable use policy excludes the protected data
+BayLeaf users may send, and NRP keeps operational logs. It is an implemented exit path,
+not a currently usable one.
 
 **Agent Router can replace OpenRouter's routing layer, not OpenRouter as a service.**
 [Agent Router](https://theagentrouter.ai/blog/envoy-ai-gateway-is-now-agent-router/),
@@ -60,15 +61,17 @@ analogy: NRP is to DeepInfra as Agent Router is to OpenRouter's routing layer. N
 replaces a specific commercial inference provider with institutional GPU capacity.
 Agent Router replaces gateway software, but not OpenRouter's provider relationships and
 commercial aggregation. Both substitutions are architecturally available; the current
-NRP service is not policy-compatible while prompt logging remains enabled.
+NRP service is not policy-compatible while its acceptable use policy excludes protected
+data. Researchers can still use NRP directly for work that stays within that policy.
 
 **The ZDR boundary is narrower than it sounds.** "No message content is stored by
 any third-party provider" is true for the LLM inference path. The OWUI database on
 DigitalOcean stores user accounts, conversation histories, and access grants.
 Active inference is ZDR. The application layer is not. The framing should not imply
 otherwise. NRP would keep prompts on NSF-funded infrastructure operated by a UC
-campus, but public ownership does not substitute for retention discipline: its
-documented prompt logging is why the configured lane is disabled.
+campus, but public ownership does not substitute for data-handling commitments: NRP
+keeps operational logs and excludes protected data by policy, which is why the
+configured lane is disabled.
 
 **Confidential inference changes which trust is necessary; it does not eliminate
 dependency.** Tinfoil is lower-risk for prompt confidentiality than the ordinary
