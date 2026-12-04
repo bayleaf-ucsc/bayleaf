@@ -202,7 +202,7 @@ sandbox:app-links-owner-only). Two sign-ins for one person is the seam worth tes
 (chat:personal-prompt-applies), asks how to keep conversations off the server,
 and the offramp skill points them to OpenChamber on the API
 (chat:onward-when-outgrown → journey:chat-to-desktop,
-api:one-command-desktop). The handoff carries nothing: no transcript export into
+api:gui-sign-in-desktop). The handoff carries nothing: no transcript export into
 the desktop agent, no shared skill format between Chat skills and AGENTS.md.
 
 **Chat to Pouch.** A Lab persona on a borrowed computer realises a saved chat

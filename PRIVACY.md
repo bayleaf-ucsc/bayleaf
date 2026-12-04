@@ -4,7 +4,7 @@
 
 This is a plain-spoken summary of what BayLeaf collects, where it goes, and how
 long it lives. The canonical retention policies for each service are kept in the
-public repository and linked below. Last updated: November 2026.
+public repository and linked below. Last updated: December 2026.
 
 ## What BayLeaf is, for privacy purposes
 
@@ -194,6 +194,20 @@ ITS-operated or ITS-supported one.
   not log or store these requests, and they add nothing to telemetry; Cloudflare
   edge logs apply as below. Hugging Face receives no per-user requests: BayLeaf
   fetches each approved file once in advance and serves its own stored copy.
+- **OpenChamber extension (optional, runs on your computer):** the
+  [BayLeaf extension](https://github.com/bayleaf-ucsc/openchamber-bayleaf) for the
+  OpenChamber desktop app keeps your BayLeaf key in OpenCode's credential store on
+  the machine running OpenCode (your computer, for the desktop app; the server, if
+  you use OpenChamber's web version), alongside your session history. It sends the key only to `api.bayleaf.dev`: to fetch the curated
+  model list (at startup, at sign-in, and about every 10 minutes while signed in),
+  to show your usage, and for its setup check. Like any request with your key,
+  these update your account's single last-active date; BayLeaf does not log them.
+  OpenChamber downloads the extension from GitHub, and the setup check asks GitHub
+  for the latest version, so GitHub sees your network address but not your key or
+  identity. The extension sends no telemetry. Its setup check reports to the agent
+  as a tool result, so your account email and usage figures go to whichever model
+  that chat uses, like any tool result (never your key). The install page and walkthrough
+  video at `api.bayleaf.dev/openchamber` load no tracking script.
 - **Edge logs:** standard Cloudflare and DigitalOcean platform logs (IPs,
   status codes, timestamps) are kept by those vendors at their default
   retention (~72 hours for Cloudflare).

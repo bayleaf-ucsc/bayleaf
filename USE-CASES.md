@@ -87,9 +87,12 @@ getting early feedback?
 harness like [OpenChamber](https://openchamber.dev/) or
 [Goose](https://block.github.io/goose/) (a CLI harness like
 [OpenCode](https://opencode.ai) or [Pi](https://pi.dev/) works too if you're
-comfortable in a terminal). OpenChamber uses OpenCode as its backend, so
-connecting BayLeaf currently requires
-[one OpenCode command](https://api.bayleaf.dev/llms.txt) in a terminal. After
+comfortable in a terminal). In OpenChamber, connect BayLeaf with the
+[BayLeaf extension](https://api.bayleaf.dev/openchamber): one install button and
+a browser sign-in, no terminal. OpenCode in a terminal uses
+[one OpenCode command](https://api.bayleaf.dev/llms.txt) instead, and other
+harnesses use the API as an
+[OpenAI-compatible provider](https://api.bayleaf.dev/llms.txt). After
 connecting, point the default agent at
 <https://api.bayleaf.dev/docs/SKILL.md> for the rest of the setup. From then
 on, your agent reads the relevant files directly from your laptop, sends only
