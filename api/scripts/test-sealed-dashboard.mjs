@@ -79,6 +79,16 @@ const html = await render();
 // spend versus quota are qualified in a real browser, not a second HTML parser.
 assert.ok(html.includes('Sealed LLM Inference'));
 assert.ok(!html.includes('admin_synthetic') && !html.includes('tk_synthetic'));
+// The OpenChamber quickstart (#192) offers exactly the fixed extension deep link.
+{
+  const app = new Hono();
+  const orKey = { usage: 0, limit: 5, limit_remaining: 5, usage_daily: 0, usage_monthly: 0 };
+  app.get('/', c => renderPage(c, DashboardPage({ ...props, orKey, row: { bayleaf_token: 'sk-bayleaf-synthetic' }, sealedEnabled: false })));
+  const keyed = await (await app.request('http://localhost/')).text();
+  const zip = encodeURIComponent('https://github.com/bayleaf-ucsc/openchamber-bayleaf/releases/latest/download/openchamber-bayleaf.zip');
+  assert.deepEqual([...keyed.matchAll(/href="(openchamber:[^"]*)"/g)].map(m => m[1]), [`openchamber://extensions/install?url=${zip}`]);
+  assert.ok(keyed.includes('href="/openchamber"') && keyed.includes('opencode auth login https://api.bayleaf.dev'));
+}
 console.log('PASS Sealed billing helper and SSR smoke checks (no browser executed)');
 
 // Exercise the real dashboard handler with synthetic session/row lookups.

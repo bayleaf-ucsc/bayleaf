@@ -31,6 +31,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
        BEDROCK_ENABLED: 'false', VERTEX_ENABLED: 'false',
        CAMPUS_IP_RANGES: '192.0.2.0/24', CAMPUS_POOL_KEY: 'synthetic-campus-key',
       GWS_CLIENT_ID: 'synthetic-client', GWS_CLIENT_SECRET: 'synthetic-secret', GWS_PROJECT_ID: 'synthetic-project' },
+    r2Buckets: ['DOCS_MEDIA'],
     durableObjects: { PREVIEW_CONNECTIONS: { className: 'PreviewConnections', useSQLite: true },
       SANDBOX_BROWSER: { className: 'SandboxBrowser', useSQLite: true } },
     outboundService: async request => {
@@ -276,6 +277,85 @@ try {
   const guide = llms.replace(/```[\s\S]*?```/g, '');
   const headings = new Set([...guide.matchAll(/^#+ (.+)$/gm)].map(m => m[1].toLowerCase().replace(/[^\w\s-]/g, '').replace(/\s/g, '-')));
   for (const match of guide.matchAll(/\]\(#([^)]+)\)/g)) assert.ok(headings.has(match[1]), `Missing Markdown heading: ${match[1]}`);
+  // OpenChamber extension launcher (#192): one fixed target, never caller-chosen.
+  const zip = 'https://github.com/bayleaf-ucsc/openchamber-bayleaf/releases/latest/download/openchamber-bayleaf.zip';
+  const installLink = `openchamber://extensions/install?url=${encodeURIComponent(zip)}`;
+  const launcher = await get('/openchamber');
+  assert.equal(launcher.status, 200);
+  const launcherHtml = await launcher.text();
+  assert.ok(launcherHtml.startsWith('<!DOCTYPE html>') && launcherHtml.includes('lang="en"'));
+  assert.deepEqual([...launcherHtml.matchAll(/href="(openchamber:[^"]*)"/g)].map(m => m[1]), [installLink], 'Exactly one deep-link button');
+  assert.ok(launcherHtml.includes(`>${installLink}</code>`) && launcherHtml.includes(`>${zip}</code>`), 'Copyable fallbacks');
+  assert.ok(launcherHtml.includes('2.8.2') && launcherHtml.includes('GETTING-STARTED.md') && launcherHtml.includes('opencode auth login'));
+  assert.ok(!/telemetry|arrival|document\.cookie|localStorage|fetch\(/.test(launcherHtml), 'Launcher collects nothing');
+  for (const probe of ['/openchamber?url=https%3A%2F%2Fevil.example%2Fx.zip', '/openchamber?target=openchamber://evil']) {
+    const res = await get(probe, { Referer: 'https://evil.example/', 'X-Forwarded-Host': 'evil.example' });
+    assert.equal(res.status, 200);
+    assert.equal(await res.text(), launcherHtml, `Request input must not change the page: ${probe}`);
+  }
+  const csp = launcher.headers.get('Content-Security-Policy');
+  assert.ok(csp.includes("default-src 'none'") && csp.includes("frame-ancestors 'none'") && !csp.includes("script-src 'unsafe-inline'"));
+  const inlineScript = launcherHtml.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const digest = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(inlineScript))).toString('base64');
+  assert.ok(csp.includes(`'sha256-${digest}'`), 'CSP admits exactly the inline copy script');
+  assert.equal(launcher.headers.get('X-Frame-Options'), 'DENY');
+  const head = await mf.dispatchFetch('http://localhost:8806/openchamber', { method: 'HEAD' });
+  assert.equal(head.status, 200);
+  assert.equal(head.headers.get('Content-Security-Policy'), csp);
+  assert.equal(head.headers.get('Cache-Control'), launcher.headers.get('Cache-Control'));
+  assert.equal((await head.text()), '');
+  assert.equal((await get('/openchamber/')).headers.get('Location'), '/openchamber');
+  assert.equal((await mf.dispatchFetch('http://localhost:8806/openchamber', { method: 'POST' })).status, 404);
+  // The walkthrough video: same-origin R2 objects, captions on, nothing autoplays.
+  const stem = readFileSync(new URL('../src/constants.ts', import.meta.url), 'utf8').match(/OPENCHAMBER_VIDEO = '([^']+)'/)[1];
+  const media = await mf.getR2Bucket('DOCS_MEDIA');
+  const mp4 = new Uint8Array(1000).map((_, i) => i % 251);
+  await media.put(`${stem}.mp4`, mp4);
+  await media.put(`${stem}.vtt`, 'WEBVTT\n\n1\n00:00:00.000 --> 00:00:01.000\nSynthetic cue\n');
+  await media.put(`${stem}.jpg`, new Uint8Array([0xff, 0xd8, 0xff]));
+  await media.put('openchamber/unlisted.mp4', mp4);
+  const video = launcherHtml.match(/<video[^>]*>[\s\S]*?<\/video>/)[0];
+  assert.ok(video.includes('controls') && video.includes('preload="metadata"') && !/autoplay|muted|loop/.test(video));
+  assert.ok(video.includes(`poster="/media/${stem}.jpg"`) && video.includes(`src="/media/${stem}.mp4" type="video/mp4"`));
+  assert.ok(/<track kind="captions" src="[^"]+\.vtt" srclang="en" label="English" default/.test(video), 'Captions on by default');
+  assert.ok(launcherHtml.includes('<summary>Transcript</summary>') && launcherHtml.includes('click Allow and enable.'));
+  assert.ok(csp.includes("media-src 'self'") && csp.includes("img-src 'self'"));
+  const full = await get(`/media/${stem}.mp4`);
+  assert.equal(full.status, 200);
+  assert.equal(full.headers.get('Content-Type'), 'video/mp4');
+  assert.equal(full.headers.get('Accept-Ranges'), 'bytes');
+  assert.ok(full.headers.get('Cache-Control').includes('immutable'));
+  assert.deepEqual(new Uint8Array(await full.arrayBuffer()), mp4);
+  const part = await get(`/media/${stem}.mp4`, { Range: 'bytes=10-19' });
+  assert.equal(part.status, 206);
+  assert.equal(part.headers.get('Content-Range'), 'bytes 10-19/1000');
+  assert.deepEqual(new Uint8Array(await part.arrayBuffer()), mp4.slice(10, 20));
+  const tail = await get(`/media/${stem}.mp4`, { Range: 'bytes=-5' });
+  assert.equal(tail.headers.get('Content-Range'), 'bytes 995-999/1000');
+  await tail.arrayBuffer();
+  const bad = await get(`/media/${stem}.mp4`, { Range: 'bytes=2000-' });
+  assert.equal(bad.status, 416);
+  assert.equal(bad.headers.get('Content-Range'), 'bytes */1000');
+  assert.equal(bad.headers.get('Cache-Control'), 'no-store', 'A 416 is never cached');
+  const other = await get(`/media/${stem}.mp4`, { Range: 'items=0-1' });
+  assert.equal(other.status, 200, 'Unknown range units are ignored');
+  await other.arrayBuffer();
+  assert.equal((await get(`/media/${stem}.mp4`, { 'If-None-Match': full.headers.get('ETag') })).status, 304);
+  assert.equal((await get(`/media/${stem}.mp4`, { 'If-None-Match': '*' })).status, 304);
+  const headMedia = await mf.dispatchFetch(`http://localhost:8806/media/${stem}.mp4`, { method: 'HEAD', headers: { Range: 'bytes=0-0' } });
+  assert.equal(headMedia.status, 200, 'HEAD ignores Range');
+  assert.equal(headMedia.headers.get('Content-Length'), '1000');
+  const vtt = await get(`/media/${stem}.vtt`);
+  assert.equal(vtt.headers.get('Content-Type'), 'text/vtt; charset=utf-8');
+  assert.ok((await vtt.text()).startsWith('WEBVTT'));
+  assert.equal((await get(`/media/${stem}.jpg`)).headers.get('Content-Type'), 'image/jpeg');
+  for (const probe of ['/media/openchamber/unlisted.mp4', `/media/${stem}.txt`, `/media/${stem}.mp4.mp4`, `/media/${stem}.constructor`, '/media/']) {
+    const res = await get(probe);
+    assert.equal(res.status, 404, `Only the named objects are served: ${probe}`);
+    await res.arrayBuffer();
+  }
+  assert.ok(llms.includes('https://api.bayleaf.dev/openchamber') && llms.includes(zip), 'Guide names the launcher and paste route');
+  assert.ok(llms.includes('opencode auth login https://api.bayleaf.dev'), 'Guide keeps the CLI route');
   const alternate = await (await get('/docs/openapi.json', { 'X-Test-Deployment': 'alternate' })).json();
   assert.ok(alternate.info.description.includes('tokens are disabled'));
    assert.ok(alternate.info.description.includes('Sealed is disabled'));

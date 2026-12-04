@@ -18,7 +18,10 @@ import { OpenAPIHono } from '@hono/zod-openapi';
 import type { AppEnv } from '../types';
 import { getModelInfo } from '../openrouter';
 import type { ModelCost, ModelCostRaw } from '../openrouter';
-import { parseModelList, ALT_BACKENDS, isBackendEnabled, SEALED_PLUGIN } from '../constants';
+import {
+  parseModelList, ALT_BACKENDS, isBackendEnabled, SEALED_PLUGIN,
+  OPENCHAMBER_EXTENSION_REPO, OPENCHAMBER_EXTENSION_ZIP, OPENCHAMBER_MIN_VERSION,
+} from '../constants';
 
 export const llmsRoutes = new OpenAPIHono<AppEnv>();
 
@@ -134,7 +137,7 @@ ${gwsEnabled ? '- [Google Workspace CLI](#google-workspace-cli-gws): direct, use
 
 If you are deciding which coding-agent interface to start with:
 
-- [**OpenChamber**](https://openchamber.dev/): approachable graphical interface for OpenCode. Recommended for most people; BayLeaf setup begins with one of the OpenCode commands below.
+- [**OpenChamber**](https://openchamber.dev/): approachable graphical interface for OpenCode. Recommended for most people; on OpenChamber ${OPENCHAMBER_MIN_VERSION}+, BayLeaf setup is the [BayLeaf extension](#openchamber-the-bayleaf-extension).
 - [**OpenCode**](https://opencode.ai/): the lower-level terminal interface and backend used by OpenChamber, with native one-command BayLeaf onboarding.
 - [**Goose**](https://github.com/block/goose): includes free inference credit on first launch; optional desktop app.
 - [**pi**](https://github.com/badlogic/pi-mono): minimal core, strong extension model; bring your own API key.
@@ -142,9 +145,52 @@ If you are deciding which coding-agent interface to start with:
 
 You only need to do one of these.
 
-### OpenChamber via OpenCode
+### OpenChamber: the BayLeaf extension
 
-[OpenChamber](https://openchamber.dev/) uses OpenCode as its backend and shares
+On OpenChamber ${OPENCHAMBER_MIN_VERSION} or later, the recommended setup is the
+[BayLeaf extension](${OPENCHAMBER_EXTENSION_REPO}). It adds a BayLeaf provider with
+browser sign-in (no terminal or CLI needed), hides OpenCode Zen, and adds a BayLeaf
+panel, setup doctor and usage display. It covers standard BayLeaf, not Sealed.
+OpenChamber's VS Code extension and phone app cannot load extensions.
+
+For OpenChamber Desktop, send the person to https://api.bayleaf.dev/openchamber and let
+them click **Add BayLeaf to OpenChamber** (the page also has a short captioned video of
+the install step). That page always opens the same fixed install link; it takes no
+parameters. Their browser asks to open OpenChamber, then OpenChamber shows the Add
+extension dialog prefilled (its window may stay behind the browser), and after **Add** it
+lists the extension's permissions and asks before enabling it. For OpenChamber's web
+version, or when the browser does not open the app, use the paste route: in
+OpenChamber, **Settings**, **Extensions**, **Add extension**, paste
+${bt}${OPENCHAMBER_EXTENSION_ZIP}${bt}, then **Add** and **Allow and enable**. Use the
+release ZIP rather than the repository URL: installing from the repository needs Git,
+which most Windows computers and fresh Macs lack ("Could not clone that repository").
+Then sign in: **Settings**, **Providers**, **Connect provider** (also reachable from the
+model menu's **Add new provider**), BayLeaf, **Connect** beside *Sign in with UCSC*, and
+in the browser approve only a request the person started whose code matches the one
+OpenChamber shows (otherwise **Deny**). No restart is needed.
+
+Known trip-ups, all observed on fresh installs:
+
+- On a Mac without Apple's developer tools, macOS asks to install them at OpenChamber's
+  first launch. BayLeaf does not need them; declining is fine.
+- Settings must stay open until sign-in finishes. Closing it cancels the sign-in, and a
+  later browser approval of that code does nothing: click **Connect** again.
+- If Connect provider finds no BayLeaf right after enabling, close and reopen Settings.
+- ZIP installs get no in-app update offers; the extension's ${bt}bayleaf_doctor${bt} tool
+  reports a newer release. Update by adding the same ZIP address again, then
+  **Reinstall** and **Allow and enable**; the sign-in is kept.
+- Removing the extension keeps the stored key and hides BayLeaf from Providers, so
+  remove the BayLeaf connection under Providers first if the key should go too.
+
+Installing an extension and approving its permissions is the person's decision, made in
+OpenChamber's own dialog; an agent should explain it and not try to click through it.
+Terminal agents, OpenCode without OpenChamber, older OpenChamber versions and Sealed
+setups use the ${bt}opencode auth login${bt} route below.
+
+### OpenCode login from a terminal
+
+Use this route for OpenCode in a terminal, OpenChamber older than ${OPENCHAMBER_MIN_VERSION},
+and BayLeaf Sealed. [OpenChamber](https://openchamber.dev/) uses OpenCode as its backend and shares
 OpenCode's providers, models, and credentials. OpenCode supports a provider-discovery
 mechanism via ${bt}.well-known/opencode${bt}, so connecting BayLeaf needs zero edits
 to ${bt}opencode.json${bt}. OpenChamber Desktop 2.7.3 and later bundle the server but not
@@ -184,7 +230,7 @@ window: either ${bt}BayLeaf${bt} or ${bt}BayLeaf Sealed${bt} will appear in the 
 If you prefer the terminal interface, restart ${bt}opencode${bt} and pick a BayLeaf model
 with ${bt}/models${bt}.
 
-Agents assisting with setup must use ${bt}opencode auth login${bt} to register the integration.
+Agents assisting with this terminal setup must use ${bt}opencode auth login${bt} to register the integration.
 The approval instructions are printed to stderr; make the approval URL visible to the person
 if your command runner captures it. Do not create or edit credential-store entries by hand:
 legacy ${bt}auth.json${bt} recipes do not establish the supported V2 integration.
@@ -260,7 +306,9 @@ ${fence}
 This disconnects the ${bt}https://api.bayleaf.dev${bt} integration through OpenCode's own
 credential management. OpenCode will stop contacting BayLeaf at
 startup, and ${bt}bayleaf-remote${bt} and BayLeaf's remotely supplied defaults will
-disappear. For Sealed, use ${bt}opencode auth logout https://api.bayleaf.dev/sealed${bt}
+disappear, unless the OpenChamber extension is also signed in: the two sign-ins are
+separate, and each is removed on its own (the extension's under **Settings**,
+**Providers**, BayLeaf, before removing the extension itself). For Sealed, use ${bt}opencode auth logout https://api.bayleaf.dev/sealed${bt}
 instead; that removes ${bt}bayleaf-sealed-remote${bt} and stops loading its plugin.
 Existing local conversations are not deleted;
 a conversation that selected a remote provider may ask you to choose another model.

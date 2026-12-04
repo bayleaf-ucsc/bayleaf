@@ -32,6 +32,26 @@ export async function discoverOIDC(issuer: string): Promise<OIDCEndpoints> {
 export const OPENROUTER_API = 'https://openrouter.ai/api/v1';
 
 /**
+ * OpenChamber extension install target (issue #192). The launcher page and the
+ * dashboard open exactly this deep link: the target is fixed here, never read
+ * from a request, so /openchamber cannot become an open redirect or a generic
+ * deep-link launcher. A release ZIP, not the repository URL, because cloning
+ * needs Git and a fresh Mac has none (api/qualification/desktop-onboarding/).
+ */
+export const OPENCHAMBER_EXTENSION_REPO = 'https://github.com/bayleaf-ucsc/openchamber-bayleaf';
+export const OPENCHAMBER_EXTENSION_ZIP = `${OPENCHAMBER_EXTENSION_REPO}/releases/latest/download/openchamber-bayleaf.zip`;
+export const OPENCHAMBER_INSTALL_LINK = `openchamber://extensions/install?url=${encodeURIComponent(OPENCHAMBER_EXTENSION_ZIP)}`;
+export const OPENCHAMBER_MIN_VERSION = '2.8.2';
+
+/**
+ * The install walkthrough on /openchamber: an object stem in the DOCS_MEDIA R2
+ * bucket, served at /media/<stem>.{mp4,vtt,jpg} (video, captions, poster). The
+ * suffix hashes all three files, so cached copies never go stale: a new render
+ * gets a new stem, uploaded before the Worker that names it is deployed.
+ */
+export const OPENCHAMBER_VIDEO = 'openchamber/extension-install-831e844b5cbd';
+
+/**
  * Exact verifier/transport pin, shared by discovery and onboarding prose.
  * Trust note: remote-config users run whatever verifier BayLeaf names here, so
  * for them Sealed's "BayLeaf cannot read it" holds only while BayLeaf's deploys

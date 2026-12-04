@@ -64,6 +64,10 @@ export interface Bindings {
   HF_ARTIFACTS?: R2Bucket;
   HF_TOKEN?: string;
 
+  // Public documentation media (the /openchamber walkthrough video). Holds only
+  // operator-published files, never request content; routes serve exact keys.
+  DOCS_MEDIA?: R2Bucket;
+
   // D1 database
   DB: D1Database;
 

@@ -75,7 +75,9 @@
   // HF artifact gateway (issue #121): approved public model artifacts only,
   // content-addressed by SHA-256. No request content is ever written here.
   "r2_buckets": [
-    { "binding": "HF_ARTIFACTS", "bucket_name": "bayleaf-hf-artifacts" }
+    { "binding": "HF_ARTIFACTS", "bucket_name": "bayleaf-hf-artifacts" },
+    // Public documentation media; see OPENCHAMBER_VIDEO in src/constants.ts.
+    { "binding": "DOCS_MEDIA", "bucket_name": "bayleaf-docs-media" }
   ],
 
   "services": [
