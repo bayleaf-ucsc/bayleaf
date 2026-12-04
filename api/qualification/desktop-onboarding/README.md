@@ -41,3 +41,15 @@ manifests and synthetic outputs remain outside git in the approved temporary
 repository artifacts and have no automatic preservation guarantee. Owner choice
 of a retention deadline or private archive remains pending; do not publish or
 silently delete them. No video was required.
+
+## OpenChamber extension (2026-12-03)
+
+After OpenChamber 2.7.3 stopped bundling the `opencode` command, issue #192
+replaced the terminal login with the BayLeaf OpenChamber extension. Fresh-install
+user-path runs on [macOS](openchamber-extension-macos.md) and
+[Windows](openchamber-extension-windows.md) (OpenChamber 2.8.2, extension 0.2.0,
+no Git on either guest) passed everything after install; the repository-URL
+install failed without Git, which the release ZIP now avoids. The earlier
+standalone-CLI runs are recorded at the top of [windows.md](windows.md) and
+[macos.md](macos.md).
+

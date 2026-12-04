@@ -3,6 +3,18 @@
 Dated record of past runs of [`desktop-onboarding-smoke.md`](../playbooks/desktop-onboarding-smoke.md), newest first unless noted.
 Consult for diagnosis; current procedure lives in the linked file.
 
+- 2026-12-03: BayLeaf OpenChamber extension 0.2.0 fresh-install runs (issue #192)
+  on macOS (local Lume, no Git) and Windows (Daytona Server 2025, no Git): the
+  repository-URL install (deep link and paste) FAILED without Git ("Could not
+  clone that repository"); pasting GitHub's branch archive ZIP worked, and
+  everything after install PASSED. Fixed after the runs by a CI-published release
+  ZIP (0.2.1+) and the launcher page, whose ZIP deep link the operator then proved
+  end to end on a machine with Git; neither Git-less run was repeated with it, and
+  relaunch persistence was not tested. Surprises: Apple's
+  developer-tools prompt at first launch; Settings closed by a toast cancels the
+  sign-in; a stale Connect provider list until Settings reopens; the key lingers
+  in OpenCode's SQLite WAL after Remove. Details in
+  `api/qualification/desktop-onboarding/openchamber-extension-{macos,windows}.md`.
 - 2026-12-03: macOS user-path run of the standalone-CLI workaround PASSED
   (OpenChamber 2.8.2, CLI 2.4.4 via the curl installer, local Lume guest).
   Surprises: `cua sandbox create` failed for lack of a guest IP; Cua binaries

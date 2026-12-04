@@ -2,7 +2,7 @@
 source-skill: bayleaf-ops-router
 description: Reproduce reported OpenChamber desktop onboarding failures in disposable platform environments.
 status: partly tested; assembled playbook has no independent clean-room replay
-last-reviewed: 2026-11-17
+last-reviewed: 2026-12-04
 ---
 
 # Desktop onboarding incident response
@@ -34,7 +34,8 @@ record, with the other records available on demand.
 
 > Install the official OpenChamber desktop inside an owned disposable guest.
 > Verify its artifact provenance and actual bundled OpenCode version. Use the
-> integrated terminal for the documented BayLeaf login. Coordinate normal claim
+> documented BayLeaf route: the extension from https://api.bayleaf.dev/openchamber
+> (or the pasted release ZIP), then Connect provider sign-in. Coordinate normal claim
 > approval through the operator's trusted browser. Verify BayLeaf in the GUI,
 > perform one bounded synthetic file task, independently verify the file, and
 > check persistence after real app relaunch. Capture private landmark screenshots.
@@ -118,16 +119,28 @@ as the backstop. A requested timeout is not evidence of enforcement.
 2. Observe a settled, usable desktop window before every input. Titles can appear
    during splash screens; blind coordinate clicks can trigger starter prompts.
    **Do not send a default-provider prompt.** Record accidental requests honestly.
-3. Open the built-in terminal and check which OpenCode executable it resolves
-   and what version it reports. Record this on a clean install before adding a
-   separate CLI. Official builds that bundle only the server cannot run
-   `opencode auth login` with that bundle. Qualify the current guide's standalone
-   OpenCode 2 CLI path as a separate checkpoint, under the same native OS user as
-   OpenChamber (not WSL or SYSTEM on Windows). For older CLI-bundled builds, use
-   the explicit bundled executable if PATH resolves another copy. Never erase
-   an existing database to make the command work. Capture the public claim URL
-   only. For smoke, guest SSH is acceptable if it runs the intended CLI under
-   the same user: keep the claim client alive through approval and confirm
+3. **User path (OpenChamber 2.8.2+): the BayLeaf extension.** Keep the guest
+   without Git, as most user machines are (on a Cua macOS base, move
+   `/Library/Developer/CommandLineTools` aside and `xcode-select --reset`; macOS
+   then shows Apple's developer-tools prompt at first launch: record it, never
+   press Install). Open the launcher page in the guest's default browser, click
+   the button, allow the browser's open-app prompt, switch to OpenChamber if it
+   stays behind, **Add**, then **Allow and enable**. Also check the paste route
+   with the release ZIP URL. Then Settings, Providers, Connect provider, BayLeaf,
+   **Connect**, and capture the public claim URL and request code only. Keep
+   Settings open until Connected: closing it cancels the attempt, and a later
+   approval of that code silently does nothing. If the search lists no BayLeaf
+   right after enabling, close and reopen Settings before calling it a failure.
+   Per-run records: `openchamber-extension-{macos,windows}.md` beside the
+   platform records.
+   **CLI path (terminal agents, Sealed, OpenChamber before 2.8.2), a separate
+   checkpoint.** Official builds from 2.7.3 bundle only the server, so
+   `opencode auth login` needs the standalone OpenCode 2 CLI, run under the same
+   native OS user as OpenChamber (not WSL or SYSTEM on Windows). For older
+   CLI-bundled builds, use the explicit bundled executable if PATH resolves
+   another copy. Never erase an existing database to make the command work. For
+   smoke, guest SSH is acceptable if it runs the intended CLI under the same
+   user: keep the claim client alive through approval and confirm
    `Connected`/`Done`.
 4. The coordinator opens that exact URL in the operator's trusted signed-in
    browser. With explicit authorization for this run, the agent may verify the
@@ -135,12 +148,14 @@ as the backstop. A requested timeout is not evidence of enforcement.
    page. The requesting guest retains its device secret; the browser uses its
    genuine session and CSRF form. No CF secrets, forged sessions, DB edits,
    owner-key injection, or institutional password entry in the guest are needed.
-5. Confirm the guest CLI reaches Connected/Done without displaying a key. Browser
+5. Confirm the guest reaches Connected (the extension's provider page shows
+   BayLeaf connected with its models; the CLI prints Done) without displaying a key. Browser
    approval alone does not prove an interrupted guest client saved the login. If a
    claim expires, cancel only its login process, start a fresh claim and reverify
    the code. Generic expired errors can also mean a mistyped or already-used code:
    crop/inspect small terminal text rather than guessing it.
-6. Relaunch only the guest app when required by the observed integration behavior.
+6. The extension route needs no relaunch; the CLI route needs one. Relaunch only
+   the guest app when required by the observed integration behavior.
    Reacquire fresh window handles and verify the actual **BayLeaf** provider and
    selected model in the GUI. A successful login message alone is insufficient.
    Model names change; do not hardcode today's selection as a permanent invariant.
@@ -191,9 +206,11 @@ all BayLeaf capabilities are exposed by a desktop provider connection.
 
 ## 6. Cleanup and recording
 
-Export and verify needed artifacts first. Use local OpenCode logout, not BayLeaf
+Export and verify needed artifacts first. Use local sign-out, not BayLeaf
 account-key revocation: the ordinary key may be shared by the operator's other
-clients. Noninteractive logout may require both integration target
+clients. For the extension, Providers, BayLeaf, the account's `...`, **Remove**
+(before removing the extension, which would hide it); OpenCode's SQLite WAL can
+keep a copy of the key until checkpoint, so delete the guest regardless. For the CLI, noninteractive logout may require both integration target
 and credential label; inspect `auth logout --help` and metadata-only `auth list`.
 Then explicitly delete only owned guests and verify both exact-ID absence and
 complete inventory convergence. Cancel owned watchdogs only after verification.
