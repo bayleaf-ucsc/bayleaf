@@ -131,62 +131,153 @@ With BayLeaf Chat, you often had to give up some privacy to get more capability.
 
 [OpenChamber](https://openchamber.dev/) is a free and open-source desktop app that describes itself as an *agentic development environment*. This phrase doesn't mean much to anyone who isn't specifically coming from a command-line coding agent harness (like the [OpenCode](https://opencode.ai/) harness that OpenChamber wraps). For most BayLeaf users, it's just the desktop user interface for agents that have their smarts provided by the BayLeaf API and their context and environment provided by your personal computer.
 
-The [download page for OpenChamber](https://openchamber.dev/download/) offers installers for Windows, macOS, and Linux, split by processor architecture. This guide can't cover every combination, so I'll assume you can figure out how to install the desktop app and launch it for the first time.
-
-OpenChamber Desktop includes the OpenCode server it needs to run. Starting with OpenChamber 2.7.3, it no longer includes the `opencode` command-line tool used for BayLeaf setup. If you don't already have that command, get the [OpenCode 2 CLI for your platform](https://opencode.ai/docs/#cli). You only need the CLI, not the separate OpenCode Desktop app.
+The [download page for OpenChamber](https://openchamber.dev/download/) offers installers for Windows, macOS, and Linux, split by processor architecture. This guide can't cover every combination, so I'll assume you can figure out how to install the desktop app and launch it for the first time. You need OpenChamber 2.8.2 or later. (OpenChamber's VS Code extension and phone app can't load extensions, so this guide doesn't apply to them.)
 
 When you launch OpenChamber, you'll be greeted with a user interface that looks a lot like the one from BayLeaf Chat. You've got a big chat window in the middle with a sidebar of your past conversations on the left.
 
-**Important:** Even though it might be tempting to start a new conversation right away, hold off on that. The oh-so-convenient initial state of OpenChamber sets you up with free access to a data-harvesting inference service. (At the time of writing, their default model is ominously named *Big Pickle*.) We'll have you hooked up with an excellent privacy setup with just one more step.
+**On a Mac,** a few seconds after OpenChamber's first launch, macOS may ask whether to install Apple's "command line developer tools" for the `git` command. OpenChamber asks for Git so it can work with project folders that are Git repositories. BayLeaf doesn't need it, so **Cancel** (or **Not Now**, if that's what it offers) is fine. Choose **Install** only if you want Git anyway (it's a large download); see [Project Folders as Git Repositories](#project-folders-as-git-repositories).
+
+![macOS asking: The "git" command requires the command line developer tools. Would you like to install the tools now? with Cancel and Install buttons.](docs-assets/openchamber-extension/00-developer-tools-prompt.jpg)
+
+**Important:** Even though it might be tempting to start a new conversation right away, hold off on that. The oh-so-convenient initial state of OpenChamber sets you up with free access to a data-harvesting inference service, OpenCode Zen, whose free models keep your prompts to train or improve those models. (At the time of writing, their default model is ominously named *Big Pickle*.) We'll have you hooked up with an excellent privacy setup in two steps: add the BayLeaf extension, then sign in.
 
 ![OpenChamber's initial message box with the Big Pickle model crossed out to indicate that it should not be used.](docs-assets/openchamber-default-model.png)
 
-### Configuring OpenChamber to use the BayLeaf API
+### Adding the BayLeaf Extension
 
-This is the only technical process required to use OpenChamber with the BayLeaf API, but it is easy to get lost in it.
+OpenChamber extensions add features to the app. The [BayLeaf extension](https://github.com/bayleaf-ucsc/openchamber-bayleaf) adds BayLeaf as a provider you can sign in to without a terminal, hides OpenCode Zen, and adds a BayLeaf panel and usage display. I wrote it, and its source is public. Its README lists exactly what it runs on your computer and every request it sends.
 
-Use the terminal for browser approval and automatic BayLeaf setup. OpenChamber's **Custom provider** form is for [manual API-key setup](#bayleaf-api-as-an-openai-compatible-inference-provider); its **Base URL** field does not start that sign-in flow.
+There are two ways to add it. Both end at the same approval dialog. If you'd like to watch first, the [Add BayLeaf to OpenChamber](https://api.bayleaf.dev/openchamber) page has a 34-second captioned video of these steps on a Mac.
 
-On the far-right menu bar, find the Terminal button with a little `>_` icon.
+**The button (easiest).** On the computer where OpenChamber is installed, open <https://api.bayleaf.dev/openchamber> in your browser and click **Add BayLeaf to OpenChamber**. (That page exists because GitHub, which displays this guide, removes links that open apps.)
 
-![OpenChamber's Terminal button highlighted in the far-right sidebar, with the terminal panel open.](docs-assets/openchamber-terminal-button.png)
+1. Your browser asks whether the website may open OpenChamber. Click **Allow** or **Open**, depending on your browser.
 
-Click this to launch a terminal in the right sidebar. If `opencode --version` reports version 2.x there, run:
+   ![Safari asking "Do you want to allow this website to open OpenChamber?" with Always Allow, Cancel and Allow buttons, in front of the Add BayLeaf to OpenChamber page.](docs-assets/openchamber-extension/00-open-openchamber-prompt.jpg)
+
+2. OpenChamber opens **Settings → Extensions** with an **Add extension** dialog, BayLeaf's address already filled in. If your browser stays in front, switch to OpenChamber yourself.
+3. Leave everything else as it is. The fingerprint button beside the address picks a Git identity, which doesn't matter here. Leave **Projects** empty, so the extension shows up in every project. Click **Add**.
+
+   ![OpenChamber's Add extension dialog with the BayLeaf release ZIP address filled in, ending in releases/latest/download/openchamber-bayleaf.zip, the Git identity button beside it, Projects left empty ("Shows in every project"), and the Add button.](docs-assets/openchamber-extension/01-add-extension.jpg)
+
+**Or paste the address.** If the button does nothing (your browser won't open apps, or you use OpenChamber's web version), do it by hand:
+
+1. Open OpenChamber's **Settings** (the gear in the bottom-left corner) and choose **Extensions**.
+2. Click **Add extension**.
+3. Paste this address into the box:
+
+   ```text
+   https://github.com/bayleaf-ucsc/openchamber-bayleaf/releases/latest/download/openchamber-bayleaf.zip
+   ```
+
+4. Leave everything else as it is and click **Add**.
+
+Use exactly that address: it's the extension's latest release, packaged as a ZIP file, and it needs nothing else on your computer. The extension's GitHub page address looks like it should work too, but installing from it needs Git, which most Windows computers and fresh Macs don't have. Without Git, OpenChamber just says "Could not clone that repository." (Git does buy you one thing; see [Updating the Extension](#updating-the-extension).)
+
+OpenChamber then asks you to approve what the extension may do. Read it before you click **Allow and enable**. Each line corresponds to one feature:
+
+- **Send messages in your sessions** is for the **Run doctor** button in the BayLeaf panel. It sends one message to the agent in the chat you have open, which costs a little of your allowance like any message.
+- **Run a local service** is for the usage display. OpenChamber hands this small program the BayLeaf key it stores for the extension, and nothing else, so it can ask BayLeaf how much of today's allowance you've used.
+- **Add a plugin to OpenCode** is the main part: the BayLeaf sign-in, the BayLeaf models, hiding Zen, BayLeaf's agent skills, and the setup checker.
+
+The plugin and the service run with your full user account's access, as the dialog says. That's true of any OpenChamber extension, which is why the dialog asks you to trust the author. You are trusting me here, and the code is public so that you don't have to do so blindly.
+
+![The "Allow BayLeaf?" dialog for BayLeaf v0.2.4, listing three permissions (send messages in your sessions, run a local service that receives the bayleaf-remote credentials, add a plugin to OpenCode) with Remove and Allow and enable buttons.](docs-assets/openchamber-extension/02-allow-bayleaf.jpg)
+
+Once you allow it, OpenChamber shows BayLeaf as **Enabled** under Extensions, with the version it installed. OpenCode Zen disappears right away, so until you sign in, the message box has no model to offer (it says *Select model*). That's expected. You don't need to restart.
+
+![The Extensions page with an Add extension card and a BayLeaf card marked Enabled, "ZIP · v0.2.4".](docs-assets/openchamber-extension/02b-extension-enabled.jpg)
+
+### Signing In to BayLeaf
+
+1. In **Settings**, choose **Providers**, then **Connect provider**. (Outside Settings, the model menu in the message box has an **Add new provider** entry that leads to the same place.)
+2. BayLeaf isn't one of the **Popular** cards. Type `BayLeaf` in **Search providers** and choose it. If the search says *No providers found* right after you allowed the extension, close Settings and open it again; the list doesn't always notice the new provider at first.
+
+   ![Connect provider with "BayLeaf" typed into the search box and a single BayLeaf result with the BayLeaf logo.](docs-assets/openchamber-extension/03-connect-provider-search.jpg)
+
+3. Under **Sign in with UCSC**, click **Connect**.
+
+   ![The BayLeaf provider page with one sign-in method, "Sign in with UCSC: Sign in through your browser," marked Not connected, and a Connect button.](docs-assets/openchamber-extension/04-sign-in-with-ucsc.jpg)
+
+4. OpenChamber shows a request code and a link, and waits. Your browser usually opens the link by itself; if it doesn't, click **Open** (or **Copy** the link and paste it into your browser yourself).
+
+   **Keep Settings open on this page until the sign-in finishes.** Closing Settings, or clicking outside it, cancels the sign-in, and approving that code in the browser afterwards does nothing (the browser still says Approved). If that happens, click **Connect** again and approve the new code.
+
+   ![OpenChamber waiting for authorization, showing request code Z4ZB-C84D with a Copy code button, the approval link with Open and Copy buttons, and the note "Finish signing in in your browser. Keep this page open."](docs-assets/openchamber-extension/05-request-code.jpg)
+
+5. In your browser, you'll sign in through CILogon and UCSC, just as for BayLeaf Chat, unless you're already signed in. Then you'll land on a page titled **Approve a sign-in request?**
+6. **Check that the request code on this page matches the one OpenChamber shows.** This check is the whole point of the code: someone who sends you a link of their own could get your key if you approve their request. If the codes don't match, or you didn't start this, click **Deny**.
+7. If they match, click **Approve**.
+
+   ![BayLeaf's approval page showing the same request code, Z4ZB-C84D, and the signed-in UCSC email, a box of network details (redacted here), an explanation that approval sends your personal BayLeaf API key to the app, a warning not to approve a code someone sent you, and Approve and Deny buttons.](docs-assets/openchamber-extension/06-approval-page.jpg)
+
+   The page also shows which network the request came from and which network you're on. In the usual case, both are the network you're sitting on.
+
+8. The browser says OpenChamber has been authorized. You can close that tab.
+
+   ![The "Approved" page: "OpenChamber has been authorized. You can safely close this tab," with a link to the API dashboard for revoking the key if you didn't start the sign-in.](docs-assets/openchamber-extension/07-approved.jpg)
+
+Back in OpenChamber, the sign-in finishes on its own within a few seconds. Approval hands OpenChamber your BayLeaf API key, the same key shown on your [API dashboard](https://api.bayleaf.dev/dashboard). If you didn't have one yet, BayLeaf creates it. OpenCode stores the key with its other provider logins. If you wait more than ten minutes, the request expires, so just start over.
+
+Close Settings. The message box now shows a BayLeaf model, BayLeaf's current recommendation for new chats, with the BayLeaf leaf beside its name. You don't need to restart. The model list holds the models BayLeaf curates for desktop agents, all verifiably open-weight models served through zero-data-retention providers. If you set a `model` in your own OpenCode configuration, yours wins.
+
+![OpenChamber's message box with a BayLeaf model, marked with the BayLeaf logo, selected.](docs-assets/openchamber-extension/08-composer-bayleaf-model.jpg)
+
+To see what you're connected to, go back to **Settings → Providers → BayLeaf**. The page shows the provider's identifier (`bayleaf-remote`), your sign-in marked **In use**, and the available models. When I change BayLeaf's curated list, the extension picks up the change within about ten minutes, or at once when you sign in again or restart OpenChamber.
+
+![The BayLeaf provider page after sign-in: the provider ID bayleaf-remote, "Sign in with UCSC" marked In use with a signed-in BayLeaf account and its menu button, and the list of available BayLeaf models.](docs-assets/openchamber-extension/09-bayleaf-connected.jpg)
+
+**Optional last step:** OpenChamber has a second, separate kind of inference provider that the BayLeaf sign-in does not touch. Its *classification providers* are small decision models it asks quick questions about your work, powering features like Auto model selection and a permission safety net. To do that, OpenChamber says they can receive your latest message, excerpts of the recent conversation, and the details of actions the agent asks permission for. None of the built-in choices go through BayLeaf. To keep everything on BayLeaf's privacy setup, open Settings, go to **Providers → Classification providers**, and make sure **Off** is selected. Off is the default for a fresh install, but it's worth checking, especially if you ever accepted a free promotion. With it off, OpenChamber simply hides the features that need it.
+
+That's the whole setup. You'll likely never need to repeat it.
+
+### The BayLeaf Panel, the Doctor, and Your Usage
+
+The extension puts a leaf icon on OpenChamber's right-hand rail. It opens the **BayLeaf panel**, which has links to your API dashboard, BayLeaf's service status, this guide, and where to get help.
+
+The panel's **Run doctor** button asks the agent in the chat you have open to check your BayLeaf setup. (Open or start a chat first; the button doesn't start one for you.) You can also just ask the agent "Is my BayLeaf setup OK?" The agent calls the BayLeaf doctor tool, and the chat shows a card with one line per check: whether the extension is up to date, whether you're signed in and BayLeaf accepts your key, how many BayLeaf models are available, which model new chats start on, whether Zen is hidden, whether BayLeaf's skills are installed once, whether you're on the campus network, and how much of today's allowance you've used. Each line that isn't OK says what to do about it.
+
+The doctor changes no settings and uses none of your allowance on its own, though the chat message itself does, like any other message. Its card is a tool result, so it goes to the chat's model too. It includes your UCSC email and your usage, never your key.
+
+![A chat in which the BayLeaf doctor's card lists nine checks, all OK (extension version, sign-in, account, models, default model, OpenCode Zen hidden, skills, network, usage), beside the BayLeaf panel with its Run doctor button and links to the API dashboard, service status, this guide, and help.](docs-assets/openchamber-extension/10-panel-and-doctor.jpg)
+
+Your BayLeaf allowance also shows up in OpenChamber's own usage display. Look under **Settings → Usage → BayLeaf**, or in the **Usage** line of the Work Status panel next to a chat. It shows the day's Standard allowance in dollars and the Sealed allowance in requests, with when each resets. OpenChamber refreshes these figures every few minutes while it shows them.
+
+![OpenChamber's BayLeaf usage page: Standard $0.0073 of $5.00 and Sealed 0 of 500 requests, each with its reset time, and a checked "Show in work status panel" option.](docs-assets/openchamber-extension/11-usage.jpg)
+
+One effect on BayLeaf's side: anything done with your key (chatting, the doctor, the usage display, the model-list refresh) marks your BayLeaf account as active that day. BayLeaf keeps one last-active date per account, not a log of requests. So while OpenChamber runs signed in, your account counts as active even if you don't chat.
+
+### Signing Out and Revoking Your Key
+
+To disconnect OpenChamber from BayLeaf, open **Settings → Providers → BayLeaf**, open the menu (`…`) next to your signed-in account, and remove it.
+
+That removes the key from OpenChamber's active sign-ins. (It isn't a secure erase: a copy can linger in OpenCode's database files on your computer for a while.) **It does not revoke the key**, because the same key may be working in your other apps. If you also signed in from a terminal (see [Terminal Coding Agents](#terminal-coding-agents)), that sign-in is separate: remove it with `opencode auth logout https://api.bayleaf.dev`. To revoke it everywhere, for example because you think it leaked, use the Revoke button on your [API dashboard](https://api.bayleaf.dev/dashboard). Then sign in again wherever you still want BayLeaf.
+
+To turn the extension off or remove it, use **Settings → Extensions → BayLeaf**. Either one brings Zen back. **Sign out first** if you want OpenChamber to forget your key: removing the extension doesn't delete the saved key, and once the extension is gone, BayLeaf no longer appears under Providers, so there's nowhere to remove the key from. (Installing the extension again picks the saved key back up without a new sign-in.)
+
+### Updating the Extension
+
+OpenChamber doesn't offer updates for an extension installed from a ZIP file. The doctor tells you when a newer version is out (its first line). To update:
+
+1. In **Settings → Extensions**, click **Add extension**, paste the same ZIP address as before, and click **Add**. (The button on the [Add BayLeaf to OpenChamber](https://api.bayleaf.dev/openchamber) page fills in the same address.)
+2. OpenChamber says BayLeaf is already installed. Click **Reinstall**.
+3. Click **Allow and enable** again.
+
+Your sign-in is kept, and BayLeaf is back in Settings → Providers within seconds.
+
+**Optional: install from Git for automatic update offers.** If your computer has Git, you can add the extension from its GitHub address instead, `https://github.com/bayleaf-ucsc/openchamber-bayleaf`. OpenChamber then checks for new versions itself and offers them in Settings → Extensions. On a Mac, Git comes with the Apple developer tools from the first-launch prompt above; on Windows, install [Git for Windows](https://git-scm.com/download/win) with its default options. Restart OpenChamber after installing Git. Switching an existing install between the ZIP and Git works like an update: add it from the other address, then **Reinstall** and **Allow and enable**.
+
+### Terminal Coding Agents
+
+If you also use OpenCode's own terminal interface (TUI), or another tool built on the `opencode` command, the extension doesn't reach it: the extension lives inside OpenChamber. Sign in there with the [OpenCode CLI](https://opencode.ai/docs/#cli) instead:
 
 ```sh
 opencode auth login https://api.bayleaf.dev
 ```
 
-If the terminal can't find `opencode` after you've installed it, use a regular terminal on the same computer and under the same user account. On Windows, the standalone download is a ZIP: extract it, open the extracted folder in File Explorer, and choose **Open in Terminal** from the folder's right-click menu. In PowerShell, run `.\opencode.exe auth login https://api.bayleaf.dev`. This works without editing PATH. Use Windows PowerShell rather than a WSL shell so the CLI signs in under your Windows account.
+It prints an approval link with a request code. The browser part is the same as above: match the code and approve.
 
-The login uses curl 7.84 or newer. Unused approval requests expire after ten minutes.
-
-After a moment, you'll see a message like this:
-
-```sh
-Open this URL to approve access:
-https://api.bayleaf.dev/auth/claim?c=PMKX-21D3
-```
-
-![OpenChamber's terminal after running the login command, with the URL to approve BayLeaf access highlighted.](docs-assets/openchamber-auth-claim-url.png)
-
-Copy-paste that link into your browser (or control/command-click it to open it directly). It will route you through the CILogon authentication process (just like in BayLeaf Chat), landing you on a page that says "Authorize OpenCode for BayLeaf," references the claim code you spotted in the terminal, and has some big Approve and Deny buttons. For this process, we want to Approve. A moment later, you'll see a new page with a message like "OpenCode for BayLeaf has been authorized. Return to your terminal, then restart OpenCode to access BayLeaf." (It says OpenCode instead of OpenChamber because OpenChamber is an OpenCode wrapper and we haven't yet built a graphical version of the onboarding flow originally designed for the command-line tools.)
-
-Return to the terminal and wait for the login to complete. Then fully quit and reopen OpenChamber for the change to take effect.
-
-After the restart, you'll be back at the OpenChamber main screen, but instead of seeing *Big Pickle* listed as your default model in the message composition box, you'll see something like *Z.ai: GLM-5.3-Flash*. When you mouse over this model name, you'll see a tooltip confirming *BayLeaf* as the model's inference provider.
-
-![OpenChamber's selected GLM model and its tooltip, with the BayLeaf provider highlighted to confirm the connection.](docs-assets/openchamber-bayleaf-model.png)
-
-**Optional last step:** OpenChamber has a second, separate kind of inference provider that the BayLeaf login does not touch. Its *classification providers* are small decision models it asks quick questions about your work, powering features like Auto model selection and a permission safety net. To do that, OpenChamber says they can receive your latest message, excerpts of the recent conversation, and the details of actions the agent asks permission for. None of the built-in choices go through BayLeaf. To keep everything on BayLeaf's privacy setup, open Settings, go to **Providers → Classification providers**, and make sure **Off** is selected. Off is the default for a fresh install, but it's worth checking, especially if you ever accepted a free promotion. With it off, OpenChamber simply hides the features that need it.
-
-If you ever need to disconnect OpenChamber from the BayLeaf API (unlikely), you can use the command:
-
-```sh
-opencode auth logout https://api.bayleaf.dev
-```
-
-It is now safe for you to forget all of the tedious stuff you just did with the terminal window. That was one-time setup that you'll likely never need to do again.
+The extension effectively does the same thing. Both give you the same `bayleaf-remote` provider, the same curated models, and the same API key. The differences are in the plumbing. The extension stores its own sign-in, separate from the terminal's, and refreshes the model list itself about every ten minutes. OpenChamber's usage display works only with the extension's sign-in. If you have both, OpenChamber's Connect provider lists BayLeaf twice (the extension's entry and `api.bayleaf.dev`). That's harmless, and the extension's key is the one used.
 
 ### Managing OpenChamber Projects
 
@@ -202,7 +293,7 @@ Usually, when an agent tries to access files outside of the project folder, Open
 
 One way to work with the files in an OpenChamber project is to ask the agent to manipulate the files for you. However, you are probably experienced in manipulating those files yourself: this is your personal computer, after all. In the top right of the OpenChamber window, you'll see a drop-down menu with options to open the current project in several relevant apps, such as Finder/Explorer, VS Code, or an external terminal.
 
-Even though OpenChamber has a built-in terminal (that we used previously) and a file browser, you'll probably find your computer's pre-existing file management tools more familiar.
+Even though OpenChamber has a built-in terminal and a file browser, you'll probably find your computer's pre-existing file management tools more familiar.
 
 ### Using the Integrated Browser
 
@@ -283,7 +374,7 @@ If you are curious about next-generation privacy features (things you can't get 
 
 I've mentioned that OpenChamber, the desktop app, wraps OpenCode, the command-line agent harness. Some candidate general terms for OpenChamber-like applications are "surface" and "cockpit": the software you look at and use with your mouse and keyboard while the harnessed agent works at the level of text and tool calls.
 
-If you are a fan of command-line tools (unlikely), you might try using the [OpenCode](https://opencode.ai/) harness directly. OpenCode and OpenChamber share settings, so any setup you've done in OpenChamber will immediately carry over to OpenCode.
+If you are a fan of command-line tools (unlikely), you might try using the [OpenCode](https://opencode.ai/) harness directly. OpenCode and OpenChamber share most settings, but the BayLeaf extension runs only inside OpenChamber, so sign in once from the terminal as described in [Terminal Coding Agents](#terminal-coding-agents).
 
 You might further try the [Pi](https://pi.dev/) command-line harness. More likely, you might have your existing agents leverage Pi as the harness for [autoresearch](https://shopify.engineering/autoresearch)-style long-running tasks.
 
