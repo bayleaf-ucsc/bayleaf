@@ -14,6 +14,8 @@
  * The page embeds a short walkthrough video served from R2 (DOCS_MEDIA) on this
  * origin, so the CSP needs only 'self' for media and images. /media serves the
  * three exact objects named by OPENCHAMBER_VIDEO and nothing else in the bucket.
+ * The video is authored and published by api/media/openchamber-walkthrough/,
+ * whose manifest.json supplies the transcript, length and size shown here.
  */
 
 import { OpenAPIHono } from '@hono/zod-openapi';
@@ -28,6 +30,7 @@ import {
   OPENCHAMBER_VIDEO,
 } from '../constants';
 import { parseRange } from './hf';
+import walkthrough from '../../media/openchamber-walkthrough/manifest.json';
 
 export const openchamberRoutes = new OpenAPIHono<AppEnv>();
 
@@ -36,15 +39,12 @@ const STEP_BY_STEP = 'https://github.com/bayleaf-ucsc/bayleaf/blob/main/OPENCHAM
 const VIDEO = `/media/${OPENCHAMBER_VIDEO}`;
 const MEDIA_TYPES: Record<string, string> = { mp4: 'video/mp4', vtt: 'text/vtt; charset=utf-8', jpg: 'image/jpeg' };
 
-// The text alternative to the video: its narration, cue for cue, as in the VTT.
-// A new render (new OPENCHAMBER_VIDEO stem) must update this too.
-const TRANSCRIPT = [
-  "Here's how to add BayLeaf to OpenChamber on a Mac. On the BayLeaf page, click Add BayLeaf to OpenChamber.",
-  'Safari asks permission to start OpenChamber. Click Allow.',
-  "OpenChamber opens, with BayLeaf's address already filled in. Leave the rest as it is, and click Add.",
-  'Next, OpenChamber lists what the extension will be able to do. Read it over, then click Allow and enable.',
-  "And that's it. BayLeaf now shows as enabled, ready for you to sign in with your UCSC account.",
-];
+// The text alternative to the video: its narration, the same words as the VTT,
+// one paragraph per section. publish.sh writes it with each new render.
+const TRANSCRIPT: string[] = walkthrough.transcript;
+const seconds = walkthrough.published.duration_s;
+const VIDEO_LENGTH = seconds < 90 ? `${Math.round(seconds)}-second` : `${Math.round(seconds / 60)}-minute`;
+const VIDEO_MB = (walkthrough.published.mp4.bytes / 1e6).toFixed(1);
 
 // Progressive enhancement: without JavaScript the copy buttons stay hidden and
 // the values remain selectable text. The CSP admits this script by hash only.
@@ -133,14 +133,14 @@ const OpenChamberPage: FC = () => (
     <div class={cardStyle} id="video">
       <h2>Watch it first</h2>
       <p id="video-about">
-        A 34-second video of the install step on a Mac, with captions. It ends when the
-        extension is enabled; step 4 above and the step-by-step page cover signing in.
+        A {VIDEO_LENGTH} video of the whole setup on a Mac, with captions: adding the
+        extension, signing in with your UCSC account, and checking that BayLeaf is connected.
       </p>
       <video controls preload="metadata" poster={`${VIDEO}.jpg`} width="1920" height="1080"
         style="width: 100%; height: auto; background: #000;" aria-describedby="video-about">
         <source src={`${VIDEO}.mp4`} type="video/mp4" />
         <track kind="captions" src={`${VIDEO}.vtt`} srclang="en" label="English" default />
-        <a href={`${VIDEO}.mp4`}>Download the video (MP4, 2.4 MB)</a>.
+        <a href={`${VIDEO}.mp4`}>Download the video (MP4, {VIDEO_MB} MB)</a>.
       </video>
       <details>
         <summary>Transcript</summary>

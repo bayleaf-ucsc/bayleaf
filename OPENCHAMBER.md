@@ -9,13 +9,13 @@ There are two things to do, and you'll only do them once:
 
 The steps are a little tedious, but they are mostly just simple clicks. Plan on about five minutes.
 
+If you'd like to watch first, the [Add BayLeaf to OpenChamber](https://api.bayleaf.dev/openchamber) page has a two-minute captioned video of both steps on a Mac.
+
 **Before you start:** you need OpenChamber 2.8.2 or later, installed from the [download page](https://openchamber.dev/download/). OpenChamber's VS Code extension and phone app can't load extensions, so this page doesn't apply to them. Until you finish, please don't start chatting with OpenChamber's built-in free model (*Big Pickle*, at the time of writing). The [guide](GETTING-STARTED.md#installing-openchamber) explains why.
 
 ## Step 1: Add the BayLeaf Extension
 
 OpenChamber extensions add features to the app. The [BayLeaf extension](https://github.com/bayleaf-ucsc/openchamber-bayleaf) adds BayLeaf as a provider you can sign in to without a terminal, hides OpenCode Zen (the service behind Big Pickle), and adds a BayLeaf panel and usage display. I (Adam Smith, the BayLeaf operator) wrote it, and its source is public. Its README lists exactly what it runs on your computer and every request it sends.
-
-If you'd like to watch first, the [Add BayLeaf to OpenChamber](https://api.bayleaf.dev/openchamber) page has a 34-second captioned video of this step on a Mac.
 
 ### The button (easiest)
 

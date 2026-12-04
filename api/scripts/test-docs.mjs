@@ -318,7 +318,16 @@ try {
   assert.ok(video.includes('controls') && video.includes('preload="metadata"') && !/autoplay|muted|loop/.test(video));
   assert.ok(video.includes(`poster="/media/${stem}.jpg"`) && video.includes(`src="/media/${stem}.mp4" type="video/mp4"`));
   assert.ok(/<track kind="captions" src="[^"]+\.vtt" srclang="en" label="English" default/.test(video), 'Captions on by default');
-  assert.ok(launcherHtml.includes('<summary>Transcript</summary>') && launcherHtml.includes('click Allow and enable.'));
+  assert.ok(launcherHtml.includes('<summary>Transcript</summary>'));
+  // The published render and the constant must agree (api/media/openchamber-walkthrough/publish.sh writes both).
+  const walkthrough = JSON.parse(readFileSync(new URL('../media/openchamber-walkthrough/manifest.json', import.meta.url), 'utf8'));
+  assert.equal(walkthrough.published.r2_key, stem, 'manifest.json names the key OPENCHAMBER_VIDEO serves');
+  const decode = (html) => html.replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    .replaceAll('&quot;', '"').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
+  const shownTranscript = [...launcherHtml.split('<summary>Transcript</summary>')[1].split('</details>')[0]
+    .matchAll(/<p>([\s\S]*?)<\/p>/g)].map((m) => decode(m[1]));
+  assert.deepEqual(shownTranscript, walkthrough.transcript, 'Transcript is the manifest\'s, paragraph for paragraph');
+  assert.ok(launcherHtml.includes(`MP4, ${(walkthrough.published.mp4.bytes / 1e6).toFixed(1)} MB`), 'Download size from the manifest');
   assert.ok(csp.includes("media-src 'self'") && csp.includes("img-src 'self'"));
   const full = await get(`/media/${stem}.mp4`);
   assert.equal(full.status, 200);

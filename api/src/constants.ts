@@ -49,7 +49,7 @@ export const OPENCHAMBER_MIN_VERSION = '2.8.2';
  * suffix hashes all three files, so cached copies never go stale: a new render
  * gets a new stem, uploaded before the Worker that names it is deployed.
  */
-export const OPENCHAMBER_VIDEO = 'openchamber/extension-install-831e844b5cbd';
+export const OPENCHAMBER_VIDEO = 'openchamber/connect-bayleaf-f52c8908a416';
 
 /**
  * Exact verifier/transport pin, shared by discovery and onboarding prose.
