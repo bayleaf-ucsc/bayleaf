@@ -1,0 +1,292 @@
+{
+ "comment": "What the recorder does, in order. Targets are found on screen by OCR text (exact or contained; optional nth and region in screen points) or given as a point. Step ids are the event ids narration.json refers to. Coordinates are 1280x720 points on a 2560x1440 HiDPI guest. 'shell' and 'wait_text' steps are controller-only and never shown as user actions. At the 'claim' step the recorder writes TAKE/claim.json; approve that code in a signed-in host browser (see README) while the recorder waits at 'approved'.",
+ "screen": {
+  "width": 1280,
+  "height": 720,
+  "scale": 2
+ },
+ "steps": [
+  {
+   "id": "intro",
+   "action": "wait",
+   "seconds": 2.0
+  },
+  {
+   "id": "launch",
+   "action": "click",
+   "target": {
+    "text": "Add BayLeaf to OpenChamber",
+    "region": [
+     300,
+     450,
+     1000,
+     640
+    ]
+   },
+   "settle": 2.5
+  },
+  {
+   "id": "allow",
+   "action": "click",
+   "target": {
+    "text": "Allow",
+    "exact": true
+   },
+   "timeout": 20,
+   "settle": 2.5
+  },
+  {
+   "id": "add",
+   "action": "click",
+   "target": {
+    "text": [
+     "Add",
+     "+ Add"
+    ],
+    "exact": true,
+    "nth": -1
+   },
+   "timeout": 20,
+   "settle": 3.0
+  },
+  {
+   "id": "enable",
+   "action": "click",
+   "target": {
+    "text": "Allow and enable",
+    "exact": true
+   },
+   "timeout": 30,
+   "settle": 0.5
+  },
+  {
+   "id": "enabled",
+   "action": "wait_text",
+   "target": {
+    "text": "Enabled",
+    "exact": true
+   },
+   "timeout": 20,
+   "settle": 1.5
+  },
+  {
+   "id": "scroll",
+   "action": "scroll",
+   "target": {
+    "point": [
+     190,
+     450
+    ],
+    "label": "the Settings sidebar"
+   },
+   "amount": 40,
+   "settle": 1.5
+  },
+  {
+   "id": "providers",
+   "action": "click",
+   "target": {
+    "text": "Providers",
+    "region": [
+     80,
+     90,
+     320,
+     620
+    ]
+   },
+   "settle": 2.0
+  },
+  {
+   "id": "connect_provider",
+   "action": "click",
+   "target": {
+    "text": "Connect provider",
+    "region": [
+     330,
+     200,
+     700,
+     320
+    ]
+   },
+   "settle": 2.0
+  },
+  {
+   "id": "search",
+   "action": "type",
+   "target": {
+    "text": "Search providers"
+   },
+   "text": "BayLeaf",
+   "settle": 1.5
+  },
+  {
+   "id": "pick",
+   "action": "click",
+   "target": {
+    "text": "BayLeaf",
+    "exact": true,
+    "region": [
+     380,
+     200,
+     800,
+     260
+    ]
+   },
+   "settle": 2.0
+  },
+  {
+   "id": "connect",
+   "action": "click",
+   "target": {
+    "text": "Connect",
+    "exact": true,
+    "region": [
+     380,
+     270,
+     700,
+     320
+    ]
+   },
+   "settle": 0.2
+  },
+  {
+   "id": "safari_up",
+   "action": "wait_text",
+   "target": {
+    "text": "Safari",
+    "region": [
+     30,
+     0,
+     130,
+     30
+    ]
+   },
+   "timeout": 30,
+   "settle": 0.5
+  },
+  {
+   "id": "refront",
+   "action": "shell",
+   "cmd": "open /Applications/OpenChamber.app",
+   "settle": 1.0
+  },
+  {
+   "id": "oc_up",
+   "action": "wait_text",
+   "target": {
+    "text": "OpenChamber",
+    "region": [
+     30,
+     0,
+     170,
+     30
+    ]
+   },
+   "timeout": 15,
+   "settle": 1.0
+  },
+  {
+   "id": "claim",
+   "action": "claim"
+  },
+  {
+   "id": "hover_open",
+   "action": "hover",
+   "target": {
+    "text": "Open",
+    "exact": true
+   },
+   "settle": 1.5
+  },
+  {
+   "id": "keep_open",
+   "action": "hover",
+   "target": {
+    "text": "Keep this page open"
+   },
+   "settle": 1.0
+  },
+  {
+   "id": "approved",
+   "action": "wait_text",
+   "target": {
+    "text": "Waiting for authorization"
+   },
+   "gone": true,
+   "timeout": 580,
+   "settle": 3.0
+  },
+  {
+   "id": "back",
+   "action": "click",
+   "target": {
+    "text": "Connect provider",
+    "region": [
+     380,
+     100,
+     700,
+     145
+    ],
+    "anchor": "left",
+    "label": "back arrow"
+   },
+   "settle": 1.0
+  },
+  {
+   "id": "connected",
+   "action": "wait_text",
+   "target": {
+    "text": "Connected",
+    "exact": true
+   },
+   "timeout": 20,
+   "settle": 1.5
+  },
+  {
+   "id": "close",
+   "action": "click",
+   "target": {
+    "point": [
+     1200,
+     91
+    ],
+    "label": "Settings close button"
+   },
+   "settle": 2.0
+  },
+  {
+   "id": "model",
+   "action": "hover",
+   "target": {
+    "text": "DeepSeek"
+   },
+   "settle": 1.5
+  },
+  {
+   "id": "panel",
+   "action": "click",
+   "target": {
+    "point": [
+     1258,
+     403
+    ],
+    "label": "BayLeaf leaf in the right rail"
+   },
+   "settle": 2.0
+  },
+  {
+   "id": "doctor",
+   "action": "hover",
+   "target": {
+    "text": "Run doctor",
+    "exact": true
+   },
+   "settle": 2.0
+  },
+  {
+   "id": "done",
+   "action": "wait",
+   "seconds": 4.0
+  }
+ ]
+}

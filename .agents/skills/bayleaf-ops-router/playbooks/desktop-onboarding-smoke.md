@@ -9,7 +9,7 @@ last-reviewed: 2026-12-04
 
 Use after an onboarding error report or for an explicitly requested release
 qualification. This is **incident response, not scheduled monitoring**, a video
-production workflow, or a promise of upstream stability. Related work: [#69](https://github.com/bayleaf-ucsc/bayleaf/issues/69).
+production workflow (that is `openchamber-walkthrough-video.md`), or a promise of upstream stability. Related work: [#69](https://github.com/bayleaf-ucsc/bayleaf/issues/69).
 
 Read `api/AGENTS.md`, `GETTING-STARTED.md` and `OPENCHAMBER.md`. Load `daytona-api` for hosted
 guests or `cua-router` for local macOS if available. The repo-relative platform

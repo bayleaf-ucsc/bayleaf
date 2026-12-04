@@ -1,6 +1,6 @@
 ---
 name: bayleaf-ops-router
-description: Operations playbooks for BayLeaf Chat, API, and Sandbox. Use for desktop OpenChamber onboarding incident response; maintaining the hosted Sandbox plugin, tools, skills, browser workspace or application pins; retiring a managed Sandboxes app; coordinating BayLeaf-powered agent capabilities and API exposure across hosted OpenCode Web, Chat, desktop skills and llms.txt; API dependency bumps; Open WebUI upgrades; model swaps; Pouch in-browser model qualification; production prompts/tools; Chat request-rate analytics and rate-limit tuning; monitoring failures, probe extensions or browser-token renewal; accessibility evidence; privacy notices; spin-off modules; new service facets; formal verification or property-testing passes; or prod-to-repo backup/reconcile.
+description: Operations playbooks for BayLeaf Chat, API, and Sandbox. Use for desktop OpenChamber onboarding incident response; updating the OpenChamber walkthrough video; maintaining the hosted Sandbox plugin, tools, skills, browser workspace or application pins; retiring a managed Sandboxes app; coordinating BayLeaf-powered agent capabilities and API exposure across hosted OpenCode Web, Chat, desktop skills and llms.txt; API dependency bumps; Open WebUI upgrades; model swaps; Pouch in-browser model qualification; production prompts/tools; Chat request-rate analytics and rate-limit tuning; monitoring failures, probe extensions or browser-token renewal; accessibility evidence; privacy notices; spin-off modules; new service facets; formal verification or property-testing passes; or prod-to-repo backup/reconcile.
 ---
 
 # BayLeaf Operations Playbooks
@@ -17,6 +17,7 @@ skip it during normal work.
 | Creating or maintaining journey maps and need-anchored tests | `playbooks/journey-mapping.md` |
 | Launching or maintaining the local operator telemetry dashboard | `../bayleaf-operator-dashboard/SKILL.md` (dedicated skill) |
 | Reproducing desktop OpenChamber onboarding failures or qualifying installation/login across platforms | `playbooks/desktop-onboarding-smoke.md` |
+| Updating or republishing the captioned OpenChamber walkthrough video on /openchamber (new OpenChamber or extension screens, guide wording, caption fixes) | `playbooks/openchamber-walkthrough-video.md` |
 | Maintaining BayLeaf Sandbox, its hosted plugin/tools/skills, browser workspace, or application pins | `playbooks/maintain-sandbox.md` |
 | Retiring a managed Sandboxes app (launcher card, service definition, installer adapter) | `playbooks/retire-managed-app.md` |
 | Changing preview-gateway forwarding/responses, a new Lathe preview-wrapper contract revision, an app that works on localhost but not through a preview, or Daytona preview-proxy behaviour | `playbooks/qualify-preview-gateway.md` |

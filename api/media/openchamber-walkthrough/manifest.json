@@ -1,0 +1,96 @@
+{
+ "comment": "What the published walkthrough shows and where it lives. 'filmed' and 'poster_at_s' are written by hand when a take is recorded; 'sources', 'voice', 'published' and 'transcript' are written by publish.sh. The API imports this file for the /openchamber transcript, length and size; OPENCHAMBER_VIDEO in api/src/constants.ts must equal published.r2_key (test:docs checks).",
+ "issue": "bayleaf-ucsc/bayleaf#192",
+ "filmed": {
+  "date": "2026-12-04",
+  "openchamber": "2.8.2",
+  "openchamber_dmg_sha256": "4390e482bd9033d9c3dd30d5b6c4d1b7d4b8ec2dd8c218b04f55392dcf1726cd",
+  "extension": "0.2.4",
+  "macos_guest": "26.5.2 (25F84), Cua base cua-base-57b1d14676cd",
+  "lume": "0.7.0",
+  "browser_in_guest": "Safari",
+  "approval_page_browser": "OpenChamber browser panel on the host, 1440x900 viewport",
+  "model_in_composer": "DeepSeek: DeepSeek V4.1 Flash 1017"
+ },
+ "poster_at_s": 96.5,
+ "sources": {
+  "take.mov": "40072c1aad252d7f44156242fc390aec436bc3007523840584db039184d97016",
+  "events.json": "7d723d97e121848e14fad8f03b8b947a262dd13ff57c61c92c94ad0f1b054976",
+  "host/claim-after.jpg": "a19e540f23d7beb3f1e9578f314ce394f7fbcfb0e929e540c708549679e233c8",
+  "host/claim-before.jpg": "4284660d727e72f820650f2deaea551bf659dda449ae0002ee4a7217e92597f9"
+ },
+ "voice": [
+  {
+   "beats": [
+    "intro",
+    "launch",
+    "allow",
+    "add",
+    "enable",
+    "enabled"
+   ],
+   "seed": 1011,
+   "similarity": 0.8739
+  },
+  {
+   "beats": [
+    "scroll",
+    "providers",
+    "connect_provider",
+    "search",
+    "pick",
+    "connect"
+   ],
+   "seed": 1019,
+   "similarity": 0.901
+  },
+  {
+   "beats": [
+    "hover_open",
+    "keep_open",
+    "browser_code",
+    "approve",
+    "approved_page"
+   ],
+   "seed": 202,
+   "similarity": 0.8569
+  },
+  {
+   "beats": [
+    "back_in",
+    "back",
+    "connected",
+    "close",
+    "model",
+    "panel",
+    "doctor",
+    "outro"
+   ],
+   "seed": 1004,
+   "similarity": 0.921
+  }
+ ],
+ "published": {
+  "r2_key": "openchamber/connect-bayleaf-f52c8908a416",
+  "previous_r2_key": "openchamber/extension-install-831e844b5cbd",
+  "duration_s": 119.97,
+  "mp4": {
+   "sha256": "8274d84f945e8b84834b5b6a6b8c8972e8f6950dfd04d492130f4042e785b476",
+   "bytes": 7468244
+  },
+  "vtt": {
+   "sha256": "d26d66e7710a1f50b7c7a84eab2b5170a4e4e18f7d38e5e91a7c013e4da4ae6d",
+   "bytes": 2801
+  },
+  "jpg": {
+   "sha256": "5852591d576876047ed107efdb172d6fd6cf8cbb01a6be4635478d0e771135d6",
+   "bytes": 26435
+  }
+ },
+ "transcript": [
+  "You've installed OpenChamber. Now let's connect it to BayLeaf, so it can use BayLeaf's AI models. Start on BayLeaf's OpenChamber page, and click Add BayLeaf to OpenChamber. Safari asks permission to start OpenChamber. Click Allow. OpenChamber opens, with BayLeaf's address already filled in. Leave the rest as it is, and click Add. OpenChamber lists what the extension will be able to do. It needs this access to sign you in and to show your BayLeaf usage. Read it over, then click Allow and enable. BayLeaf is now enabled.",
+  "Next, sign in. In the Settings list, scroll down to Providers. Choose Providers, then Connect provider. Search for BayLeaf, and choose it. Under Sign in with UCSC, click Connect.",
+  "OpenChamber shows a request code, and opens your browser for you. If your browser doesn't open, click Open. Keep this Settings page open while you finish. The connection completes on its own. In your browser, sign in with your UCSC account if it asks. Then check that the request code matches the one in OpenChamber. If it matches, click Approve. BayLeaf confirms that OpenChamber is authorized. You can close this tab.",
+  "Back in OpenChamber, the sign-in finishes on its own. Click the back arrow. BayLeaf shows as connected, with four models. Now close Settings. Your new chats use a BayLeaf model. Hover over its name, and you'll see BayLeaf listed as the provider. The leaf on the right opens the BayLeaf panel. If something ever seems off, click Run doctor, and it checks your setup for you. That's it. OpenChamber is connected to BayLeaf."
+ ]
+}

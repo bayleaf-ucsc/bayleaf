@@ -1,0 +1,9 @@
+# Build products of this recipe. Takes, audio, renders and host stills live in
+# $WALKTHROUGH_WORK, never here (see README.md).
+ocr
+__pycache__/
+*.mp4
+*.mov
+*.wav
+*.jpg
+*.png
