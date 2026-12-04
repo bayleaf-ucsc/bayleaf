@@ -31,7 +31,7 @@ import { parseRange } from './hf';
 
 export const openchamberRoutes = new OpenAPIHono<AppEnv>();
 
-const GETTING_STARTED = 'https://github.com/bayleaf-ucsc/bayleaf/blob/main/GETTING-STARTED.md';
+const STEP_BY_STEP = 'https://github.com/bayleaf-ucsc/bayleaf/blob/main/OPENCHAMBER.md';
 
 const VIDEO = `/media/${OPENCHAMBER_VIDEO}`;
 const MEDIA_TYPES: Record<string, string> = { mp4: 'video/mp4', vtt: 'text/vtt; charset=utf-8', jpg: 'image/jpeg' };
@@ -134,7 +134,7 @@ const OpenChamberPage: FC = () => (
       <h2>Watch it first</h2>
       <p id="video-about">
         A 34-second video of the install step on a Mac, with captions. It ends when the
-        extension is enabled; step 4 above and the full guide cover signing in.
+        extension is enabled; step 4 above and the step-by-step page cover signing in.
       </p>
       <video controls preload="metadata" poster={`${VIDEO}.jpg`} width="1920" height="1080"
         style="width: 100%; height: auto; background: #000;" aria-describedby="video-about">
@@ -176,8 +176,8 @@ const OpenChamberPage: FC = () => (
           what it runs on your computer and every request it sends.
         </li>
         <li>
-          <a href={GETTING_STARTED}>Getting started with BayLeaf</a>: the full guide, with
-          screenshots of each step.
+          <a href={STEP_BY_STEP}>Connecting OpenChamber to BayLeaf</a>: every step, with
+          screenshots, plus updating, signing out and troubleshooting.
         </li>
         <li>
           Using OpenCode in a terminal, or OpenChamber older than {OPENCHAMBER_MIN_VERSION}? Run{' '}

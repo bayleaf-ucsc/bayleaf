@@ -11,7 +11,7 @@ Use after an onboarding error report or for an explicitly requested release
 qualification. This is **incident response, not scheduled monitoring**, a video
 production workflow, or a promise of upstream stability. Related work: [#69](https://github.com/bayleaf-ucsc/bayleaf/issues/69).
 
-Read `api/AGENTS.md` and `GETTING-STARTED.md`. Load `daytona-api` for hosted
+Read `api/AGENTS.md`, `GETTING-STARTED.md` and `OPENCHAMBER.md`. Load `daytona-api` for hosted
 guests or `cua-router` for local macOS if available. The repo-relative platform
 records below stand on their own; Darknut's global skills are not required.
 This assembled playbook has not yet had an independent clean-room replay.

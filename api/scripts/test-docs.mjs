@@ -286,7 +286,7 @@ try {
   assert.ok(launcherHtml.startsWith('<!DOCTYPE html>') && launcherHtml.includes('lang="en"'));
   assert.deepEqual([...launcherHtml.matchAll(/href="(openchamber:[^"]*)"/g)].map(m => m[1]), [installLink], 'Exactly one deep-link button');
   assert.ok(launcherHtml.includes(`>${installLink}</code>`) && launcherHtml.includes(`>${zip}</code>`), 'Copyable fallbacks');
-  assert.ok(launcherHtml.includes('2.8.2') && launcherHtml.includes('GETTING-STARTED.md') && launcherHtml.includes('opencode auth login'));
+  assert.ok(launcherHtml.includes('2.8.2') && launcherHtml.includes('OPENCHAMBER.md') && launcherHtml.includes('opencode auth login'));
   assert.ok(!/telemetry|arrival|document\.cookie|localStorage|fetch\(/.test(launcherHtml), 'Launcher collects nothing');
   for (const probe of ['/openchamber?url=https%3A%2F%2Fevil.example%2Fx.zip', '/openchamber?target=openchamber://evil']) {
     const res = await get(probe, { Referer: 'https://evil.example/', 'X-Forwarded-Host': 'evil.example' });

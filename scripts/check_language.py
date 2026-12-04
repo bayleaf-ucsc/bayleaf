@@ -6,7 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PUBLIC_COPY = (
-    "README.md", "GETTING-STARTED.md", "PRIVACY.md", "SUPPORT.md", "USE-CASES.md",
+    "README.md", "GETTING-STARTED.md", "OPENCHAMBER.md", "PRIVACY.md", "SUPPORT.md", "USE-CASES.md",
     "landing/index.html", "landing/llms.txt", "sandbox/page.tsx",
     "sandbox/README.md", "api/README.md", "api/RETENTION.md", "api/sandbox-cli/SKILL.md",
     "api/src/apiReference.ts", "api/src/routes/docs.ts", "api/src/routes/llms.ts",
