@@ -418,15 +418,13 @@ Use only endpoints you trust and are authorized to send that data to.
   per-account content that a later request could read back; BayLeaf checks
   this against Tinfoil's published enclave source (see
   [issue #182](https://github.com/bayleaf-ucsc/bayleaf/issues/182)). Finally,
-  it depends on the code on your computer that encrypts each request. If you
-  set Sealed up through BayLeaf's terminal login, BayLeaf names that code at
-  every start and could change it, so you are trusting BayLeaf's current code.
-  With the OpenChamber extension or a hand-written setup, you pin an exact
-  version in your own settings and trust that version, which you can check
-  against its public source; the extension itself still runs on your
-  computer with access to your chats. See the
-  [security assessment](politics/SECURITY.md) for both setups and for the fact
-  that BayLeaf's operator maintains that encryption code.
+  it depends on the code on your computer that encrypts each request. Sealed
+  runs only on an encryption plugin you pin in your own settings, so you trust
+  that exact version, which you can check against its public source; BayLeaf
+  cannot swap it. If you use the BayLeaf OpenChamber extension, it still runs
+  on your computer with access to your chats. See the
+  [security assessment](politics/SECURITY.md) for what you are trusting, and
+  for the fact that BayLeaf's operator maintains that encryption code.
 - [DigitalOcean](https://www.digitalocean.com/): hosts BayLeaf Chat (the Open
   WebUI application and its encrypted PostgreSQL database).
 - [Cloudflare](https://www.cloudflare.com/): hosts BayLeaf API (the Worker and

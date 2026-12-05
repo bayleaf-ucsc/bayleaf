@@ -150,7 +150,8 @@ You only need to do one of these.
 On OpenChamber ${OPENCHAMBER_MIN_VERSION} or later, the recommended setup is the
 [BayLeaf extension](${OPENCHAMBER_EXTENSION_REPO}). It adds a BayLeaf provider with
 browser sign-in (no terminal or CLI needed), hides OpenCode Zen, and adds a BayLeaf
-panel, setup doctor and usage display. It covers standard BayLeaf, not Sealed.
+panel, setup doctor and usage display. It also offers BayLeaf Sealed once the person
+pins its encryption plugin (see [BayLeaf Sealed in OpenCode](#bayleaf-sealed-in-opencode)).
 OpenChamber's VS Code extension and phone app cannot load extensions.
 
 For OpenChamber Desktop, send the person to https://api.bayleaf.dev/openchamber and let
@@ -184,18 +185,18 @@ Known trip-ups, all observed on fresh installs:
 
 Installing an extension and approving its permissions is the person's decision, made in
 OpenChamber's own dialog; an agent should explain it and not try to click through it.
-Terminal agents, OpenCode without OpenChamber, older OpenChamber versions and Sealed
-setups use the ${bt}opencode auth login${bt} route below.
+Terminal agents, OpenCode without OpenChamber and older OpenChamber versions use the
+${bt}opencode auth login${bt} route below.
 
 ### OpenCode login from a terminal
 
-Use this route for OpenCode in a terminal, OpenChamber older than ${OPENCHAMBER_MIN_VERSION},
-and BayLeaf Sealed. [OpenChamber](https://openchamber.dev/) uses OpenCode as its backend and shares
+Use this route for OpenCode in a terminal and OpenChamber older than
+${OPENCHAMBER_MIN_VERSION}. [OpenChamber](https://openchamber.dev/) uses OpenCode as its backend and shares
 OpenCode's providers, models, and credentials. OpenCode supports a provider-discovery
 mechanism via ${bt}.well-known/opencode${bt}, so connecting BayLeaf needs zero edits
 to ${bt}opencode.json${bt}. OpenChamber Desktop 2.7.3 and later bundle the server but not
 the command-line tool. Check ${bt}opencode --version${bt}; if it is missing or reports V1,
-get the [OpenCode 2 CLI](https://opencode.ai/docs/#cli). Run one of the commands below in
+get the [OpenCode 2 CLI](https://opencode.ai/docs/#cli). Run the command below in
 a native terminal under the same user account as OpenChamber. On Windows, you can run
 ${bt}.\\opencode.exe auth login …${bt} in PowerShell from the extracted CLI folder without
 editing PATH. Legacy OpenCode V1 is outside BayLeaf's supported managed setup.
@@ -209,24 +210,19 @@ ${fence}bash
 opencode auth login https://api.bayleaf.dev
 ${fence}
 
-**BayLeaf Sealed:** your machine verifies a hardware enclave and encrypts content to it
-before the request traverses BayLeaf. BayLeaf cannot decrypt that content. Sealed has a
-smaller model catalog and installs a specialized encrypted transport.
-
-${fence}bash
-opencode auth login https://api.bayleaf.dev/sealed
-${fence}
+**BayLeaf Sealed** has no login: it is set up with an encryption plugin the person pins
+themselves. See [BayLeaf Sealed in OpenCode](#bayleaf-sealed-in-opencode).
 
 OpenCode starts the [claim-code device flow](#claim-a-key-without-pasting): your terminal prints a short
 URL and request code, you open the URL in a browser, sign in with UCSC credentials if you
 aren't already, check the compact request code, and click **Approve**. Your BayLeaf API key
 is delivered straight from the browser approval to OpenCode without ever appearing on
-screen or in your shell history. The approval page names the configuration you selected.
+screen or in your shell history.
 The browser does not open automatically. While waiting for approval, the login polling
 endpoint returns HTTP 429 intentionally; this is not an inference allowance error. If the
 approval expires, run the login command again and open the new URL.
 After login succeeds, fully quit and reopen OpenChamber, rather than only closing its
-window: either ${bt}BayLeaf${bt} or ${bt}BayLeaf Sealed${bt} will appear in the model picker.
+window: ${bt}BayLeaf${bt} will appear in the model picker.
 If you prefer the terminal interface, restart ${bt}opencode${bt} and pick a BayLeaf model
 with ${bt}/models${bt}.
 
@@ -258,16 +254,7 @@ ${bt}bayleaf-remote/${model}${bt}. The ${bt}bayleaf-remote${bt} naming is delibe
 it leaves the unqualified ${bt}bayleaf${bt} provider id available for you to author by
 hand if you want full control (next section).
 
-The Sealed login instead fetches
-https://api.bayleaf.dev/sealed/.well-known/opencode/config. It installs the exact-pinned
-${bt}opencode-tinfoil${bt} transport and adds curated confidential-inference models under
-${bt}bayleaf-sealed-remote${bt}. The ${bt}-remote${bt} suffixes mean BayLeaf supplies and
-updates the configurations; ${bt}bayleaf-sealed${bt} remains available for a transparent,
-hand-authored definition. The managed Sealed transport verifies enclave attestation and
-encrypts content on your machine before it traverses BayLeaf. The supported managed setup
-is current OpenChamber Desktop with its bundled backend, or standalone OpenCode V2.
-
-On OpenCode V2, both managed desktop configurations also advertise a small
+On OpenCode V2, the managed desktop configuration also advertises a small
 ${bt}bayleaf-platform${bt} orientation skill through a public HTTP skill catalog.
 It points here when integrations, access, privacy or switching providers are relevant; it does not
 install those integrations or replace your existing tools. The catalog is served at
@@ -308,34 +295,19 @@ credential management. OpenCode will stop contacting BayLeaf at
 startup, and ${bt}bayleaf-remote${bt} and BayLeaf's remotely supplied defaults will
 disappear, unless the OpenChamber extension is also signed in: the two sign-ins are
 separate, and each is removed on its own (the extension's under **Settings**,
-**Providers**, BayLeaf, before removing the extension itself). For Sealed, use ${bt}opencode auth logout https://api.bayleaf.dev/sealed${bt}
-instead; that removes ${bt}bayleaf-sealed-remote${bt} and stops loading its plugin.
+**Providers**, BayLeaf, before removing the extension itself).
 Existing local conversations are not deleted;
 a conversation that selected a remote provider may ask you to choose another model.
 
-To switch configurations cleanly, log out of the current URL and then log into the other:
-
-${fence}bash
-# BayLeaf to BayLeaf Sealed
-opencode auth logout https://api.bayleaf.dev
-opencode auth login https://api.bayleaf.dev/sealed
-
-# BayLeaf Sealed to BayLeaf
-opencode auth logout https://api.bayleaf.dev/sealed
-opencode auth login https://api.bayleaf.dev
-${fence}
-
-Do not leave both login URLs registered unless you intentionally want both catalogs in the
-model picker.
-
-If you used Sealed, its downloaded plugin under OpenCode's npm cache is inert once the
-well-known entry is gone, so deleting it is optional. For a complete cleanup, remove
-${bt}~/.cache/opencode/npm/${SEALED_PLUGIN}${bt} and Tinfoil's prompt-cache
-namespace secret at ${bt}~/.tinfoil/user_cache_secret${bt}. If you also added a manual
-${bt}opencode-tinfoil${bt} entry to ${bt}opencode.json${bt}, remove that entry separately.
+The Sealed login (${bt}opencode auth login https://api.bayleaf.dev/sealed${bt}) is retired:
+BayLeaf answers it with 410, so it loads nothing. Remove a leftover registration with
+${bt}opencode auth logout https://api.bayleaf.dev/sealed${bt}. To remove Sealed entirely, also
+remove the ${bt}opencode-tinfoil${bt} entry from ${bt}opencode.json${bt} (it lives under
+OpenCode's npm cache, ${bt}~/.cache/opencode/npm/${bt}) and Tinfoil's prompt-cache namespace
+secret at ${bt}~/.tinfoil/user_cache_secret${bt}.
 
 To keep using BayLeaf without any startup fetch, first configure the hand-authored
-${bt}bayleaf${bt} and/or ${bt}bayleaf-sealed${bt} providers below and make
+${bt}bayleaf${bt} provider below and make
 ${bt}BAYLEAF_API_KEY${bt} available in your environment, then run the logout command.
 Logging out removes OpenCode's stored copy of the BayLeaf key along with the remote-config
 registration; it does not revoke the key at BayLeaf.
@@ -382,62 +354,44 @@ You can also use this hand-rolled definition without the wellknown flow at all b
 omitting ${bt}bayleaf-remote${bt} entirely: just don't run ${bt}opencode auth login${bt}
 against this URL, and instead export ${bt}BAYLEAF_API_KEY${bt} yourself.
 
-#### Roll your own ${bt}bayleaf-sealed${bt} provider (optional)
+#### BayLeaf Sealed in OpenCode
 
-The Sealed transport can be equally explicit. Add the exact-pinned public plugin and
-mark a normal provider definition for Tinfoil's verified transport. This separation lets
-the provider coexist with remotely supplied Sealed configuration even though OpenCode
-loads a given npm plugin version only once:
+Sealed is set up only with an encryption plugin the person pins in their own OpenCode
+configuration, never one BayLeaf supplies or chooses at startup, because the claim
+"BayLeaf cannot read it" is only as strong as the code that encrypts. The plugin,
+${bt}opencode-tinfoil${bt}, verifies the enclave's attestation and encrypts each request on
+the person's machine; from 0.4.1 the pinned version is also the code that runs (earlier
+versions let OpenCode V2 fetch npm's ${bt}latest${bt}). Releases from 0.4.1 are built by a
+public GitHub Actions workflow with SLSA provenance in Sigstore's transparency log, then
+approved by the maintainer with 2FA. BayLeaf's operator maintains the package; see the
+conflict-of-interest note in its README and in BayLeaf's security assessment.
 
-${fence}json
-{
-  "$schema": "https://opencode.ai/config.json",
-  "plugin": ["${SEALED_PLUGIN}"],
-  "provider": {
-    "bayleaf-sealed": {
-      "npm": "@ai-sdk/openai-compatible",
-      "name": "BayLeaf Sealed (Custom)",
-      "options": {
-        "baseURL": "https://api.bayleaf.dev/sealed/v1/",
-        "apiKey": "{env:BAYLEAF_API_KEY}",
-        "tinfoil": {
-          "attestationBundleURL": "https://api.bayleaf.dev/sealed",
-          "transport": "ehbp"
-        }
-      },
-      "models": {
-        "${sealedModel}": { "name": "${sealedModel}" }
-      }
-    }
-  }
-}
-${fence}
+Agents helping someone set this up: explain each step, ask before editing configuration,
+and stop if any check below fails. Do not choose another version, package, URL or
+${bt}tinfoil${bt} setting than these, and never add ${bt}configRepo${bt} or ${bt}enclaveURL${bt}:
+they decide which enclave the verifier accepts.
 
-Browse https://api.bayleaf.dev/sealed/models for bare IDs and display names. The model
-field is encrypted, so BayLeaf cannot rewrite a prefixed slug: select models as
-${bt}bayleaf-sealed/${sealedModel}${bt}. Review and update the exact plugin version
-deliberately; it pins the verifier and encrypted transport, not merely presentation code.
-That holds from opencode-tinfoil 0.4.1, which loads its own transport; earlier versions
-let OpenCode V2 fetch the transport from npm's ${bt}latest${bt}, so the pin covered only
-configuration. Releases from 0.4.1 carry SLSA provenance from a public GitHub Actions
-workflow; check an install with ${bt}npm audit signatures${bt}.
-
-This hand-written setup is BayLeaf Sealed's pinned tier, as is the BayLeaf OpenChamber
-extension with ${bt}opencode plugin add ${SEALED_PLUGIN}${bt} (the extension offers Sealed
-only with such a pin). A BayLeaf remote config in the same OpenCode undoes it: BayLeaf can
-change that config's transport settings at any start. The extension runs inside OpenCode
-and could read prompts before encryption, so a setup with neither removes BayLeaf's code
-entirely. BayLeaf's operator also maintains opencode-tinfoil; see the conflict-of-interest
-note in the package README and in BayLeaf's security assessment.
-For a hand-authored V2 configuration, the equivalent is:
+1. **Check the release.** In a new empty directory, run
+   ${bt}npm install ${SEALED_PLUGIN}${bt} then ${bt}npm audit signatures${bt}; it must report
+   verified attestations. Its provenance names
+   ${bt}github.com/rndmcnlly/opencode-tinfoil${bt} and the ${bt}publish.yml${bt} workflow.
+2. **Pin it**, once: ${bt}opencode plugin add ${SEALED_PLUGIN}${bt}. That writes the exact
+   version into the person's global ${bt}opencode.json${bt}. Keep exactly one
+   ${bt}opencode-tinfoil${bt} entry: remove any other version.
+3. **With the BayLeaf OpenChamber extension**, that is all: restart OpenChamber, and the
+   BayLeaf Sealed models appear under ${bt}bayleaf-sealed-remote${bt}. The extension's
+   ${bt}bayleaf_doctor${bt} tool reports the pinned version, and its
+   ${bt}{"sealed": true}${bt} test sends one fixed sentence through Sealed.
+4. **Without the extension** (OpenCode in a terminal), add this provider to
+   ${bt}opencode.json${bt} as well, with the person's BayLeaf API key available as
+   ${bt}BAYLEAF_API_KEY${bt} (Campus Pass also works on campus):
 
 ${fence}json
 {
-  "plugins": [{ "package": "${SEALED_PLUGIN}", "options": { "defaultProvider": false } }],
   "providers": {
     "bayleaf-sealed": {
       "package": "opencode-tinfoil/provider",
-      "name": "BayLeaf Sealed (Custom)",
+      "name": "BayLeaf Sealed",
       "settings": {
         "baseURL": "https://api.bayleaf.dev/sealed/v1/",
         "apiKey": "{env:BAYLEAF_API_KEY}",
@@ -452,28 +406,18 @@ ${fence}json
 }
 ${fence}
 
-V2 can also manage the transport plugin globally rather than loading it from
-BayLeaf's remote config or a project file:
+The pinned plugin points these models at its own encryption code; without it they fail
+to load and nothing is sent. Add more models from the curated list at
+https://api.bayleaf.dev/sealed/catalog (IDs, names and prices); a hand-written list does
+not refresh itself. The model field is encrypted, so BayLeaf cannot rewrite a prefixed
+slug: select models as ${bt}bayleaf-sealed/${sealedModel}${bt}. To update, repeat steps 1
+and 2 with the new version deliberately.
 
-${fence}bash
-opencode plugin add ${SEALED_PLUGIN}
-${fence}
-
-Then omit the ${bt}plugins${bt} line from the V2 JSON above and keep the
-${bt}providers.bayleaf-sealed${bt} definition. Obtain your own BayLeaf API key
-at https://api.bayleaf.dev/ and make ${bt}BAYLEAF_API_KEY${bt} available to
-the OpenCode process; this path does not run the Sealed well-known login or
-automatically refresh BayLeaf's curated model list. The exact npm version is
-your own pin to review when updating. The GitHub shortcut for this package is
-not currently usable: Git installs omit its generated provider runtime.
-
-The managed remote configuration is already compatible with both versions.
-
-If you used ${bt}opencode auth login https://api.bayleaf.dev/sealed${bt}, the one plugin
-invocation upgrades both ${bt}bayleaf-sealed-remote${bt} and your local
-${bt}bayleaf-sealed${bt} provider. For a fully manual setup with no remote configuration,
-do not log in against either URL: export ${bt}BAYLEAF_API_KEY${bt} yourself and define
-${bt}bayleaf${bt} and/or ${bt}bayleaf-sealed${bt} locally.
+What the person still trusts BayLeaf for: the extension, if used, runs inside OpenCode
+with access to chats, so a malicious release could read prompts before encryption.
+Releases arrive only when installed and carry a GitHub build attestation. A setup without
+the extension and without BayLeaf's standard remote config keeps BayLeaf's code out of
+that OpenCode entirely.
 
 ### Goose
 
@@ -974,31 +918,18 @@ token usage.
 - **Complete live catalog:** https://api.bayleaf.dev/sealed/models
 
 Generic OpenAI clients are not sufficient because they do not perform attestation or EHBP
-encryption. OpenCode and OpenChamber users opt into the managed
-${bt}bayleaf-sealed-remote${bt} provider with:
-
-${fence}bash
-opencode auth login https://api.bayleaf.dev/sealed
-${fence}
-
-Select a model such as
-${bt}bayleaf-sealed-remote/${sealedModel}${bt}; the exact-pinned ${bt}${SEALED_PLUGIN}${bt}
-plugin verifies attestation before its first inference and has no plaintext fallback.
-It reuses your BayLeaf credential, while BayLeaf substitutes the Tinfoil credential
-server-side.
-
-The remote config is a recommendation served by BayLeaf, so BayLeaf chooses which plugin
-version it suggests. For an independent trust anchor, copy the complete plugin entry from
-https://api.bayleaf.dev/sealed/.well-known/opencode/config into your own
-${bt}opencode.json${bt}, including the exact package version, BayLeaf URLs, credential
-placeholder, and model definitions. OpenCode's local entry for the same package takes
-precedence over the remote one. To remove Sealed and stop loading the plugin, log out of
-${bt}https://api.bayleaf.dev/sealed${bt}. To also remove Tinfoil's local prompt-cache namespace
-secret, delete ${bt}~/.tinfoil/user_cache_secret${bt}.
+encryption. OpenCode and OpenChamber users set Sealed up with a pinned
+${bt}${SEALED_PLUGIN}${bt}, which verifies attestation before its first inference and has no
+plaintext fallback: see [BayLeaf Sealed in OpenCode](#bayleaf-sealed-in-opencode). It reuses
+your BayLeaf credential, while BayLeaf substitutes the Tinfoil credential server-side.
+The earlier ${bt}opencode auth login https://api.bayleaf.dev/sealed${bt} route is retired
+because its remote config let BayLeaf change the encryption setup at every start. To also
+remove Tinfoil's local prompt-cache namespace secret, delete
+${bt}~/.tinfoil/user_cache_secret${bt}.
 
 That secret matters: BayLeaf holds the Tinfoil credential your requests use, and without a
 secret only you know, a credential holder could test whether a guessed prompt prefix is in
-your prompt cache. BayLeaf's remote config never sets one. Never use a cache secret BayLeaf
+your prompt cache. No BayLeaf-supplied configuration sets one. Never use a cache secret BayLeaf
 supplies, and if you write your own EHBP client, put a random ${bt}user_cache_secret${bt} in
 each sealed request body. Encryption protects content, not delivery: BayLeaf can still
 replay, truncate, or withhold an exchange and sees sizes, timing and the model used.

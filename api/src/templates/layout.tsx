@@ -6,7 +6,7 @@ import type { Context } from 'hono';
 import type { FC, PropsWithChildren } from 'hono/jsx';
 import { css, Style } from 'hono/css';
 import { html } from 'hono/html';
-import { OPENCHAMBER_INSTALL_LINK, OPENCHAMBER_MIN_VERSION } from '../constants';
+import { OPENCHAMBER_INSTALL_LINK, OPENCHAMBER_MIN_VERSION, SEALED_PLUGIN } from '../constants';
 
 // ── Global Styles ────────────────────────────────────────────────
 
@@ -332,18 +332,19 @@ export const OpenCodeQuickstartCard: FC = () => (
       <div style="margin-top: 0.5rem; font-size: 0.95em;">
         <p>
           Sealed encrypts your prompts on this machine to a verified hardware enclave, so
-          BayLeaf carries the traffic but cannot read it. It has a smaller model catalog and
-          installs a specialized encrypted transport. To choose Sealed rather than standard
-          BayLeaf, run:
+          BayLeaf carries the traffic but cannot read it. That promise is only as strong as
+          the encryption code on your computer, so Sealed runs only on an encryption plugin
+          you pin yourself, never one BayLeaf supplies. Pin it once:
         </p>
         <button type="button" class={copyBoxStyle} onclick="copyToClipboard(this)" style="margin-top: 0.5rem;">
-          <code>opencode auth login https://api.bayleaf.dev/sealed</code>
+          <code>opencode plugin add {SEALED_PLUGIN}</code>
           <span class="copy-hint">Click to copy</span>
         </button>
         <p style="margin-top: 0.75rem;">
-          If standard BayLeaf is already connected, first run{' '}
-          <code>opencode auth logout https://api.bayleaf.dev</code>. Connecting both URLs will
-          put both catalogs in the model picker.
+          With the BayLeaf OpenChamber extension, that is all: restart OpenChamber and the
+          Sealed models appear. Otherwise, or to check the release first, ask your agent to
+          set up BayLeaf Sealed, or follow{' '}
+          <a href="/llms.txt">BayLeaf Sealed in OpenCode</a> in llms.txt.
         </p>
       </div>
     </details>

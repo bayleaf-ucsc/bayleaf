@@ -150,7 +150,7 @@ src/
     sealed.ts           sealedRoutes: BayLeaf Sealed EHBP ciphertext relay (issue #55, enabled; fails closed)
     sandbox.ts          sandboxRoutes: GET / (status), POST /exec, POST /poke|pause|stop, GET|PUT /files/* (app-token folder check), DELETE /
     web.ts              webRoutes: POST /search, POST /fetch (OpenAPI-documented)
-    wellknown.ts        Standard + opt-in Sealed OpenCode discovery and curated remote configs
+    wellknown.ts        Standard OpenCode discovery and remote config; 410 for the retired Sealed login; /sealed/catalog
 migrations/             D1 schema, applied in order (0001 user_keys … 0010 preview access policy)
 scripts/
   spend-limits.mjs      Operator tool: adjust OR-side daily caps by roster or by current cap
@@ -417,6 +417,7 @@ is a separate route and **must never become a mode flag on the plaintext proxy**
 GET      /sealed/health        Kill-switch state + upstream reachability
 GET|POST /sealed/attestation   Relay of the signed attestation bundle (BOTH verbs required)
 GET      /sealed/models        Tinfoil catalog with bare model IDs
+GET      /sealed/catalog       Curated Sealed chat models and prices for self-configured clients (wellknown.ts)
 POST     /sealed/v1/*          EHBP ciphertext relay. POST only. Includes decisions (DECISIONS.md).
 ```
 
@@ -947,8 +948,9 @@ this facet; run `npm run test:hf` and `npm run test:docs`.
 /.well-known/opencode/config          GET: Authenticated standard OpenCode config
 /sandbox/.well-known/opencode         GET: Sandbox V2 discovery
 /sandbox/.well-known/opencode/config  GET: Owner-key sandbox V2 config
-/sealed/.well-known/opencode          GET: OpenCode discovery for opt-in BayLeaf Sealed
-/sealed/.well-known/opencode/config   GET: Authenticated Sealed OpenCode config
+/sealed/.well-known/opencode          GET: 410, the Sealed login is retired (it let BayLeaf change Sealed's encryption setup)
+/sealed/.well-known/opencode/config   GET: 410, likewise
+/sealed/catalog                       GET: curated Sealed models and prices (public, not a provider definition)
 /recommended-model      Current recommended model slug + display name (JSON, unauthenticated)
 /campus-pass            Read-only keyless standard inference availability for the caller
 /whoami                 Caller's own account email + credential kind (null email for Campus Pass; app tokens only with identity.read)

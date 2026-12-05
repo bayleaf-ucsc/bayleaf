@@ -151,6 +151,7 @@ try {
       { name: 'bayleaf-platform', version: '9-inboxes-rooms', files: ['bayleaf-platform.md'] },
       { name: 'bayleaf-inboxes', version: '5', files: ['bayleaf-inboxes.md'] },
       { name: 'bayleaf-rooms', version: '2', files: ['bayleaf-rooms.md'] },
+      { name: 'bayleaf-sealed', version: '1', files: ['bayleaf-sealed.md'] },
     ]);
     const roomSkill = await (await get(catalogBase + 'bayleaf-rooms/bayleaf-rooms.md')).text();
     assert.match(roomSkill, /^---\nname: bayleaf-rooms\ndescription: .+\n---\n/);
@@ -240,23 +241,42 @@ try {
     assert.ok((await (await get('/docs/inboxes.md', disabledHeaders)).text()).includes('Status: not enabled'));
    for (const phrase of ['https://api.bayleaf.dev/llms.txt', 'Google Workspace', 'Canvas LMS',
      'Sandbox', 'switching providers', 'not a claim that tools are installed']) assert.ok(skill.includes(phrase));
-   for (const prefix of ['', '/sealed']) {
-     const response = await get(prefix + '/.well-known/opencode/config', { 'CF-Connecting-IP': '192.0.2.1' });
+   {
+     const response = await get('/.well-known/opencode/config', { 'CF-Connecting-IP': '192.0.2.1' });
      assert.equal(response.status, 200);
      const { config } = await response.json();
      assert.deepEqual(config.skills, ['http://localhost:8806' + catalogBase]);
      assert.equal(config.websearch, undefined, 'Desktop skill must not replace search');
      assert.equal(config.instructions, undefined, 'Do not inject the full reference');
      assert.equal(config.plugins, undefined, 'No additional desktop plugin');
-     if (prefix === '/sealed') {
-       assert.equal(config.model, 'bayleaf-sealed-remote/test-sealed');
-       assert.equal(config.plugin.length, 1, 'Preserve only the existing Sealed transport');
-     } else {
-       assert.equal(config.model, 'bayleaf-remote/test/model');
-       assert.equal(config.plugin, undefined);
+     assert.equal(config.model, 'bayleaf-remote/test/model');
+     assert.equal(config.plugin, undefined);
+   }
+   // The Sealed login is retired: no remote config can name Sealed's encryption code.
+   for (const path of ['/sealed/.well-known/opencode', '/sealed/.well-known/opencode/config']) {
+     assert.equal((await get(path, { 'CF-Connecting-IP': '192.0.2.1' })).status, 410, path);
+   }
+   // Self-configured clients read the curated catalog: models only, no provider definition.
+   {
+     const response = await get('/sealed/catalog');
+     assert.equal(response.status, 200);
+     const catalog = await response.json();
+     assert.equal(catalog.recommended, 'test-sealed');
+     assert.ok(catalog.models['test-sealed']);
+     assert.equal(catalog.provider, undefined);
+     assert.equal(catalog.plugin, undefined);
+   }
+   // No pointer from the platform skill (it is at its size cap): bayleaf-sealed's own
+   // description is what agents match on.
+   {
+     const sealedSkill = await (await get(catalogBase + 'bayleaf-sealed/bayleaf-sealed.md')).text();
+     assert.match(sealedSkill, /^---\nname: bayleaf-sealed\ndescription: .+\n---\n/);
+     for (const phrase of ['opencode plugin add opencode-tinfoil@', 'npm audit signatures', 'configRepo', 'opencode auth logout https://api.bayleaf.dev/sealed']) {
+       assert.ok(sealedSkill.includes(phrase), `Sealed skill must carry the pinned recipe: ${phrase}`);
      }
    }
   const llms = await (await get('/llms.txt')).text();
+  assert.ok(llms.includes('#### BayLeaf Sealed in OpenCode') && !llms.includes('opencode auth login https://api.bayleaf.dev/sealed\n'), 'Sealed is pinned, not a login');
   // pin: published JSON example must keep OpenRouter's exact routing field names.
   assert.ok(llms.includes('"provider": {"only": ["EXACT-PROVIDER-SLUG"], "allow_fallbacks": false}'));
   assert.ok(llms.includes('"provider": {"only": ["EXACT-PROVIDER-SLUG"], "allow_fallbacks": false}'));

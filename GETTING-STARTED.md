@@ -234,7 +234,7 @@ For the models provided by our OpenRouter backend, we give you a daily spending 
 
 ### Sealed Inference
 
-If you are curious about next-generation privacy features (things you can't get from OpenAI or Anthropic), check out a blog post I have on the topic of "military-grade encryption" for LLM inference: <https://blog.bayleaf.dev/p/military-grade-encryption>. If you want to try it out, use `opencode auth login https://api.bayleaf.dev/sealed` or have your agent read our `llms.txt` and ask it to set it up for you.
+If you are curious about next-generation privacy features (things you can't get from OpenAI or Anthropic), check out a blog post I have on the topic of "military-grade encryption" for LLM inference: <https://blog.bayleaf.dev/p/military-grade-encryption>. If you want to try it out, run `opencode plugin add opencode-tinfoil@0.4.1` once: with the BayLeaf OpenChamber extension, the Sealed models then appear after a restart. Without the extension, have your agent read our `llms.txt` and ask it to set up BayLeaf Sealed. Sealed runs only on an encryption plugin you pin yourself, because its promise that BayLeaf can't read your prompts is only as strong as the code that encrypts them; the [security assessment](politics/SECURITY.md) explains what you are trusting.
 
 ### Alternate Harnesses and, uh, Surfaces, or Cockpits
 

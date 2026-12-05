@@ -2,10 +2,9 @@
  * OpenCode well-known endpoints.
  *
  * Implements OpenCode's `.well-known/opencode` provider-onboarding contract,
- * letting a user run one of two commands:
+ * letting a user run:
  *
  *   opencode auth login https://api.bayleaf.dev
- *   opencode auth login https://api.bayleaf.dev/sealed
  *
  * to register BayLeaf as a fully-configured provider, with no manual edits to
  * `opencode.json` and no key pasted into a config file. Supported clients are
@@ -20,13 +19,15 @@
  * `remote_config.url` is fetched (with templated headers like
  * `Authorization: Bearer {env:BAYLEAF_API_KEY}`) and merged into the user's
  * effective config. We use that round trip to inject either the standard
- * BayLeaf provider or the opt-in BayLeaf Sealed provider.
+ * BayLeaf provider. (The Sealed login that once injected a Sealed provider
+ * the same way is retired; see SEALED_LOGIN_RETIRED.)
  *
  * This file exposes:
  *   GET /.well-known/opencode                 Standard discovery
  *   GET /.well-known/opencode/config          Standard remote config
- *   GET /sealed/.well-known/opencode          Sealed discovery
- *   GET /sealed/.well-known/opencode/config   Sealed remote config
+ *   GET /sealed/.well-known/opencode          410: the Sealed login is retired
+ *   GET /sealed/.well-known/opencode/config   410, likewise
+ *   GET /sealed/catalog                       curated Sealed models (sealedCatalog)
  *
  * Reference (read at design time, not pinned in code):
  *   - packages/opencode/src/cli/cmd/providers.ts (login command)
@@ -41,7 +42,7 @@ import type { AppEnv } from '../types';
 import { resolveAuth } from '../utils/auth';
 import { getModelInfo } from '../openrouter';
 import type { ModelCost } from '../openrouter';
-import { altBackendForModel, isBackendEnabled, parseModelList, SEALED_PLUGIN } from '../constants';
+import { altBackendForModel, isBackendEnabled, parseModelList } from '../constants';
 import { fetchSealedModels, isSealedEnabled } from './sealed';
 import sandboxPlugin from '../../.sandbox-plugin-ref.json';
 
@@ -62,20 +63,6 @@ export const sandboxWellKnownRoutes = new Hono<AppEnv>();
  * "Roll your own bayleaf provider" documents that path.
  */
 const PROVIDER_ID = 'bayleaf-remote';
-
-/** Provider id supplied remotely and upgraded by the fail-closed Tinfoil transport plugin. */
-const SEALED_PROVIDER_ID = 'bayleaf-sealed-remote';
-
-/**
- * Exact pin: verifier and encrypted-transport changes require deliberate review.
- * V2 normalizes the plugin tuple to its plugin format, and the package upgrades
- * marked models after providers are registered. Legacy compatibility in this
- * wire shape/package is incidental, not a supported V1 setup. Keep this pin in
- * sync with the Sealed guidance.
- * If models appear but requests lack Ehbp-Encapsulated-Key, check for an interrupted
- * `~/.cache/opencode/npm/${SEALED_PLUGIN}` install. Rename it, retry once, and
- * restart OpenCode: failed plugin imports are cached for the process lifetime.
- */
 
 /** Name of the env var the wellknown token is bound to inside OpenCode. */
 const TOKEN_ENV_NAME = 'BAYLEAF_API_KEY';
@@ -123,12 +110,34 @@ wellKnownRoutes.get('/opencode', (c) => {
 
 sandboxWellKnownRoutes.get('/opencode', (c) => c.json(discoveryDocument(c.req.url, 'sandbox')));
 
-sealedWellKnownRoutes.get('/opencode', (c) => {
+// The Sealed login (`opencode auth login https://api.bayleaf.dev/sealed`) is retired.
+// Its remote config let BayLeaf change the verifier version and `tinfoil` settings at
+// every OpenCode start, so "BayLeaf cannot read it" rested on BayLeaf's deploys. Sealed
+// is now set up only with an opencode-tinfoil the user pins (politics/SECURITY.md). Both
+// routes answer 410 so a stale login drops the provider instead of loading one that a
+// client without the plugin would use to send plaintext toward the relay.
+const SEALED_LOGIN_RETIRED = {
+  error: 'The BayLeaf Sealed login is retired. Set Sealed up with an encryption plugin you pin: see https://api.bayleaf.dev/llms.txt, or ask your agent to set up BayLeaf Sealed. Then run: opencode auth logout https://api.bayleaf.dev/sealed',
+};
+sealedWellKnownRoutes.get('/opencode', (c) => c.json(SEALED_LOGIN_RETIRED, 410));
+sealedWellKnownRoutes.get('/opencode/config', (c) => c.json(SEALED_LOGIN_RETIRED, 410));
+
+/**
+ * GET /sealed/catalog: the curated Sealed chat models with their prices, for clients
+ * that set up the provider themselves (the OpenChamber extension, pinned configs).
+ * Public and content-free, like /sealed/models, and deliberately not an OpenCode
+ * provider definition, so nothing can load it as a plaintext provider.
+ */
+export async function sealedCatalog(c: Context<AppEnv>) {
   if (!isSealedEnabled(c.env)) {
     return c.json({ error: 'BayLeaf Sealed is currently unavailable.' }, 503);
   }
-  return c.json(discoveryDocument(c.req.url, 'sealed'));
-});
+  const models = await buildSealedModelEntries(c.env, c.env.SEALED_RECOMMENDED_MODEL, c.env.SEALED_CURATED_MODELS);
+  if (Object.keys(models).length === 0) return c.json({ error: 'Sealed catalog unavailable upstream.' }, 502);
+  const recommended = c.env.SEALED_RECOMMENDED_MODEL;
+  c.header('Cache-Control', 'public, max-age=300');
+  return c.json({ models, recommended: recommended && models[recommended] ? recommended : null });
+}
 
 function buildCurlAuthCommand(apiBase: string, mode: OpenCodeMode): string[] {
   // File-form -b preserves response cookies across --next. This source is the
@@ -319,52 +328,7 @@ async function standardConfig(c: Context<AppEnv>, sandbox: boolean) {
   };
 }
 
-sealedWellKnownRoutes.get('/opencode/config', async (c) => {
-  if (!isSealedEnabled(c.env)) {
-    return c.json({ error: 'BayLeaf Sealed is currently unavailable.' }, 503);
-  }
 
-  const authError = await authenticateRemoteConfig(c);
-  if (authError) return authError;
-
-  const baseUrl = absoluteBaseUrl(c.req.url);
-  // Bare IDs are required because the model field is encrypted before BayLeaf
-  // sees it. A catalog failure omits the provider rather than blocking startup.
-  const sealedModels = await buildSealedModelEntries(
-    c.env,
-    c.env.SEALED_RECOMMENDED_MODEL,
-    c.env.SEALED_CURATED_MODELS,
-  );
-  const config: Record<string, unknown> = {
-    $schema: 'https://opencode.ai/config.json',
-    disabled_providers: ['opencode'],
-    skills: [`${baseUrl}/docs/opencode/skills/`],
-    provider: {},
-  };
-
-  if (Object.keys(sealedModels).length > 0) {
-    config.plugin = [[SEALED_PLUGIN, { defaultProvider: false }]];
-    (config.provider as Record<string, unknown>)[SEALED_PROVIDER_ID] = {
-      npm: '@ai-sdk/openai-compatible',
-      name: 'BayLeaf Sealed',
-      options: {
-        baseURL: `${baseUrl}/sealed/v1/`,
-        apiKey: `{env:${TOKEN_ENV_NAME}}`,
-        tinfoil: {
-          attestationBundleURL: `${baseUrl}/sealed`,
-          transport: 'ehbp',
-        },
-      },
-      models: sealedModels,
-    };
-    const recommended = c.env.SEALED_RECOMMENDED_MODEL;
-    if (recommended && sealedModels[recommended]) {
-      config.model = `${SEALED_PROVIDER_ID}/${recommended}`;
-    }
-  }
-
-  return c.json({ config });
-});
 
 // ── Helpers ───────────────────────────────────────────────────────
 

@@ -72,7 +72,14 @@ for (const mode of ['standard', 'sealed']) {
   }
 }
 assert.equal((await claimRoutes.request('/curl/start/invalid/unix', {}, { DB })).status, 404);
-assert.equal((await sealedWellKnownRoutes.request('/opencode', {}, { SEALED_ENABLED: 'false' })).status, 503);
+// The Sealed login is retired: both routes answer 410, enabled or not.
+for (const path of ['/opencode', '/opencode/config']) {
+  for (const SEALED_ENABLED of ['true', 'false']) {
+    const retired = await sealedWellKnownRoutes.request(path, {}, { SEALED_ENABLED });
+    assert.equal(retired.status, 410);
+    assert.match((await retired.json()).error, /retired/);
+  }
+}
 
 // Simulate the background-service launch with pipes, not an attached terminal.
 // The poll response is a fixture sentinel, not a real credential or inference call.
@@ -117,7 +124,7 @@ server.listen(0, '127.0.0.1');
 await once(server, 'listening');
 try {
   const base = `http://localhost:${server.address().port}`;
-  for (const [routes, mode] of [[wellKnownRoutes, 'standard'], [sealedWellKnownRoutes, 'sealed'], [sandboxWellKnownRoutes, 'standard']]) {
+  for (const [routes, mode] of [[wellKnownRoutes, 'standard'], [sandboxWellKnownRoutes, 'standard']]) {
     const response = await routes.request(`${base}/opencode`, {}, { SEALED_ENABLED: 'true' });
     assert.equal(response.status, 200);
     const { auth } = await response.json();
@@ -153,4 +160,4 @@ try {
   server.closeAllConnections();
   await new Promise((resolve) => server.close(resolve));
 }
-console.log('PASS: claim header/cookies/legacy routes, Standard/Sealed/Sandbox piped curl stdout/stderr separation');
+console.log('PASS: claim header/cookies/legacy routes, retired Sealed login, Standard/Sandbox piped curl stdout/stderr separation');

@@ -44,7 +44,7 @@ import { mirrorHfReleases } from './hfMirror';
 import { docsRoutes } from './routes/docs';
 import { llmsRoutes } from './routes/llms';
 import { openchamberRoutes } from './routes/openchamber';
-import { sandboxWellKnownRoutes, sealedWellKnownRoutes, wellKnownRoutes } from './routes/wellknown';
+import { sandboxWellKnownRoutes, sealedCatalog, sealedWellKnownRoutes, wellKnownRoutes } from './routes/wellknown';
 import { claimRoutes } from './routes/claim';
 import { grantRoutes, GRANT_WORKFLOW } from './routes/grants';
 import { apiOverview } from './apiReference';
@@ -212,6 +212,8 @@ app.route('/', campusPassRoutes);
 // OpenCode keys well-known configuration by login URL. Mount Sealed discovery
 // before the broader /sealed relay so users can opt into exactly one lane.
 app.route('/sealed/.well-known', sealedWellKnownRoutes);
+// Curated Sealed models for self-configured clients; before the /sealed relay's routes.
+app.get('/sealed/catalog', sealedCatalog);
 // BayLeaf Sealed (issue #55): EHBP ciphertext relay. Mounted as a sibling of
 // /v1, never inside it, so no path or middleware is shared with the plaintext
 // proxy. Gated by SEALED_ENABLED, which fails closed.

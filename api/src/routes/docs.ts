@@ -15,7 +15,7 @@ import { OpenAPIHono } from '@hono/zod-openapi';
 import type { AppEnv, UserKeyRow } from '../types';
 import { getSession } from '../utils/session';
 import { isCampusPassEligible } from '../utils/ip';
-import { BAYLEAF_TOKEN_PREFIX } from '../constants';
+import { BAYLEAF_TOKEN_PREFIX, SEALED_PLUGIN } from '../constants';
 
 export const docsRoutes = new OpenAPIHono<AppEnv>();
 
@@ -58,6 +58,7 @@ docsRoutes.get('/opencode/skills/index.json', (c) => c.json({
     ...(c.env.INBOXES_ENABLED === 'true' ? [{ name: 'bayleaf-inboxes',
       version: c.env.INBOXES_PILOT_OWNER ? '2-pilot' : '5', files: ['bayleaf-inboxes.md'] }] : []),
     ...(c.env.ROOMS_ENABLED === 'true' ? [{ name: 'bayleaf-rooms', version: '2', files: ['bayleaf-rooms.md'] }] : []),
+    ...(c.env.SEALED_ENABLED === 'true' ? [{ name: 'bayleaf-sealed', version: '1', files: ['bayleaf-sealed.md'] }] : []),
   ],
 }));
 
@@ -94,6 +95,39 @@ not encrypt other services. Preserve existing providers and tools, ask before se
 changes, and help users move away from BayLeaf when requested. Load the reference
 only as needed, not on every turn.
 `, 200, { 'Content-Type': 'text/markdown; charset=utf-8' }));
+
+// Sealed setup, a focused skill so the platform skill stays slim. It teaches a one-time,
+// visible configuration change the person approves, never a standing remote config: the
+// encryption code is the opencode-tinfoil version the person pins (politics/SECURITY.md).
+docsRoutes.get('/opencode/skills/bayleaf-sealed/bayleaf-sealed.md', (c) => {
+  if (c.env.SEALED_ENABLED !== 'true') return c.notFound();
+  return c.text(`---
+name: bayleaf-sealed
+description: Set up, check or repair BayLeaf Sealed, encrypted LLM inference that BayLeaf relays but cannot read, in OpenCode or OpenChamber. Use when the user asks for Sealed, private or confidential inference through BayLeaf, or Sealed models are missing or failing.
+---
+
+# BayLeaf Sealed setup
+
+Sealed's promise is only as strong as the code that encrypts on this computer, so it runs
+only on an encryption plugin the person pins themselves. Follow "BayLeaf Sealed in
+OpenCode" in https://api.bayleaf.dev/llms.txt for the full recipe. In short:
+
+1. Verify the release: in a new empty directory, npm install ${SEALED_PLUGIN}, then
+   npm audit signatures must report verified attestations.
+2. Pin it: opencode plugin add ${SEALED_PLUGIN}. Keep exactly one opencode-tinfoil entry
+   in opencode.json; remove any other version.
+3. With the BayLeaf OpenChamber extension, restart OpenChamber and run its bayleaf_doctor
+   tool, then {"sealed": true} to test. Otherwise add the bayleaf-sealed provider llms.txt
+   shows, with models from https://api.bayleaf.dev/sealed/catalog.
+
+Use only that version and those URLs and settings; never add configRepo or enclaveURL,
+which decide which enclave the verifier accepts. Show the person each change before
+making it, and stop if any check fails. The old Sealed login is retired; remove a
+leftover one with: opencode auth logout https://api.bayleaf.dev/sealed
+Sealed protects content, not metadata: BayLeaf still sees
+the account, timing and sizes. P3 maximum, as for all of BayLeaf.
+`, 200, { 'Content-Type': 'text/markdown; charset=utf-8' });
+});
 
 docsRoutes.get('/opencode/skills/bayleaf-inboxes/bayleaf-inboxes.md', (c) => {
   if (c.env.INBOXES_ENABLED !== 'true') return c.notFound();
