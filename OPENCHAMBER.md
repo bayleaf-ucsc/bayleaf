@@ -115,7 +115,9 @@ The panel learns your account from OpenChamber's usage reading, so right after O
 
 The panel's **Run doctor** button asks the agent in the chat you have open to check your BayLeaf setup. (Open or start a chat first; the button doesn't start one for you.) You can also just ask the agent "Is my BayLeaf setup OK?" The agent calls the BayLeaf doctor tool, and the chat shows a card with one line per check: whether the extension is up to date, whether you're signed in and BayLeaf accepts your key, how many BayLeaf models are available, which model new chats start on, whether Zen is hidden, whether BayLeaf's skills are installed once, whether you're on the campus network, and how much of today's allowance you've used. Each line that isn't OK says what to do about it.
 
-The doctor changes no settings and uses none of your allowance on its own, though the chat message itself does, like any other message. Its card is a tool result, so it goes to the chat's model too. It includes your UCSC email and your usage, never your key.
+The doctor also catches problems in your OpenCode setup: an update that needs a restart to take effect, a plugin entry pointing at a copy that was removed, an encryption package too old for Sealed, or a second Sealed provider you set up by hand. To check that Sealed actually works, ask the agent to "test BayLeaf Sealed": it sends one fixed test sentence to a Sealed model, which uses one of the day's Sealed requests.
+
+Otherwise the doctor changes no settings and uses none of your allowance on its own, though the chat message itself does, like any other message. Its card is a tool result, so it goes to the chat's model too. It includes your UCSC email and your usage, never your key.
 
 ![A chat in which the BayLeaf doctor's card lists nine checks, all OK (extension version, sign-in, account, models, default model, OpenCode Zen hidden, skills, network, usage), beside the BayLeaf panel with its Run doctor button and links to the API dashboard, service status, getting started, and help.](docs-assets/openchamber-extension/10-panel-and-doctor.jpg)
 

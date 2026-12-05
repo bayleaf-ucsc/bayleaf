@@ -41,7 +41,7 @@ def verdict(control, mutated, canary):
 def qualify(base, bundle_url, cert, served, genuine, mutate):
     canary = "SEALED-GENUINE-CONTROL-OK"
     config = {
-        "plugin": [["opencode-tinfoil@0.4.0", {"defaultProvider": False}]],
+        "plugin": [["opencode-tinfoil@0.4.1", {"defaultProvider": False}]],
         "provider": {"bayleaf-sealed": {
             "npm": "@ai-sdk/openai-compatible", "name": "BayLeaf Sealed",
             "options": {"apiKey": os.environ.get("SEALED_AUTH", "campus"),
