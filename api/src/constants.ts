@@ -58,7 +58,7 @@ export const OPENCHAMBER_VIDEO = 'openchamber/connect-bayleaf-f52c8908a416';
  * are honest. Users who pin the plugin in their own opencode.json (llms.txt
  * explains how) remove that dependency. See politics/SECURITY.md.
  */
-export const SEALED_PLUGIN = 'opencode-tinfoil@0.3.1';
+export const SEALED_PLUGIN = 'opencode-tinfoil@0.4.0';
 
 /**
  * Tinfoil admin/control plane, used only for per-user key lifecycle on the
