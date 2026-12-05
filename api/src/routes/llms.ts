@@ -300,7 +300,7 @@ Existing local conversations are not deleted;
 a conversation that selected a remote provider may ask you to choose another model.
 
 The Sealed login (${bt}opencode auth login https://api.bayleaf.dev/sealed${bt}) is retired:
-BayLeaf answers it with 410, so it loads nothing. Remove a leftover registration with
+BayLeaf now serves it an empty configuration, so it loads nothing. Remove a leftover registration with
 ${bt}opencode auth logout https://api.bayleaf.dev/sealed${bt}. To remove Sealed entirely, also
 remove the ${bt}opencode-tinfoil${bt} entry from ${bt}opencode.json${bt} (it lives under
 OpenCode's npm cache, ${bt}~/.cache/opencode/npm/${bt}) and Tinfoil's prompt-cache namespace
@@ -361,7 +361,10 @@ configuration, never one BayLeaf supplies or chooses at startup, because the cla
 "BayLeaf cannot read it" is only as strong as the code that encrypts. The plugin,
 ${bt}opencode-tinfoil${bt}, verifies the enclave's attestation and encrypts each request on
 the person's machine; from 0.4.1 the pinned version is also the code that runs (earlier
-versions let OpenCode V2 fetch npm's ${bt}latest${bt}). Releases from 0.4.1 are built by a
+versions let OpenCode V2 fetch npm's ${bt}latest${bt}). The package and its ${bt}tinfoil${bt}
+SDK are pinned exactly; some of the SDK's own dependencies (including the EHBP and
+Sigstore verification libraries) are version ranges resolved when the plugin installs.
+Releases from 0.4.1 are built by a
 public GitHub Actions workflow with SLSA provenance in Sigstore's transparency log, then
 approved by the maintainer with 2FA. BayLeaf's operator maintains the package; see the
 conflict-of-interest note in its README and in BayLeaf's security assessment.
@@ -406,8 +409,11 @@ ${fence}json
 }
 ${fence}
 
-The pinned plugin points these models at its own encryption code; without it they fail
-to load and nothing is sent. Add more models from the curated list at
+The pinned plugin points these models at its own encryption code. Keep it pinned: in a
+hand-written setup, if the plugin is missing or fails to load, OpenCode loads
+${bt}opencode-tinfoil/provider${bt} from npm's ${bt}latest${bt} instead (still verifying and
+encrypting, but not your pinned version). The OpenChamber extension does not have this
+gap: it offers no Sealed models unless the pin is loaded. Add more models from the curated list at
 https://api.bayleaf.dev/sealed/catalog (IDs, names and prices); a hand-written list does
 not refresh itself. The model field is encrypted, so BayLeaf cannot rewrite a prefixed
 slug: select models as ${bt}bayleaf-sealed/${sealedModel}${bt}. To update, repeat steps 1
@@ -415,9 +421,11 @@ and 2 with the new version deliberately.
 
 What the person still trusts BayLeaf for: the extension, if used, runs inside OpenCode
 with access to chats, so a malicious release could read prompts before encryption.
-Releases arrive only when installed and carry a GitHub build attestation. A setup without
-the extension and without BayLeaf's standard remote config keeps BayLeaf's code out of
-that OpenCode entirely.
+Releases arrive only when installed and carry a GitHub build attestation. BayLeaf's standard
+login (${bt}opencode auth login https://api.bayleaf.dev${bt}) also loads a BayLeaf-served
+configuration at every start, which could add plugins; for Sealed, prefer the extension or
+a hand-written standard ${bt}bayleaf${bt} provider in that OpenCode. A setup without the
+extension and without that login keeps BayLeaf's code out of that OpenCode entirely.
 
 ### Goose
 

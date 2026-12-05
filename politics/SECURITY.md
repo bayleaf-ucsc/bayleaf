@@ -140,9 +140,11 @@ BayLeaf applies ZDR everywhere and pursues ZOA where practical.
     malicious or compromised deploy could have changed them without the user
     doing anything, so "BayLeaf cannot read Sealed content" rested on
     BayLeaf's deploys being honest. A lane named Sealed should not promise
-    more than it delivers, so the login was retired (December 2026): both of
-    its routes answer 410, and no BayLeaf remote config names Sealed's
-    encryption code.
+    more than it delivers, so the login was retired (December 2026). Its
+    routes now serve an empty configuration rather than an error, because
+    OpenCode keeps a cached configuration when a fetch fails; the empty one
+    replaces it, so a leftover login loads nothing, and the login can no
+    longer be set up. No BayLeaf remote config names Sealed's encryption code.
   - **Supported: a pinned `opencode-tinfoil`.** The user pins the encryption
     plugin in their own OpenCode config (`opencode plugin add
     opencode-tinfoil@0.4.1`), either for the OpenChamber extension or with a
@@ -151,13 +153,24 @@ BayLeaf applies ZDR everywhere and pursues ZOA where practical.
     The extension never ships or chooses that code: it registers Sealed models
     only while exactly one such pin is loaded, marks them with fixed relay and
     attestation settings, and the pinned plugin replaces each model's package
-    with its own `provider.js`. Without the pin there are no Sealed models,
-    and no fallback to npm's `latest`. From 0.4.1, `opencode-tinfoil` runs its
+    with its own `provider.js`. Without the pin the extension offers no Sealed
+    models, and no fallback to npm's `latest`. A hand-written provider lacks
+    that guard: if its pinned plugin is missing or fails to load, OpenCode
+    loads `opencode-tinfoil/provider` from npm's `latest` (still verifying and
+    encrypting, but not the user's chosen version). Closing that gap needs an
+    `opencode-tinfoil` that recognizes a sentinel package. From 0.4.1, `opencode-tinfoil` runs its
     own pinned transport (earlier versions let OpenCode V2 fetch `latest`
-    instead), and each release is built and staged by a public GitHub Actions
+    instead). The package and its `tinfoil` SDK are pinned exactly; some of
+    the SDK's dependencies, including the EHBP and Sigstore verification
+    libraries, are version ranges resolved when the plugin installs, so a pin
+    fixes what is installed then, not every transitive byte. Each release is built and staged by a public GitHub Actions
     workflow with SLSA provenance in Sigstore's transparency log, then
     approved with 2FA; `npm audit signatures` checks an install. Changing the
-    encryption code takes a deliberate, checkable step by the user.
+    encryption code takes a deliberate, checkable step by the user, with one
+    exception: BayLeaf's standard login (`opencode auth login
+    https://api.bayleaf.dev`) still loads a BayLeaf-served configuration at
+    every start, which could add plugins. Sealed users should use the
+    extension, or a hand-written standard provider, in that OpenCode.
   - **What remains BayLeaf's to abuse.** The extension's plugin runs inside
     OpenCode with access to the user's sessions, so a malicious release could
     read prompts before encryption; releases reach users only when they

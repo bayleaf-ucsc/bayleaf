@@ -401,9 +401,10 @@ claimRoutes.post('/initiate', async (c) => {
 
 claimRoutes.get('/curl/start/:mode/:platform', async (c) => {
   const mode = c.req.param('mode');
-  if (mode !== 'standard' && mode !== 'sealed') return c.body(null, 404);
+  // Only the standard login remains; the Sealed login is retired (wellknown.ts).
+  if (mode !== 'standard') return c.body(null, 404);
   const platform = c.req.param('platform').toLowerCase() === 'windows_nt' ? 'windows' : 'unix';
-  const client = mode === 'sealed' ? 'OpenCode for BayLeaf Sealed' : 'OpenCode for BayLeaf';
+  const client = 'OpenCode for BayLeaf';
   const limited = await claimRateLimited(c);
   if (limited) return limited;
   const claim = await createClaim(c, client, platform);

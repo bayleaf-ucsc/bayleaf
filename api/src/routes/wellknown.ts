@@ -25,8 +25,9 @@
  * This file exposes:
  *   GET /.well-known/opencode                 Standard discovery
  *   GET /.well-known/opencode/config          Standard remote config
- *   GET /sealed/.well-known/opencode          410: the Sealed login is retired
- *   GET /sealed/.well-known/opencode/config   410, likewise
+ *   GET /sealed/.well-known/opencode          tombstone manifest: the Sealed login is retired
+ *   GET /sealed/.well-known/opencode/config   empty config, replacing stale logins' cache
+ *   GET /sealed/retired                       410 notice the tombstone's login command hits
  *   GET /sealed/catalog                       curated Sealed models (sealedCatalog)
  *
  * Reference (read at design time, not pinned in code):
@@ -67,7 +68,7 @@ const PROVIDER_ID = 'bayleaf-remote';
 /** Name of the env var the wellknown token is bound to inside OpenCode. */
 const TOKEN_ENV_NAME = 'BAYLEAF_API_KEY';
 
-type OpenCodeMode = 'standard' | 'sealed' | 'sandbox';
+type OpenCodeMode = 'standard' | 'sandbox';
 
 // ── GET /.well-known/opencode ────────────────────────────────────
 
@@ -113,14 +114,36 @@ sandboxWellKnownRoutes.get('/opencode', (c) => c.json(discoveryDocument(c.req.ur
 // The Sealed login (`opencode auth login https://api.bayleaf.dev/sealed`) is retired.
 // Its remote config let BayLeaf change the verifier version and `tinfoil` settings at
 // every OpenCode start, so "BayLeaf cannot read it" rested on BayLeaf's deploys. Sealed
-// is now set up only with an opencode-tinfoil the user pins (politics/SECURITY.md). Both
-// routes answer 410 so a stale login drops the provider instead of loading one that a
-// client without the plugin would use to send plaintext toward the relay.
-const SEALED_LOGIN_RETIRED = {
-  error: 'The BayLeaf Sealed login is retired. Set Sealed up with an encryption plugin you pin: see https://api.bayleaf.dev/llms.txt, or ask your agent to set up BayLeaf Sealed. Then run: opencode auth logout https://api.bayleaf.dev/sealed',
-};
-sealedWellKnownRoutes.get('/opencode', (c) => c.json(SEALED_LOGIN_RETIRED, 410));
-sealedWellKnownRoutes.get('/opencode/config', (c) => c.json(SEALED_LOGIN_RETIRED, 410));
+// is now set up only with an opencode-tinfoil the user pins (politics/SECURITY.md).
+//
+// The routes answer 200 with a tombstone, never an error: OpenCode 2.4 keeps using its
+// cached manifest and config when a fetch fails, so an error would leave a stale login
+// loading the old Sealed provider (and its unpinned transport) indefinitely. An empty
+// config replaces that cache, so the old provider and plugin entry disappear. The
+// manifest's login command fails, so the login cannot be set up anew.
+export const SEALED_LOGIN_RETIRED =
+  'The BayLeaf Sealed login is retired. Set Sealed up with an encryption plugin you pin: see https://api.bayleaf.dev/llms.txt, or ask your agent to set up BayLeaf Sealed. Remove this login with: opencode auth logout https://api.bayleaf.dev/sealed\n';
+sealedWellKnownRoutes.get('/opencode', (c) => {
+  const apiBase = absoluteBaseUrl(c.req.url);
+  return c.json({
+    auth: {
+      // Exits non-zero with nothing on stdout, so OpenCode stores no credential.
+      command: ['curl', '-q', '-sS', '-f', `${apiBase}/sealed/retired`],
+      env: TOKEN_ENV_NAME,
+    },
+    remote_config: {
+      url: `${apiBase}/sealed/.well-known/opencode/config`,
+      headers: { Authorization: `Bearer {env:${TOKEN_ENV_NAME}}` },
+    },
+  });
+});
+sealedWellKnownRoutes.get('/opencode/config', (c) => {
+  c.header('Cache-Control', 'no-store');
+  return c.json({ config: {} });
+});
+
+/** GET /sealed/retired: 410 with the retirement notice, for the failing login command. */
+export const sealedRetired = (c: Context<AppEnv>) => c.text(SEALED_LOGIN_RETIRED, 410);
 
 /**
  * GET /sealed/catalog: the curated Sealed chat models with their prices, for clients

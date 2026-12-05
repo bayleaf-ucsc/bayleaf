@@ -39,7 +39,7 @@ const DB = {
     } };
   },
 };
-for (const mode of ['standard', 'sealed']) {
+for (const mode of ['standard']) {
   for (const platform of ['unix', 'Windows_NT']) {
     const response = await claimRoutes.request(`https://api.example/curl/start/${mode}/${platform}`, {}, { DB });
     assert.equal(response.status, 204);
@@ -72,13 +72,16 @@ for (const mode of ['standard', 'sealed']) {
   }
 }
 assert.equal((await claimRoutes.request('/curl/start/invalid/unix', {}, { DB })).status, 404);
-// The Sealed login is retired: both routes answer 410, enabled or not.
-for (const path of ['/opencode', '/opencode/config']) {
-  for (const SEALED_ENABLED of ['true', 'false']) {
-    const retired = await sealedWellKnownRoutes.request(path, {}, { SEALED_ENABLED });
-    assert.equal(retired.status, 410);
-    assert.match((await retired.json()).error, /retired/);
-  }
+// The Sealed login is retired. Its routes answer 200 tombstones (OpenCode keeps a cached
+// config when a fetch fails): an empty config, and a manifest whose login command fails.
+assert.equal((await claimRoutes.request('/curl/start/sealed/unix', {}, { DB })).status, 404);
+for (const SEALED_ENABLED of ['true', 'false']) {
+  const config = await sealedWellKnownRoutes.request('https://api.example/opencode/config', {}, { SEALED_ENABLED });
+  assert.equal(config.status, 200);
+  assert.deepEqual(await config.json(), { config: {} });
+  const manifest = await (await sealedWellKnownRoutes.request('https://api.example/opencode', {}, { SEALED_ENABLED })).json();
+  assert.deepEqual(manifest.auth.command, ['curl', '-q', '-sS', '-f', 'https://api.example/sealed/retired']);
+  assert.equal(manifest.remote_config.url, 'https://api.example/sealed/.well-known/opencode/config');
 }
 
 // Simulate the background-service launch with pipes, not an attached terminal.

@@ -253,9 +253,8 @@ try {
      assert.equal(config.plugin, undefined);
    }
    // The Sealed login is retired: no remote config can name Sealed's encryption code.
-   for (const path of ['/sealed/.well-known/opencode', '/sealed/.well-known/opencode/config']) {
-     assert.equal((await get(path, { 'CF-Connecting-IP': '192.0.2.1' })).status, 410, path);
-   }
+   assert.deepEqual(await (await get('/sealed/.well-known/opencode/config')).json(), { config: {} });
+   assert.equal((await get('/sealed/retired')).status, 410);
    // Self-configured clients read the curated catalog: models only, no provider definition.
    {
      const response = await get('/sealed/catalog');

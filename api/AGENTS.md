@@ -150,7 +150,7 @@ src/
     sealed.ts           sealedRoutes: BayLeaf Sealed EHBP ciphertext relay (issue #55, enabled; fails closed)
     sandbox.ts          sandboxRoutes: GET / (status), POST /exec, POST /poke|pause|stop, GET|PUT /files/* (app-token folder check), DELETE /
     web.ts              webRoutes: POST /search, POST /fetch (OpenAPI-documented)
-    wellknown.ts        Standard OpenCode discovery and remote config; 410 for the retired Sealed login; /sealed/catalog
+    wellknown.ts        Standard OpenCode discovery and remote config; tombstones for the retired Sealed login; /sealed/catalog
 migrations/             D1 schema, applied in order (0001 user_keys … 0010 preview access policy)
 scripts/
   spend-limits.mjs      Operator tool: adjust OR-side daily caps by roster or by current cap
@@ -948,8 +948,9 @@ this facet; run `npm run test:hf` and `npm run test:docs`.
 /.well-known/opencode/config          GET: Authenticated standard OpenCode config
 /sandbox/.well-known/opencode         GET: Sandbox V2 discovery
 /sandbox/.well-known/opencode/config  GET: Owner-key sandbox V2 config
-/sealed/.well-known/opencode          GET: 410, the Sealed login is retired (it let BayLeaf change Sealed's encryption setup)
-/sealed/.well-known/opencode/config   GET: 410, likewise
+/sealed/.well-known/opencode          GET: tombstone manifest; the Sealed login is retired (it let BayLeaf change Sealed's encryption setup)
+/sealed/.well-known/opencode/config   GET: empty config, overwriting stale logins' cached config (an error would not)
+/sealed/retired                       GET: 410 notice; the tombstone's login command fails on it
 /sealed/catalog                       GET: curated Sealed models and prices (public, not a provider definition)
 /recommended-model      Current recommended model slug + display name (JSON, unauthenticated)
 /campus-pass            Read-only keyless standard inference availability for the caller
