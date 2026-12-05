@@ -96,8 +96,8 @@ const OpenChamberPage: FC = () => (
       </p>
       <p>
         You need OpenChamber {OPENCHAMBER_MIN_VERSION} or later. OpenChamber's VS Code
-        extension and phone app can't load extensions. The extension covers standard BayLeaf,
-        not BayLeaf Sealed.
+        extension and phone app can't load extensions. The extension also offers BayLeaf
+        Sealed once you pin its encryption plugin; the setup guide explains how.
       </p>
       <p>
         <a href={OPENCHAMBER_INSTALL_LINK} class={btnStyle}>Add BayLeaf to OpenChamber</a>

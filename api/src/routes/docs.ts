@@ -112,13 +112,19 @@ Sealed's promise is only as strong as the code that encrypts on this computer, s
 only on an encryption plugin the person pins themselves. Follow "BayLeaf Sealed in
 OpenCode" in https://api.bayleaf.dev/llms.txt for the full recipe. In short:
 
+0. Sealed needs OpenCode 2.4.5 or later; OpenChamber's bundled one may be older.
 1. Verify the release: in a new empty directory, npm install ${SEALED_PLUGIN}, then
-   npm audit signatures must report verified attestations.
+   npm audit signatures must report verified attestations (no npm: check the provenance
+   panel on npmjs.com/package/opencode-tinfoil, or ask the person to install Node.js).
 2. Pin it: opencode plugin add ${SEALED_PLUGIN}. Keep exactly one opencode-tinfoil entry
-   in opencode.json; remove any other version.
+   in opencode.json; remove others with opencode plugin remove opencode-tinfoil@<version>.
+   No opencode command? Try ~/.opencode/bin/opencode before concluding it is missing.
 3. With the BayLeaf OpenChamber extension, restart OpenChamber and run its bayleaf_doctor
    tool, then {"sealed": true} to test. Otherwise add the bayleaf-sealed provider llms.txt
    shows, with models from https://api.bayleaf.dev/sealed/catalog.
+
+If the Sealed test fails, report its message to the person and stop: do not
+investigate further or read credential files.
 
 Use only that version and those URLs and settings; never add configRepo or enclaveURL,
 which decide which enclave the verifier accepts. Show the person each change before

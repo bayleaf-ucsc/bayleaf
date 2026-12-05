@@ -77,7 +77,7 @@ Once you allow it, OpenChamber shows BayLeaf as **Enabled** under Extensions, wi
 
    ![OpenChamber waiting for authorization, showing request code Z4ZB-C84D with a Copy code button, the approval link with Open and Copy buttons, and the note "Finish signing in in your browser. Keep this page open."](docs-assets/openchamber-extension/05-request-code.jpg)
 
-5. In your browser, you'll sign in through CILogon and UCSC, just as for BayLeaf Chat, unless you're already signed in. Then you'll land on a page titled **Approve a sign-in request?**
+5. In your browser, you'll sign in through CILogon and UCSC, just as for BayLeaf Chat, unless you're already signed in. (CILogon may call BayLeaf by its old name, "BayLeaf AI Playground for UC Santa Cruz." That's still us.) Then you'll land on a page titled **Approve a sign-in request?**
 6. **Check that the request code on this page matches the one OpenChamber shows.** This check is the whole point of the code: someone who sends you a link of their own could get your key if you approve their request. If the codes don't match, or you didn't start this, click **Deny**.
 7. If they match, click **Approve**.
 
@@ -85,7 +85,7 @@ Once you allow it, OpenChamber shows BayLeaf as **Enabled** under Extensions, wi
 
    The page also shows which network the request came from and which network you're on. In the usual case, both are the network you're sitting on.
 
-8. The browser says OpenChamber has been authorized. You can close that tab.
+8. The browser says OpenChamber has been authorized. You can close that tab. Back in OpenChamber, Settings may return to the **Connect provider** list; that's normal, and BayLeaf now shows as connected under **Providers**.
 
    ![The "Approved" page: "OpenChamber has been authorized. You can safely close this tab," with a link to the API dashboard for revoking the key if you didn't start the sign-in.](docs-assets/openchamber-extension/07-approved.jpg)
 
@@ -121,7 +121,7 @@ Otherwise the doctor changes no settings and uses none of your allowance on its 
 
 ![A chat in which the BayLeaf doctor's card lists nine checks, all OK (extension version, sign-in, account, models, default model, OpenCode Zen hidden, skills, network, usage), beside the BayLeaf panel with its Run doctor button and links to the API dashboard, service status, getting started, and help.](docs-assets/openchamber-extension/10-panel-and-doctor.jpg)
 
-Your BayLeaf allowance also shows up in OpenChamber's own usage display. Look under **Settings → Usage → BayLeaf**. To also see it in the **Usage** line of the Work Status panel next to a chat, check **Show in work status panel** on that page; it starts unchecked. It shows the day's Standard allowance in dollars and the Sealed allowance in requests, with when each resets. OpenChamber refreshes these figures every few minutes while it shows them.
+Your BayLeaf allowance also shows up in OpenChamber's own usage display. Look under **Settings → Usage → BayLeaf**. To also see it in the **Usage** line of the Work Status panel next to a chat, make sure **Show in work status panel** is checked on that page. It shows the day's Standard allowance in dollars and the Sealed allowance in requests, with when each resets. OpenChamber refreshes these figures every few minutes while it shows them.
 
 ![OpenChamber's BayLeaf usage page: Standard $0.0073 of $5.00 and Sealed 0 of 500 requests, each with its reset time, and a checked "Show in work status panel" option.](docs-assets/openchamber-extension/11-usage.jpg)
 
@@ -157,13 +157,15 @@ It prints an approval link with a request code. The browser part is the same as 
 
 The extension effectively does the same thing. Both give you the same `bayleaf-remote` provider, the same curated models, and the same API key. The differences are in the plumbing. The extension stores its own sign-in, separate from the terminal's, and refreshes the model list itself about every ten minutes. OpenChamber's usage display works only with the extension's sign-in. If you have both, OpenChamber's Connect provider lists BayLeaf twice (the extension's entry and `api.bayleaf.dev`). That's harmless, and the extension's key is the one used.
 
-The extension also gives you **BayLeaf Sealed**, the encrypted option, with the same sign-in, once you add its encryption plugin to your own OpenCode settings. Run this once in a terminal, then restart OpenChamber:
+The extension also gives you **BayLeaf Sealed**, the encrypted option, with the same sign-in, once you add its encryption plugin to your own OpenCode settings. Sealed needs OpenCode 2.4.5 or later; if the OpenChamber you have bundles an older one, the doctor says so and Sealed stays off until OpenChamber updates. Run this once in a terminal:
 
 ```sh
 opencode plugin add opencode-tinfoil@0.4.1
 ```
 
-The Sealed models then appear under a second provider, BayLeaf Sealed, whose icon is the leaf in a glass jar. OpenCode encrypts each Sealed request on your computer to a verified enclave, and BayLeaf only relays what it cannot read. If that encryption can't be set up, the request fails rather than going out unencrypted. The encryption code is the version you pinned, not something the extension ships or BayLeaf chooses, and it changes only when you run that command again. The doctor says whether Sealed is on and, if not, what to run. New chats still start on standard BayLeaf; pick a Sealed model in the composer when you want one. The extension itself still runs on your computer with access to your chats, and BayLeaf's operator also maintains the encryption plugin; the [security assessment](politics/SECURITY.md) sets out what you are trusting. For more on what Sealed protects, see [Sealed Inference](GETTING-STARTED.md#sealed-inference) in the guide.
+If your terminal has no `opencode` command, install it first with `curl -fsSL https://opencode.ai/v2/install | bash` and open a new terminal window. OpenChamber usually notices the plugin within a minute; if the Sealed models don't appear, use **Settings → General → Restart server**. To remove Sealed later, run `opencode plugin remove opencode-tinfoil@0.4.1`.
+
+The Sealed models then appear under a second provider, BayLeaf Sealed, whose icon is the leaf in a glass jar. OpenCode encrypts each Sealed request on your computer to a verified enclave, and BayLeaf only relays what it cannot read. If that encryption can't be set up, the request fails rather than going out unencrypted. The encryption code is the version you pinned, not something the extension ships or BayLeaf chooses, and it changes only when you run that command again. The doctor says whether Sealed is on and, if not, what to run. New chats start on the model you used last, so check the composer when you switch between Sealed and standard BayLeaf. The extension itself still runs on your computer with access to your chats, and BayLeaf's operator also maintains the encryption plugin; the [security assessment](politics/SECURITY.md) sets out what you are trusting. For more on what Sealed protects, see [Sealed Inference](GETTING-STARTED.md#sealed-inference) in the guide.
 
 ## If Something Goes Wrong
 

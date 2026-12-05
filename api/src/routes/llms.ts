@@ -374,15 +374,24 @@ and stop if any check below fails. Do not choose another version, package, URL o
 ${bt}tinfoil${bt} setting than these, and never add ${bt}configRepo${bt} or ${bt}enclaveURL${bt}:
 they decide which enclave the verifier accepts.
 
+0. **Check the OpenCode version.** Sealed needs OpenCode 2.4.5 or later. OpenChamber
+   bundles its own OpenCode, which can be older; the extension's doctor reports it.
 1. **Check the release.** In a new empty directory, run
    ${bt}npm install ${SEALED_PLUGIN}${bt} then ${bt}npm audit signatures${bt}; it must report
    verified attestations. Its provenance names
    ${bt}github.com/rndmcnlly/opencode-tinfoil${bt} and the ${bt}publish.yml${bt} workflow.
+   This needs npm (part of Node.js); without it, check the provenance panel on
+   https://www.npmjs.com/package/opencode-tinfoil instead, or ask the person to install
+   Node.js first.
 2. **Pin it**, once: ${bt}opencode plugin add ${SEALED_PLUGIN}${bt}. That writes the exact
    version into the person's global ${bt}opencode.json${bt}. Keep exactly one
-   ${bt}opencode-tinfoil${bt} entry: remove any other version.
-3. **With the BayLeaf OpenChamber extension**, that is all: restart OpenChamber, and the
-   BayLeaf Sealed models appear under ${bt}bayleaf-sealed-remote${bt}. The extension's
+   ${bt}opencode-tinfoil${bt} entry: remove any other version with
+   ${bt}opencode plugin remove opencode-tinfoil@<version>${bt}. No ${bt}opencode${bt} command?
+   Look for ${bt}~/.opencode/bin/opencode${bt} first (an agent's shell may not load the
+   person's PATH), else install it: ${bt}curl -fsSL https://opencode.ai/v2/install | bash${bt}.
+3. **With the BayLeaf OpenChamber extension**, that is all: the BayLeaf Sealed models
+   appear under ${bt}bayleaf-sealed-remote${bt}, usually within a minute (otherwise
+   Settings, General, Restart server). The extension's
    ${bt}bayleaf_doctor${bt} tool reports the pinned version, and its
    ${bt}{"sealed": true}${bt} test sends one fixed sentence through Sealed.
 4. **Without the extension** (OpenCode in a terminal), add this provider to
