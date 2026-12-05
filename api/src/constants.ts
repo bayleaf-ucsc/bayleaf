@@ -52,11 +52,15 @@ export const OPENCHAMBER_MIN_VERSION = '2.8.2';
 export const OPENCHAMBER_VIDEO = 'openchamber/connect-bayleaf-f52c8908a416';
 
 /**
- * Exact verifier/transport pin, shared by discovery and onboarding prose.
+ * Exact verifier/transport pin, shared by discovery and onboarding prose. Must be
+ * 0.4.1 or later: earlier versions let OpenCode V2 load the transport from npm
+ * `latest`, so the pin covered only configuration.
  * Trust note: remote-config users run whatever verifier BayLeaf names here, so
  * for them Sealed's "BayLeaf cannot read it" holds only while BayLeaf's deploys
- * are honest. Users who pin the plugin in their own opencode.json (llms.txt
- * explains how) remove that dependency. See politics/SECURITY.md.
+ * are honest (the convenient tier). Users who pin the plugin in their own
+ * config, by hand (llms.txt explains how) or with the OpenChamber extension and
+ * `opencode plugin add`, and run no BayLeaf remote config in that OpenCode,
+ * remove that dependency (the pinned tier). See politics/SECURITY.md.
  */
 export const SEALED_PLUGIN = 'opencode-tinfoil@0.4.1';
 

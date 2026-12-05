@@ -129,14 +129,48 @@ BayLeaf applies ZDR everywhere and pursues ZOA where practical.
   sizes, executed-model metadata on non-streaming responses, and billing metadata
   remain outside ZOA; the requested model field and body remain opaque to BayLeaf.
 
-  The same circularity applies one level up, and BayLeaf does not escape it by
-  default. The recommended onboarding (`opencode auth login
-  https://api.bayleaf.dev/sealed`) loads a BayLeaf-served remote config that
-  names the verifier plugin and version (`SEALED_PLUGIN`). A malicious or
-  compromised deploy could name a different package that reads plaintext before
-  encryption. So for remote-config users, "BayLeaf cannot read Sealed content"
-  holds only while BayLeaf's deploys are honest; users who pin the plugin in
-  their own `opencode.json`, as `llms.txt` describes, remove that dependency.
+  The same circularity applies one level up: the claim is only as strong as
+  the client code that verifies and encrypts, and who can change it. Sealed
+  therefore comes in two tiers, and the claim differs between them.
+
+  - **Convenient tier: the Sealed login.** `opencode auth login
+    https://api.bayleaf.dev/sealed` loads a BayLeaf-served remote config at
+    every OpenCode start. It names the verifier plugin and version
+    (`SEALED_PLUGIN`) and its `tinfoil` settings, including which enclave
+    source the verifier expects, so a malicious or compromised BayLeaf deploy
+    could name a different package or change those settings without the user
+    doing anything. In this tier, "BayLeaf cannot read Sealed content" holds
+    only while BayLeaf's deploys are honest.
+  - **Pinned tier: the OpenChamber extension plus one command, or a
+    hand-written config.** The user pins the encryption plugin in their own
+    OpenCode config (`opencode plugin add opencode-tinfoil@0.4.1`). The
+    extension never ships or chooses that code: it registers Sealed models only
+    while such a pin is loaded, marks them with fixed relay and attestation
+    settings, and the pinned plugin replaces each model's package with its own
+    `provider.js`. Without the pin there are no Sealed models, and no fallback
+    to npm's `latest`. From 0.4.1, `opencode-tinfoil` runs its own pinned
+    transport (earlier versions let OpenCode V2 fetch `latest` instead, so the
+    pin covered only configuration), and each release is built and staged by a
+    public GitHub Actions workflow with SLSA provenance in Sigstore's
+    transparency log, then approved with 2FA; `npm audit signatures` checks an
+    install. What changes the encryption code is a deliberate, checkable step
+    by the user. The extension's own residual power is stated plainly: its
+    plugin runs inside OpenCode with access to the user's sessions, so a
+    malicious release could read prompts before encryption. Releases reach
+    users only when they install them, each carries a GitHub build attestation
+    (`gh attestation verify`), and the extension's hosted skills still arrive
+    from BayLeaf automatically. A hand-written config without the extension or
+    any remote config removes BayLeaf's code from that OpenCode entirely.
+
+  **Conflict of interest.** BayLeaf's operator also maintains
+  `opencode-tinfoil`, the client code meant to keep BayLeaf's relay from reading
+  Sealed prompts. Provenance makes every release auditable against public
+  source; it does not remove the conflict, and a user who pins a version still
+  trusts its author unless they review it. BayLeaf has asked Tinfoil to take
+  on the package; until Tinfoil, or an independent reviewer, does, the
+  conflict stands and is disclosed here and in the package's README. The design keeps BayLeaf to naming a relay and settings,
+  so a handoff would change only who publishes the package.
+
   More broadly, every BayLeaf remote config (standard, Sealed and Sandbox) also
   delivers BayLeaf-served skills, and the Sandbox config a BayLeaf-pinned
   plugin, into the user's local agent. That is the convenience remote config

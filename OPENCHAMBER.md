@@ -157,7 +157,13 @@ It prints an approval link with a request code. The browser part is the same as 
 
 The extension effectively does the same thing. Both give you the same `bayleaf-remote` provider, the same curated models, and the same API key. The differences are in the plumbing. The extension stores its own sign-in, separate from the terminal's, and refreshes the model list itself about every ten minutes. OpenChamber's usage display works only with the extension's sign-in. If you have both, OpenChamber's Connect provider lists BayLeaf twice (the extension's entry and `api.bayleaf.dev`). That's harmless, and the extension's key is the one used.
 
-The extension also gives you **BayLeaf Sealed**, the encrypted option, with the same sign-in: its models appear under a second provider, BayLeaf Sealed, whose icon is the leaf in a glass jar. OpenCode encrypts each Sealed request on your computer to a verified enclave, and BayLeaf only relays what it cannot read. If that encryption can't be set up, the request fails rather than going out unencrypted. New chats still start on standard BayLeaf; pick a Sealed model in the composer when you want one. One difference from the terminal route: the first time you use Sealed, OpenCode installs the newest version of the encryption package, while `opencode auth login https://api.bayleaf.dev/sealed` pins an exact version. For more on what Sealed protects, see [Sealed Inference](GETTING-STARTED.md#sealed-inference) in the guide.
+The extension also gives you **BayLeaf Sealed**, the encrypted option, with the same sign-in, once you add its encryption plugin to your own OpenCode settings. Run this once in a terminal, then restart OpenChamber:
+
+```sh
+opencode plugin add opencode-tinfoil@0.4.1
+```
+
+The Sealed models then appear under a second provider, BayLeaf Sealed, whose icon is the leaf in a glass jar. OpenCode encrypts each Sealed request on your computer to a verified enclave, and BayLeaf only relays what it cannot read. If that encryption can't be set up, the request fails rather than going out unencrypted. The encryption code is the version you pinned, not something the extension ships or BayLeaf chooses, and it changes only when you run that command again. The doctor says whether Sealed is on and, if not, what to run. New chats still start on standard BayLeaf; pick a Sealed model in the composer when you want one. The extension itself still runs on your computer with access to your chats, and BayLeaf's operator also maintains the encryption plugin; the [security assessment](politics/SECURITY.md) sets out what you are trusting. For more on what Sealed protects, see [Sealed Inference](GETTING-STARTED.md#sealed-inference) in the guide.
 
 ## If Something Goes Wrong
 

@@ -73,7 +73,7 @@ const SEALED_PROVIDER_ID = 'bayleaf-sealed-remote';
  * wire shape/package is incidental, not a supported V1 setup. Keep this pin in
  * sync with the Sealed guidance.
  * If models appear but requests lack Ehbp-Encapsulated-Key, check for an interrupted
- * `~/.cache/opencode/packages/${SEALED_PLUGIN}` install. Rename it, retry once, and
+ * `~/.cache/opencode/npm/${SEALED_PLUGIN}` install. Rename it, retry once, and
  * restart OpenCode: failed plugin imports are cached for the process lifetime.
  */
 

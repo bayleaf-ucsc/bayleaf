@@ -330,7 +330,7 @@ model picker.
 
 If you used Sealed, its downloaded plugin under OpenCode's npm cache is inert once the
 well-known entry is gone, so deleting it is optional. For a complete cleanup, remove
-${bt}~/.cache/opencode/packages/${SEALED_PLUGIN}${bt} and Tinfoil's prompt-cache
+${bt}~/.cache/opencode/npm/${SEALED_PLUGIN}${bt} and Tinfoil's prompt-cache
 namespace secret at ${bt}~/.tinfoil/user_cache_secret${bt}. If you also added a manual
 ${bt}opencode-tinfoil${bt} entry to ${bt}opencode.json${bt}, remove that entry separately.
 
@@ -417,6 +417,18 @@ Browse https://api.bayleaf.dev/sealed/models for bare IDs and display names. The
 field is encrypted, so BayLeaf cannot rewrite a prefixed slug: select models as
 ${bt}bayleaf-sealed/${sealedModel}${bt}. Review and update the exact plugin version
 deliberately; it pins the verifier and encrypted transport, not merely presentation code.
+That holds from opencode-tinfoil 0.4.1, which loads its own transport; earlier versions
+let OpenCode V2 fetch the transport from npm's ${bt}latest${bt}, so the pin covered only
+configuration. Releases from 0.4.1 carry SLSA provenance from a public GitHub Actions
+workflow; check an install with ${bt}npm audit signatures${bt}.
+
+This hand-written setup is BayLeaf Sealed's pinned tier, as is the BayLeaf OpenChamber
+extension with ${bt}opencode plugin add ${SEALED_PLUGIN}${bt} (the extension offers Sealed
+only with such a pin). A BayLeaf remote config in the same OpenCode undoes it: BayLeaf can
+change that config's transport settings at any start. The extension runs inside OpenCode
+and could read prompts before encryption, so a setup with neither removes BayLeaf's code
+entirely. BayLeaf's operator also maintains opencode-tinfoil; see the conflict-of-interest
+note in the package README and in BayLeaf's security assessment.
 For a hand-authored V2 configuration, the equivalent is:
 
 ${fence}json
