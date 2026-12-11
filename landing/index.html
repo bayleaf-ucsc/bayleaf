@@ -671,13 +671,12 @@
         <li>
             <a href="https://openrouter.ai/blog/announcements/data-processing-incidents-on-inference-providers/">Data Processing Incidents on Inference Providers</a>
             (<em>OpenRouter, November 2026.</em>)
-            After security researchers found inference providers whose data was compromised or
-            whose data policies were not upheld, OpenRouter off-boarded three providers and removed
-            125 endpoints from zero-data-retention (ZDR) eligibility. BayLeaf Chat and the BayLeaf
-            API's plaintext lane route only to OpenRouter endpoints designated ZDR, so their ZDR
-            guarantee is a provider commitment that BayLeaf relies on but cannot itself verify.
-            OpenRouter did not name the removed endpoints, so whether BayLeaf requests reached any
-            of them is not known. BayLeaf Sealed inference does not route through OpenRouter.
+            OpenRouter removed 125 endpoints from zero-data-retention (ZDR) eligibility after
+            researchers found providers whose data was compromised or whose policies were not upheld.
+            Some BayLeaf Chat and API requests had reached affected providers, a reminder that ZDR is
+            a provider commitment BayLeaf relies on but cannot verify. Dates, counts and what to do
+            are in the
+            <a href="https://github.com/bayleaf-ucsc/bayleaf/blob/main/PRIVACY.md#provider-incidents-reported-by-openrouter">privacy notice</a>.
         </li>
         <li>
             <a href="https://universityofcalifornia.edu/press-room/uc-expands-collaboration-openai-offering-free-access-students-faculty-and-staff-secure">UC Expands Collaboration with OpenAI, Offering Free Access for Students, Faculty and Staff to Secure AI Tools</a>

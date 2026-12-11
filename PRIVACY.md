@@ -442,6 +442,31 @@ Use only endpoints you trust and are authorized to send that data to.
   broker that mediates sign-in via your CruzID Google Account (OIDC). BayLeaf
   does not see your password.
 
+### Provider incidents reported by OpenRouter
+
+*Disclosed 2026-12-10.* In November 2026
+[OpenRouter reported](https://openrouter.ai/blog/announcements/data-processing-incidents-on-inference-providers/)
+incidents at ZDR-labeled providers. BayLeaf's request metadata shows these
+reached BayLeaf traffic:
+
+- **MiniMax M2 and M3, June 12 to October 28, 2026:** about 1,860 API and
+  Campus Pass requests. MiniMax
+  [says](https://www.minimax.io/blog/update-on-url-access-in-forwarded-api-requests-20261124)
+  it kept only IP addresses and URLs from them, not prompts or responses, and
+  that automated tools visited some of those URLs.
+- **Together, GLM 5.2, June 24, 2026:** 7 Chat and API requests on a day
+  Together [says](https://www.together.ai/blog/security-event-prompt-leakage-for-requests-in-june-and-july-of-2026)
+  some prompts were stolen. Together has not said whether BayLeaf's were among
+  them.
+- **Prime Intellect, DeepSeek V4.1 Flash, November 10, 2026:** 2 API requests
+  during a [model substitution](https://www.primeintellect.ai/security/advisories/deepseek-v4-1-flash-model-substitution)
+  that removed refusals. BayLeaf's records cannot show whether they reached the
+  replaced deployment.
+
+If you used these models on these dates, rotate any API key, password, token or
+signed URL you put in a prompt, and review DeepSeek answers if you relied on its
+refusals.
+
 ## What BayLeaf does not do
 
 - BayLeaf does not sell or share your data with third parties for advertising
