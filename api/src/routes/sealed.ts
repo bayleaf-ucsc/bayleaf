@@ -152,6 +152,7 @@ import { resolveAuth } from '../utils/auth';
 import { resolveBackendCredential } from '../utils/backend';
 import { healBackendKey } from '../provision';
 import { campusAllowanceMessage, checkAndIncrement, parseLimit } from '../utils/campusRpd';
+import { admitSealed, meteredCaller, releaseLease, settleAfterFailure, settleOnCompletion } from '../allowances';
 import {
   SealedAttestationRequestSchema,
   SealedAttestationResponseSchema,
@@ -461,7 +462,7 @@ sealedRoutes.openAPIRegistry.registerPath({
       content: { 'application/json': { schema: SealedErrorSchema } },
     },
     429: {
-      description: 'Daily Sealed request limit reached',
+      description: 'Sealed daily request limit reached, or (when BayLeaf dollar allowances are enabled for keyed accounts) the account\'s 5-hour session, weekly or concurrency allowance, shared with standard inference',
       content: { 'application/json': { schema: SealedErrorSchema } },
     },
     502: {
@@ -601,7 +602,8 @@ sealedRoutes.post('/v1/*', async (c) => {
   // ── 5. Enforce BayLeaf's daily request limit before acquiring or using an
   // upstream credential. Campus Pass shares the provider-agnostic per-IP
   // counter with standard inference. Keyed users have an atomic D1 counter
-  // dedicated to Sealed, since its spend does not pass through OpenRouter.
+  // dedicated to Sealed, unless dollar allowances meter them (step 6b).
+  const metered = meteredCaller(c.env, auth);
   if (auth.isCampusMode && auth.clientIp) {
     const limit = parseLimit(c.env.CAMPUS_RPD_LIMIT);
     const status = await checkAndIncrement(c.env.CAMPUS_RPD, auth.clientIp, limit);
@@ -611,7 +613,7 @@ sealedRoutes.post('/v1/*', async (c) => {
         429,
       );
     }
-  } else if (auth.userKeyRow) {
+  } else if (auth.userKeyRow && !metered) {
     const limit = parseLimit(c.env.SEALED_RPD_LIMIT);
     const today = new Date().toISOString().split('T')[0];
     const result = await c.env.DB.prepare(
@@ -653,6 +655,14 @@ sealedRoutes.post('/v1/*', async (c) => {
   }
   const serverKey = cred.secret;
 
+  // ── 6b. Keyed accounts with dollar allowances on: admit against the meters
+  // shared with standard inference (issue #194). Admission reads only the
+  // caller and their Tinfoil key's billing counter, never the body. It follows
+  // step 6 because the settlement cursor belongs to the key. Null when not
+  // metered, so the flag off leaves this lane exactly as before.
+  const lease = await admitSealed(c, auth, serverKey);
+  if (lease instanceof Response) return lease;
+
   // ── 7. Build the upstream URL from OUR path, not from client input.
   // `/sealed/v1/chat/completions` → `<enclave>/v1/chat/completions`.
   const path = new URL(c.req.url).pathname.replace(/^\/sealed/, '');
@@ -686,9 +696,12 @@ sealedRoutes.post('/v1/*', async (c) => {
       ...NO_REDIRECT,
     });
   } catch {
+    settleAfterFailure(c, lease, serverKey);
     return sealedError('Sealed upstream unreachable.', 502);
   }
   if (isRedirect(upstream)) {
+    void upstream.body?.cancel().catch(() => {});
+    settleAfterFailure(c, lease, serverKey);
     return sealedError(
       'Sealed upstream attempted a redirect. Refusing to carry a credential-bearing request off the attested origin.',
       502,
@@ -718,7 +731,15 @@ sealedRoutes.post('/v1/*', async (c) => {
   // paths may heal). Any other rejection is relayed unchanged. The host stays
   // caller-chosen: the router enclave is selected per request by attestation.
   if ((upstream.status === 401 || upstream.status === 403) && cred.row && SEALED_HEAL_PATHS.has(path)) {
-    await healBackendKey(cred.row, 'tinfoil', cred.secret, c.env);
+    // The heal settles the old key before deleting it (provision.ts), so this
+    // lease only needs freeing: a counter read now would find the key gone.
+    // Freed even if the heal throws, so a failed mint cannot hold a slot.
+    void upstream.body?.cancel().catch(() => {});
+    try {
+      await healBackendKey(cred.row, 'tinfoil', cred.secret, c.env);
+    } finally {
+      await releaseLease(c.env, lease);
+    }
     return sealedError(
       'Your Sealed credential was rejected upstream and has been replaced. Retry the request.',
       503,
@@ -729,19 +750,22 @@ sealedRoutes.post('/v1/*', async (c) => {
   // check; the client authenticates the response ciphertext.
   const responseNonce = upstream.headers.get(EHBP_RESPONSE_NONCE)?.trim().toLowerCase();
   if (upstream.ok && (!responseNonce || !EHBP_RESPONSE_NONCE_PATTERN.test(responseNonce))) {
+    void upstream.body?.cancel().catch(() => {});
+    settleAfterFailure(c, lease, serverKey);
     return sealedError(
       `Sealed upstream returned a success without a valid ${EHBP_RESPONSE_NONCE}. Refusing to relay a possibly unencrypted response.`,
       502,
     );
   }
 
-  // ── 11. Meter from the usage header only. This is the entire cost-control
-  // surface available to us: we cannot read token counts out of an encrypted
-  // body. Non-streaming responses report here; streaming reports in an HTTP
-  // trailer, which the Workers runtime does not expose (see TESTING.md).
+  // ── 11. The usage header is relayed as telemetry only. Non-streaming
+  // responses report here; streaming reports in an HTTP trailer, which the
+  // Workers runtime does not expose (see TESTING.md). Dollar settlement uses
+  // the key's billing counter instead (step 12), never this header, so one
+  // accountant covers streaming and non-streaming alike.
   const usage = upstream.headers.get(USAGE_METRICS);
 
-  // ── 11. Relay the response bytes unchanged.
+  // ── 11b. Relay the response bytes unchanged.
   //
   // `Content-Encoding: identity` is load-bearing, not decorative. The Workers
   // runtime (and the Cloudflare edge) will transparently gzip a response whose
@@ -771,10 +795,13 @@ sealedRoutes.post('/v1/*', async (c) => {
   responseHeaders.set('X-Bayleaf-Sealed-Relay', 'ciphertext');
   responseHeaders.set('X-Bayleaf-Sealed-Usage-Visible', usage ? 'header' : 'none');
 
-  return new Response(upstream.body, {
+  // ── 12. Settle after the ciphertext finishes or is cancelled. The body is
+  // piped through an identity stream, unread; headers are copied unchanged.
+  // Without a lease (allowances off, Campus Pass) the response is as before.
+  return settleOnCompletion(c, lease, new Response(upstream.body, {
     status: upstream.status,
     headers: responseHeaders,
-  });
+  }), () => serverKey);
 });
 
 /**

@@ -11,7 +11,7 @@ import { allowancesEnabled, inspectMeters } from '../allowances';
 export const usageRoutes = new OpenAPIHono<AppEnv>();
 usageRoutes.openapi(createRoute({ method:'get', path:'/', tags:['LLM'], operationId:'inspectUsage', middleware:[requireScope('usage.read')] as const,
   summary:'Inspect personal inference allowances without spending or provisioning',
-  description:'API keys, or app tokens with usage.read (the grantor\'s allowances). Budgets are shared across clients. USD and request counts are distinct. Null means unknown, not unlimited. Disabled backends are omitted. Provider failures are reported per budget. When BayLeaf dollar allowances are enabled, `meters` reports the account\'s 5-hour session and weekly standard-inference meters.',
+  description:'API keys, or app tokens with usage.read (the grantor\'s allowances). Budgets are shared across clients. USD and request counts are distinct. Null means unknown, not unlimited. Disabled backends are omitted. Provider failures are reported per budget. When BayLeaf dollar allowances are enabled, `meters` reports the account\'s 5-hour session and weekly meters, shared by standard and Sealed inference, and the Sealed request budget is reported with `enforced: false` because the meters replace it.',
   security:[{Bearer:[]}], responses:{
     200:{description:'Current account allowances',content:{'application/json':{schema:UsageResponseSchema}}},
     401:{description:'API key required'},403:{description:'API key required'},
@@ -24,7 +24,7 @@ usageRoutes.openapi(createRoute({ method:'get', path:'/', tags:['LLM'], operatio
   const date = new Date(); const today = date.toISOString().slice(0,10);
   const tomorrow = new Date(date); tomorrow.setUTCHours(24,0,0,0);
   type Budget = {provider:string; unit:'usd'|'requests'; status:'available'|'unavailable'|'not_provisioned';
-    period:string|null;used:number|null;limit:number|null;remaining:number|null;resets_at:string|null};
+    period:string|null;used:number|null;limit:number|null;remaining:number|null;resets_at:string|null;enforced?:boolean};
   const standard: Budget = {provider:'openrouter',unit:'usd',status:row.or_key_secret?'unavailable':'not_provisioned',
     period:null,used:null,limit:null,remaining:null,resets_at:null};
   if (row.or_key_secret) {
@@ -50,6 +50,11 @@ usageRoutes.openapi(createRoute({ method:'get', path:'/', tags:['LLM'], operatio
   }
   if (c.env.SEALED_ENABLED==='true') requests('sealed',row.sealed_rpd_date===today?row.sealed_rpd_count:0,parseLimit(c.env.SEALED_RPD_LIMIT));
   // Read-only like the rest of this route: inspection never opens a session or moves a cursor.
-  if (allowancesEnabled(c.env)) return c.json({observed_at:date.toISOString(),budgets,meters:await inspectMeters(c.env,row.email)});
+  if (allowancesEnabled(c.env)) {
+    // Keyed Sealed requests draw on the meters and no longer count toward the
+    // daily request limit. Kept, not dropped, for clients that read the entry.
+    for (const budget of budgets) if (budget.provider==='sealed') budget.enforced=false;
+    return c.json({observed_at:date.toISOString(),budgets,meters:await inspectMeters(c.env,row.email)});
+  }
   return c.json({observed_at:date.toISOString(),budgets});
 });

@@ -120,8 +120,8 @@ src/
   tinfoil.ts            Tinfoil admin primitives (createTinfoilKey, deleteTinfoilKey, sanitizeTinfoilKeyName)
   provision.ts          Row + per-backend key lifecycle: getActiveRow, provisionToken, ensureUserRow,
                         ensureBackendKey, healBackendKey, resolveOrKeyInfo
-  allowances.ts         Dollar session/weekly meters for keyed standard inference (issue #194; AccountAllowance DO;
-                        off unless ALLOWANCES_ENABLED; `npm run test:allowances`)
+  allowances.ts         Dollar session/weekly meters for keyed standard and Sealed inference, one pool (issue #194;
+                        AccountAllowance DO; off unless ALLOWANCES_ENABLED; `npm run test:allowances`)
   daytona.ts            Daytona sandbox API client (lifecycle, exec, file ops)
   web.ts                Web search and page fetch clients (Tavily Search + Tavily Extract)
   hfRegistry.ts         HF artifact gateway: approved-release registry, lookup, registryProblems()
@@ -238,8 +238,10 @@ two that disagree. Dashboard revoke/re-provision rotates only the BayLeaf token
 and retains backend keys, so it does not reset provider-side spend. Do not add
 a D1 limit column.
 Tinfoil credentials are minted without a provider-side lifetime token cap.
-BayLeaf enforces `SEALED_RPD_LIMIT` against the keyed user's D1 row instead;
-Campus Pass uses the shared per-IP `CAMPUS_RPD_LIMIT`.
+With `ALLOWANCES_ENABLED` off, BayLeaf enforces `SEALED_RPD_LIMIT` against the
+keyed user's D1 row instead; with it on, keyed Sealed draws on the account
+dollar meters (issue #194, part 2) and the D1 counter is neither checked nor
+written. Campus Pass uses the shared per-IP `CAMPUS_RPD_LIMIT` either way.
 
 **Key names are provider-constrained, and Tinfoil's are lossy.** Tinfoil rejects
 `@ : + ( ) , / '` in key names (`400 "must not contain special characters"`;
@@ -381,7 +383,9 @@ if Tinfoil adds a proprietary model, policy must be revisited before exposing it
 
 **Status: enabled in production.** The relay and attestation-mutation harnesses
 pass against `api.bayleaf.dev`, including per-user Tinfoil key minting. Keyed
-users are limited to 500 Sealed requests per day by default. Campus Pass retains
+users are limited to 500 Sealed requests per day by default, unless
+`ALLOWANCES_ENABLED` is `"true"`: then keyed Sealed shares the account's dollar
+meters with standard inference (see the cost accounting section). Campus Pass retains
 its shared 100 inference requests per day per IP bucket, including Sealed.
 Tinfoil credentials have no provider-side lifetime token cap.
 
@@ -476,13 +480,29 @@ POST     /sealed/v1/*          EHBP ciphertext relay. POST only. Includes decisi
 
 ### Cost accounting: reconciliation, not request counting
 
-**2026-10-05 decision for issue #82:** daily dollar enforcement is deferred as
-more than a small feature under Tinfoil's current lifetime-cap API. Read
-[`SEALED-SPEND-LIMITS.md`](SEALED-SPEND-LIMITS.md) before proposing it again:
-it records rollover, settlement, healing, and per-user-exception requirements,
-plus concrete conditions for revisiting. The reconciliation design below is
-historical investigation, not an implemented subsystem or an instruction to
-build it.
+**Issue #194, part 2 (behind `ALLOWANCES_ENABLED`):** keyed Sealed requests are
+admitted against the account's 5-hour session, weekly and concurrency meters
+(`src/allowances.ts`), shared with standard inference. Each request is settled
+by counter change: about 4 s after the ciphertext response ends or is
+cancelled, the Worker reads the user's key with
+`POST /api/billing/usage/key?time=all` (admin key, this one key only), converts
+dollars to integer nanodollars (`Math.round(cost * 1e9)`) and debits the change
+since the stored reading. The first admission on a key baselines it. The body is
+piped through unread; admission needs only the caller and the key. Deleting a
+Tinfoil key erases its spend from every billing view, so `provision.ts` settles a
+key immediately before a heal deletes it (bounded, never blocking the delete).
+Spend posting after that read, or on a key Tinfoil invalidated first, is lost
+and bounded by the concurrency limit. Account retirement does not settle: its
+outbox is identity-free and the account is gone. Evidence:
+`evidence/2026-12-11-tinfoil-billing-settlement.md`. The weekly-reset,
+admit-then-settle shape supersedes the daily-controller analysis in
+[`SEALED-SPEND-LIMITS.md`](SEALED-SPEND-LIMITS.md) (issue #82) for keyed
+accounts; Campus Pass Sealed moves in part 3. With the flag off, the 2026-10-05
+deferral (`SEALED-SPEND-LIMITS.md`, and item 2 of the enablement record below)
+still describes production. Settlement now runs on the
+inference Worker, departing from the "separate Worker" suggestion below: the
+request path already held `TINFOIL_ADMIN_KEY` for minting, and the billing read
+names one key and never enumerates.
 
 The dashboard now reads the existing user's key with `POST /api/billing/usage/key`
 for explicit UTC day-to-date and calendar-month-to-date ranges. It displays
@@ -504,7 +524,8 @@ What the Worker sees at request time:
 - Streaming: nothing at all (see the trailer gotcha above).
 - As measured 2026-07-29, neither carried dollars. Re-observed 2026-10-22: the
   non-streaming header now also includes `cost_usd=` and cached/uncached prompt
-  token counts (see `DECISIONS.md`). Not yet relied on for enforcement.
+  token counts (see `DECISIONS.md`). It is telemetry only; allowances settle
+  from the billing counter.
 
 What is available out-of-band, and this is the useful part:
 
@@ -551,9 +572,10 @@ billing. Cloudflare secrets are per-Worker, so a cron handler in the *same*
 Worker does not achieve this — it would leave admin authority reachable from the
 request path.
 
-Not yet established: whether `keys` includes revoked/deleted keys (matters for
-reconciling a departed user), Admin API rate limits for polling frequency, and
-whether reconciliation is faster than 6s.
+Established 2026-12-11 (`evidence/2026-12-11-tinfoil-billing-settlement.md`):
+a deleted key vanishes from every billing view, org totals included, and a cost
+appears 0.3–3 s after the response ends, streaming or not. Not yet established:
+Admin API rate limits, and billing delay under load or for long generations.
 
 ### Enablement record
 
@@ -581,7 +603,9 @@ checkbox, so it is recorded rather than deleted.
    Note this makes `TINFOIL_ADMIN_KEY` more dangerous than
    `OPENROUTER_PROVISIONING_KEY`: Tinfoil re-reveals secrets on read, so a leak
    of the admin key exposes every user's inference credential.
-2. **Dollar-denominated spend enforcement: DEFERRED (2026-10-05).** See
+2. **Dollar-denominated spend enforcement: DEFERRED (2026-10-05); built for
+   keyed accounts behind `ALLOWANCES_ENABLED` by issue #194 part 2**, which
+   supersedes the analysis below while the flag is on. See
    `SEALED-SPEND-LIMITS.md` and issue #82. A daily controller would need durable
    policy, accounting lineage, rollover/recovery coordination, and verified
    provider semantics. The lane uses `SEALED_RPD_LIMIT` alone, so today exposure

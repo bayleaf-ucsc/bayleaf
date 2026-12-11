@@ -82,6 +82,7 @@ export const UsageResponseSchema = z.object({
     period: z.string().nullable(), used: z.number().nullable(),
     limit: z.number().nullable(), remaining: z.number().nullable(),
     resets_at: z.iso.datetime().nullable(),
+    enforced: z.boolean().optional().describe('Present only when dollar allowances are enabled. False on a budget the meters replace (keyed Sealed requests), which then no longer limits or counts requests.'),
   })),
   meters: z.object({
     session: z.object({
@@ -93,7 +94,7 @@ export const UsageResponseSchema = z.object({
       unit: z.literal('usd'), used: z.number(), limit: z.number(), status: z.enum(['ok', 'exhausted']),
       resets_at: z.iso.datetime().describe('Next Monday 00:00 America/Los_Angeles.'),
     }),
-  }).nullable().optional().describe('BayLeaf-enforced dollar allowances for keyed standard inference, present only when enabled; null when unavailable. Costs are settled after each response ends, so meters may trail by a few seconds and can exceed their limit.'),
+  }).nullable().optional().describe('BayLeaf-enforced dollar allowances for keyed standard and Sealed inference (one pool), present only when enabled; null when unavailable. Costs are settled after each response ends, so meters may trail by a few seconds and can exceed their limit.'),
 }).openapi('UsageResponse');
 
 export const WhoamiResponseSchema = z.object({

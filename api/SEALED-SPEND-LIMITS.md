@@ -1,5 +1,15 @@
 # Sealed daily spend limits: defer pending better upstream support
 
+> **Superseded for keyed accounts by [issue #194](https://github.com/bayleaf-ucsc/bayleaf/issues/194)
+> (part 2) when `ALLOWANCES_ENABLED` is `"true"`.** Keyed Sealed then draws on
+> the account's weekly and 5-hour dollar meters, shared with standard inference,
+> admitted before the relay and settled by counter change on the user's Tinfoil
+> key (`src/allowances.ts`). Admit-then-settle removes the rollover and
+> exact-ceiling problems below; a heal settles the old key before deleting it.
+> Campus Pass Sealed is unchanged until part 3. With the flag off, this decision
+> still describes production. Evidence:
+> [`evidence/2026-12-11-tinfoil-billing-settlement.md`](evidence/2026-12-11-tinfoil-billing-settlement.md).
+
 Decision date: 2026-10-05. Investigation for [issue #82](https://github.com/bayleaf-ucsc/bayleaf/issues/82).
 
 ## Decision
