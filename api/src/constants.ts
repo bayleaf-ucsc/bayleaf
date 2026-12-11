@@ -59,7 +59,7 @@ export const OPENCHAMBER_VIDEO = 'openchamber/connect-bayleaf-f52c8908a416';
  * the version BayLeaf recommends users pin themselves. No remote config names it
  * any more, since the Sealed login is retired. See politics/SECURITY.md.
  */
-export const SEALED_PLUGIN = 'opencode-tinfoil@0.4.1';
+export const SEALED_PLUGIN = 'opencode-tinfoil@0.4.2';
 
 /**
  * Tinfoil admin/control plane, used only for per-user key lifecycle on the

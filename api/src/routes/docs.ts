@@ -58,7 +58,7 @@ docsRoutes.get('/opencode/skills/index.json', (c) => c.json({
     ...(c.env.INBOXES_ENABLED === 'true' ? [{ name: 'bayleaf-inboxes',
       version: c.env.INBOXES_PILOT_OWNER ? '2-pilot' : '5', files: ['bayleaf-inboxes.md'] }] : []),
     ...(c.env.ROOMS_ENABLED === 'true' ? [{ name: 'bayleaf-rooms', version: '2', files: ['bayleaf-rooms.md'] }] : []),
-    ...(c.env.SEALED_ENABLED === 'true' ? [{ name: 'bayleaf-sealed', version: '2', files: ['bayleaf-sealed.md'] }] : []),
+    ...(c.env.SEALED_ENABLED === 'true' ? [{ name: 'bayleaf-sealed', version: '3', files: ['bayleaf-sealed.md'] }] : []),
   ],
 }));
 
@@ -115,10 +115,10 @@ OpenCode" in https://api.bayleaf.dev/llms.txt for the full recipe. In short:
 0. Find out which OpenCode serves this chat: OpenChamber's built-in copy (its own
    version, not the one opencode --version reports) or the opencode command's shared
    service (OpenChamber: Settings, General, OpenCode Server). Both read the same
-   opencode.json and sign-ins. Sealed needs 2.4.5 or later. Known issue (#193): Sealed
-   does not yet work on OpenChamber's built-in OpenCode; requests fail with "Invalid
-   bayleaf-sealed-remote/chat-completions stream event". Until a fixed release, offer
-   the shared service (update the opencode command first) instead of debugging further.
+   opencode.json and sign-ins. Sealed needs 2.4.5 or later. OpenChamber's built-in
+   OpenCode also needs opencode-tinfoil 0.4.2 or later (#193): with 0.4.1, requests fail
+   with "Invalid bayleaf-sealed-remote/chat-completions stream event". Replace the pin
+   (opencode plugin remove opencode-tinfoil@0.4.1, then step 2) instead of debugging.
 1. Verify the release: in a new empty directory, npm install ${SEALED_PLUGIN}, then
    npm audit signatures must report verified attestations (no npm: check the provenance
    panel on npmjs.com/package/opencode-tinfoil, or ask the person to install Node.js).

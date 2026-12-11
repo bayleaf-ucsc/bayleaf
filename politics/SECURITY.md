@@ -147,13 +147,19 @@ BayLeaf applies ZDR everywhere and pursues ZOA where practical.
     longer be set up. No BayLeaf remote config names Sealed's encryption code.
   - **Supported: a pinned `opencode-tinfoil`.** The user pins the encryption
     plugin in their own OpenCode config (`opencode plugin add
-    opencode-tinfoil@0.4.1`), either for the OpenChamber extension or with a
+    opencode-tinfoil@0.4.2`), either for the OpenChamber extension or with a
     hand-written provider (`llms.txt` and the `bayleaf-sealed` skill give the
     recipe, from a public, content-free model catalog at `/sealed/catalog`).
     The extension never ships or chooses that code: it registers Sealed models
     only while exactly one such pin is loaded, marks them with fixed relay and
-    attestation settings, and the pinned plugin replaces each model's package
-    with its own `provider.js`. Without the pin the extension offers no Sealed
+    attestation settings, and the pinned plugin takes over each model: from
+    0.4.2 it hands the model to OpenCode's own OpenAI-compatible provider,
+    addressed to an unroutable placeholder (`.invalid`), and attests and
+    encrypts each request itself from a session `http.request` hook, so a
+    request that bypasses the hook fails to resolve instead of going out in
+    plaintext (0.4.1 swapped in its own `provider.js`, which OpenChamber's
+    built-in OpenCode cannot run, bayleaf#193). Other plugins' hooks in the
+    same OpenCode see prompts before encryption, as any plugin there could. Without the pin the extension offers no Sealed
     models, and no fallback to npm's `latest`. A hand-written provider lacks
     that guard: if its pinned plugin is missing or fails to load, OpenCode
     loads `opencode-tinfoil/provider` from npm's `latest` (still verifying and

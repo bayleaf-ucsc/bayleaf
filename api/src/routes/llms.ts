@@ -398,13 +398,13 @@ ${bt}tinfoil${bt} setting than these, and never add ${bt}configRepo${bt} or ${bt
 they decide which enclave the verifier accepts.
 
 0. **Check which OpenCode runs** (see [Which OpenCode is running](#which-opencode-is-running)).
-   Sealed needs OpenCode 2.4.5 or later. **Known issue
-   ([#193](https://github.com/bayleaf-ucsc/bayleaf/issues/193)):** ${SEALED_PLUGIN} does not
-   yet work on OpenChamber's built-in OpenCode. Sealed models are listed, but every request
-   fails with ${bt}Invalid bayleaf-sealed-remote/chat-completions stream event${bt}. Until a
-   fixed release, use OpenChamber's shared service: install or update the ${bt}opencode${bt}
-   command (2.4.5 or later), turn on **Settings**, **General**, **OpenCode Server**, **Use
-   shared OpenCode service**, and test again. Nothing is sent unencrypted when it fails.
+   Sealed needs OpenCode 2.4.5 or later. OpenChamber's built-in OpenCode also needs
+   ${bt}opencode-tinfoil${bt} 0.4.2 or later
+   ([#193](https://github.com/bayleaf-ucsc/bayleaf/issues/193)): with 0.4.1 there, Sealed
+   models are listed but every request fails with
+   ${bt}Invalid bayleaf-sealed-remote/chat-completions stream event${bt} (nothing is sent
+   unencrypted). Fix it by replacing the pin: ${bt}opencode plugin remove opencode-tinfoil@0.4.1${bt},
+   then step 2 below.
 1. **Check the release.** In a new empty directory, run
    ${bt}npm install ${SEALED_PLUGIN}${bt} then ${bt}npm audit signatures${bt}; it must report
    verified attestations. Its provenance names

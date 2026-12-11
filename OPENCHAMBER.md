@@ -160,12 +160,12 @@ The extension effectively does the same thing. Both give you the same `bayleaf-r
 The extension also gives you **BayLeaf Sealed**, the encrypted option, with the same sign-in, once you add its encryption plugin to your own OpenCode settings. Sealed needs OpenCode 2.4.5 or later; if the OpenChamber you have bundles an older one, the doctor says so and Sealed stays off until OpenChamber updates. Run this once in a terminal:
 
 ```sh
-opencode plugin add opencode-tinfoil@0.4.1
+opencode plugin add opencode-tinfoil@0.4.2
 ```
 
-If your terminal has no `opencode` command, install it first with `curl -fsSL https://opencode.ai/v2/install | bash` and open a new terminal window. OpenChamber usually notices the plugin within a minute; if the Sealed models don't appear, use **Settings → General → Restart server**. To remove Sealed later, run `opencode plugin remove opencode-tinfoil@0.4.1`.
+If your terminal has no `opencode` command, install it first with `curl -fsSL https://opencode.ai/v2/install | bash` and open a new terminal window. OpenChamber usually notices the plugin within a minute; if the Sealed models don't appear, use **Settings → General → Restart server**. To remove Sealed later, run `opencode plugin remove opencode-tinfoil@0.4.2`.
 
-**Known issue: Sealed doesn't yet work on OpenChamber's built-in OpenCode** ([#193](https://github.com/bayleaf-ucsc/bayleaf/issues/193)). The Sealed models appear, but every message fails with *Invalid bayleaf-sealed-remote/chat-completions stream event*. Nothing is sent unencrypted. Until a fixed encryption plugin is released, have OpenChamber use the `opencode` command instead: update it with `opencode update` (it needs 2.4.5 or later), then turn on **Settings → General → OpenCode Server → Use shared OpenCode service**.
+**If you set Sealed up with `opencode-tinfoil@0.4.1`**, the version this guide named before 0.4.2: it doesn't work on OpenChamber's built-in OpenCode ([#193](https://github.com/bayleaf-ucsc/bayleaf/issues/193)): the Sealed models appear, but every message fails with *Invalid bayleaf-sealed-remote/chat-completions stream event*. Nothing is sent unencrypted. Replace the pin with `opencode plugin remove opencode-tinfoil@0.4.1`, then the `opencode plugin add` command above, and restart the server. The doctor tells you if this applies.
 
 That setting matters because there can be two OpenCodes on your computer. OpenChamber runs its own built-in copy by default, while the `opencode` command in a terminal is a separate program that may be a different version (`opencode --version` only tells you about the terminal one). Both use the same settings file and sign-ins, so the `opencode plugin add` command above reaches OpenChamber either way.
 
