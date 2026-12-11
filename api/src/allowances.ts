@@ -356,7 +356,8 @@ export async function inspectMeters(env: Bindings, email: string) {
     },
     weekly: {
       unit: 'usd' as const, used: s.week.usd, limit: limits.weekly, status: status(s.week.usd, limits.weekly),
-      resets_at: new Date(weekWindow(now).end).toISOString(),
+      // From the stored week: a lagging clock must not pair new-week spend with the old reset.
+      resets_at: new Date(weekEnd(s.week.id)).toISOString(),
     },
   };
 }

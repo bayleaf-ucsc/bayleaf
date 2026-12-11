@@ -262,6 +262,10 @@ try {
     const m = await meters(OWNER);
     assert.equal(m.weekly.resets_at, '2027-03-22T07:00:00.000Z');
     assert.equal(m.session.started_at, '2027-03-15T07:00:00.000Z');
+    // An inspection whose clock still says Sunday reports the stored (new) week's reset.
+    await setClock('2027-03-15T06:59:00Z');
+    assert.deepEqual([(await meters(OWNER)).weekly.used, (await meters(OWNER)).weekly.resets_at], [0.5, '2027-03-22T07:00:00.000Z']);
+    await setClock('2027-03-15T07:00:00Z');
   });
 
   await check('a settlement after the session closed charges the week but never opens a session', async () => {

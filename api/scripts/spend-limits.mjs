@@ -58,7 +58,7 @@
  * shell history or in `ps` output.
  */
 
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
@@ -321,7 +321,9 @@ async function main() {
 }
 
 // Importable for credential-free checks (scripts/test-spend-limits.mjs); runs only as a CLI.
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+// Real paths on both sides, so invoking through a symlink still runs main().
+const realPath = (path) => { try { return realpathSync(path); } catch { return path; } };
+if (process.argv[1] && realPath(fileURLToPath(import.meta.url)) === realPath(process.argv[1])) {
   main().catch((e) => {
     console.error(e);
     process.exit(1);

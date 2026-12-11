@@ -2,6 +2,9 @@
 /** Credential-free checks of spend-limits.mjs: stubbed fetch, no OpenRouter or D1 calls. */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const sent = [];
@@ -26,6 +29,17 @@ await check('an invalid --reset exits 2 before any network call', () => {
   assert.equal(run.status, 2);
   assert.match(run.stderr, /--reset must be one of daily, weekly, monthly, got hourly/);
   assert.equal(run.stdout, '');
+});
+
+await check('invoked through a symlink, the CLI still runs (and still refuses a bad --reset)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'spend-limits-'));
+  try {
+    const link = join(dir, 'spend-limits.mjs');
+    symlinkSync(fileURLToPath(new URL('./spend-limits.mjs', import.meta.url)), link);
+    const run = spawnSync(process.execPath, [link, '--from=5', '--limit=50', '--reset=hourly'], { encoding: 'utf8' });
+    assert.equal(run.status, 2, 'main() ran; a skipped main() would exit 0');
+    assert.match(run.stderr, /--reset must be one of/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 await check('PATCH and create send the chosen limit_reset', async () => {
