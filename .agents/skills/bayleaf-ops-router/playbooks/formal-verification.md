@@ -110,7 +110,7 @@ service's tests under its existing `npm run test:*` or `unittest` command.
    unless Adam asks for an ad hoc or dry run.
 5. PR: "Already deployed" with version and smoke result; commits keep the model
    as first delivered separate from the fix. Follow `pr-babysitting-technique`.
-   Greptile gates; CodeRabbit does not. Bot findings on runners and witnesses
+   CodeRabbit gates (Greptile is no longer used). Bot findings on runners and witnesses
    are substantive (loose witnesses, zero exit on failure): fix them.
 6. If a bot is out of credits, merge on the existing review with a note in the
    PR, then schedule a late-findings check (automation tools) rather than
