@@ -2,7 +2,7 @@
 /**
  * Operator tool for BayLeaf API spend limits.
  *
- * OpenRouter is the system of record for a key's daily cap: the worker stamps
+ * OpenRouter is the system of record for a key's cap: the worker stamps
  * the global `SPENDING_LIMIT_DOLLARS` at creation time (openrouter.ts
  * createKey) and never mirrors the limit into D1. Adjusting an individual or a
  * cohort's cap is therefore an OR-side operation, which is what this script
@@ -19,9 +19,18 @@
  *
  *   --roster=<file>   One email per line; blank lines and #-comments ignored.
  *                     Targets a known cohort, e.g. a course roster.
- *   --from=<n>        Every active key currently capped at $n/day. Use this to
- *                     sweep the whole platform after changing the global
- *                     default in wrangler.jsonc.
+ *   --from=<n>        Every active key currently capped at $n (any reset
+ *                     period). Use this to sweep the whole platform after
+ *                     changing the global default in wrangler.jsonc.
+ *
+ * ── Reset period ──────────────────────────────────────────────────
+ *
+ *   --reset=daily|weekly|monthly   OpenRouter `limit_reset` to set (default
+ *                     daily, as before). A key at the target dollars but a
+ *                     different period is changed, not reported "ok". With
+ *                     BayLeaf allowances on (issue #194), OpenRouter caps become
+ *                     a weekly circuit breaker, e.g. --from=5 --limit=50
+ *                     --reset=weekly.
  *
  * ── What happens per target ───────────────────────────────────────
  *
@@ -39,6 +48,7 @@
  *
  *   node scripts/spend-limits.mjs --roster=roster.txt --limit=10
  *   node scripts/spend-limits.mjs --from=5 --limit=10 --apply
+ *   node scripts/spend-limits.mjs --from=5 --limit=50 --reset=weekly
  *
  * Dry run unless you pass --apply. Credentials come from
  * OPENROUTER_MAINTENANCE_KEY (api/.env or the environment).
@@ -48,8 +58,9 @@
  * shell history or in `ps` output.
  */
 
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 
@@ -78,16 +89,23 @@ function die(msg) {
   process.exit(2);
 }
 
-function parseArgs(argv) {
-  const args = { roster: null, from: null, limit: null, apply: false };
+export const RESETS = ['daily', 'weekly', 'monthly'];
+const PER = { daily: 'day', weekly: 'week', monthly: 'month' };
+/** "$5/day", or "$5 (no reset)" for a key without a period. */
+const cap = (limit, reset) => `$${limit}${PER[reset] ? '/' + PER[reset] : ` (${reset ?? 'no'} reset)`}`;
+
+export function parseArgs(argv) {
+  const args = { roster: null, from: null, limit: null, reset: 'daily', apply: false };
   for (const arg of argv) {
     if (arg === '--apply') args.apply = true;
+    else if (arg.startsWith('--reset=')) args.reset = arg.slice('--reset='.length);
     else if (arg.startsWith('--roster=')) args.roster = arg.slice('--roster='.length);
     else if (arg.startsWith('--from=')) args.from = parseFloat(arg.slice('--from='.length));
     else if (arg.startsWith('--limit=')) args.limit = parseFloat(arg.slice('--limit='.length));
     else die(`Unknown argument: ${arg}`);
   }
   if (!(args.limit > 0)) die('Required: --limit=<dollars>  (positive number)');
+  if (!RESETS.includes(args.reset)) die(`--reset must be one of ${RESETS.join(', ')}, got ${args.reset}`);
   if ((args.roster === null) === (args.from === null)) {
     die('Required: exactly one of --roster=<file> or --from=<dollars>');
   }
@@ -129,20 +147,20 @@ async function listAllKeys(auth) {
   return keys;
 }
 
-async function patchKeyLimit(auth, hash, newLimit) {
+export async function patchKeyLimit(auth, hash, newLimit, reset) {
   const res = await fetch(`${OPENROUTER_API}/keys/${hash}`, {
     method: 'PATCH',
     headers: { Authorization: `Bearer ${auth}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ limit: newLimit, limit_reset: 'daily' }),
+    body: JSON.stringify({ limit: newLimit, limit_reset: reset }),
   });
   if (!res.ok) throw new Error(`patch ${hash}: ${res.status} ${await res.text()}`);
 }
 
-async function createKeyAtLimit(auth, name, newLimit) {
+export async function createKeyAtLimit(auth, name, newLimit, reset) {
   const res = await fetch(`${OPENROUTER_API}/keys`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${auth}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name, limit: newLimit, limit_reset: 'daily' }),
+    body: JSON.stringify({ name, limit: newLimit, limit_reset: reset }),
   });
   if (!res.ok) throw new Error(`create ${name}: ${res.status} ${await res.text()}`);
   const result = await res.json();
@@ -177,7 +195,7 @@ const sqlQuote = (s) => `'${String(s).replace(/'/g, "''")}'`;
  * (so a missing key means PROVISION); --from mode drives from the keys that
  * already exist (so PROVISION can never arise).
  */
-function buildPlan(args, orKeysByName, d1) {
+export function buildPlan(args, orKeysByName, d1) {
   if (args.roster !== null) {
     return readRoster(args.roster).map((email) => {
       const matches = orKeysByName.get(keyName(email)) ?? [];
@@ -215,6 +233,9 @@ function buildPlan(args, orKeysByName, d1) {
   return plan.sort((a, b) => a.email.localeCompare(b.email));
 }
 
+/** A key needs no change only when both the dollars and the reset period match. */
+export const isCurrent = (or, args) => or.limit === args.limit && or.limit_reset === args.reset;
+
 // ── main ─────────────────────────────────────────────────────────
 
 async function main() {
@@ -226,9 +247,9 @@ async function main() {
   console.log(
     args.roster !== null
       ? `Targets: roster ${args.roster}`
-      : `Targets: all active per-user keys currently at $${args.from}/day`,
+      : `Targets: all active per-user keys currently capped at $${args.from}`,
   );
-  console.log(`Target daily limit: $${args.limit}`);
+  console.log(`Target cap: ${cap(args.limit, args.reset)}`);
   console.log(args.apply ? 'Mode: APPLY\n' : 'Mode: DRY RUN (pass --apply to mutate)\n');
 
   const orKeysByName = new Map();
@@ -252,29 +273,29 @@ async function main() {
     if (item.action === 'SKIP') {
       console.log(`  SKIP      ${item.email} — ${item.why}`);
     } else if (item.action === 'BUMP') {
-      const cur = item.or.limit;
-      if (cur === args.limit) {
-        console.log(`  ok        ${item.email} — already $${cur}/day`);
+      const cur = cap(item.or.limit, item.or.limit_reset), next = cap(args.limit, args.reset);
+      if (isCurrent(item.or, args)) {
+        console.log(`  ok        ${item.email} — already ${cur}`);
       } else if (!args.apply) {
-        console.log(`  BUMP      ${item.email} — $${cur} → $${args.limit}/day`);
+        console.log(`  BUMP      ${item.email} — ${cur} → ${next}`);
       } else {
         try {
-          await patchKeyLimit(auth, item.or.hash, args.limit);
-          console.log(`  BUMP    ✓ ${item.email} — $${cur} → $${args.limit}/day`);
+          await patchKeyLimit(auth, item.or.hash, args.limit, args.reset);
+          console.log(`  BUMP    ✓ ${item.email} — ${cur} → ${next}`);
         } catch (e) {
           console.error(`  BUMP    ✗ ${item.email} — ${e.message}`);
         }
       }
     } else if (!args.apply) {
-      console.log(`  PROVISION ${item.email} — create OR key at $${args.limit}/day + D1 row`);
+      console.log(`  PROVISION ${item.email} — create OR key at ${cap(args.limit, args.reset)} + D1 row`);
     } else {
       try {
-        const { hash, secret } = await createKeyAtLimit(auth, keyName(item.email), args.limit);
+        const { hash, secret } = await createKeyAtLimit(auth, keyName(item.email), args.limit, args.reset);
         inserts.push(
           'INSERT INTO user_keys (email, bayleaf_token, or_key_hash, or_key_secret) VALUES (' +
             [item.email, generateBayleafToken(), hash, secret].map(sqlQuote).join(', ') + ');',
         );
-        console.log(`  PROVISION ✓ ${item.email} — OR key created at $${args.limit}/day (D1 insert pending)`);
+        console.log(`  PROVISION ✓ ${item.email} — OR key created at ${cap(args.limit, args.reset)} (D1 insert pending)`);
       } catch (e) {
         console.error(`  PROVISION ✗ ${item.email} — ${e.message}`);
       }
@@ -299,7 +320,12 @@ async function main() {
   console.log(`\nThen delete it:\n  rm ${sqlPath}`);
 }
 
-main().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});
+// Importable for credential-free checks (scripts/test-spend-limits.mjs); runs only as a CLI.
+// Real paths on both sides, so invoking through a symlink still runs main().
+const realPath = (path) => { try { return realpathSync(path); } catch { return path; } };
+if (process.argv[1] && realPath(fileURLToPath(import.meta.url)) === realPath(process.argv[1])) {
+  main().catch((e) => {
+    console.error(e);
+    process.exit(1);
+  });
+}

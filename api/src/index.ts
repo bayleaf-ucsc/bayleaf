@@ -38,6 +38,7 @@ import { whoamiRoutes } from './routes/whoami';
 import { directoryRoutes } from './routes/directory';
 import { campusPassRoutes } from './routes/campusPass';
 export { SandboxBrowser } from './sandboxBrowser';
+export { AccountAllowance } from './allowances';
 import { webRoutes } from './routes/web';
 import { hfRoutes } from './routes/hf';
 import { mirrorHfReleases } from './hfMirror';

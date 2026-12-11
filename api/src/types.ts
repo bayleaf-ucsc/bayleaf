@@ -56,6 +56,16 @@ export interface Bindings {
   SEALED_ENABLED: string;
   SEALED_RPD_LIMIT: string;
 
+  // Dollar allowances for keyed standard inference (issue #194, src/allowances.ts).
+  // Off unless exactly "true". The binding is optional so harnesses without it
+  // keep today's behavior; enabled without it fails closed (503).
+  ALLOWANCES_ENABLED?: string;
+  ACCOUNT_ALLOWANCES?: DurableObjectNamespace;
+  ACCOUNT_SESSION_USD?: string;    // 5-hour session allowance, USD
+  ACCOUNT_WEEKLY_USD?: string;     // Monday-to-Monday (Pacific) allowance, USD
+  INFERENCE_CONCURRENCY?: string;  // Per-account requests in flight
+  ALLOWANCE_SETTLE_DELAY_MS?: string; // Harness override only; unset in production
+
   // HF artifact gateway (issue #121). Fail closed unless exactly "true".
   // HF_ARTIFACTS holds only operator-approved public model artifacts, keyed by
   // SHA-256; HF_TOKEN is a read-only Hub token used by the mirror cron alone,
