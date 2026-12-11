@@ -19,6 +19,14 @@ export interface CampusUsage {
   resetsAt: string; // ISO 8601
 }
 
+/** Campus Pass dollar meters for this network address (shape of `/campus-pass` `meters`). */
+export interface CampusMeters {
+  session: { used: number; limit: number; status: 'ok' | 'exhausted'; resets_at: string | null };
+  weekly: { used: number; limit: number; status: 'ok' | 'exhausted'; resets_at: string };
+}
+
+const dollars = (usd: number) => `$${usd.toFixed(2)}`;
+
 /** Format the reset time for human display. ISO timestamps are ugly on a card. */
 function formatResetTime(iso: string): string {
   try {
@@ -41,8 +49,9 @@ export const LandingPage: FC<{
   recommendedModel: string;
   loginButtonText: string;
   campusUsage?: CampusUsage;
+  campusMeters?: CampusMeters;
   browserArrivalsEnabled?: boolean;
-}> = ({ showCampusPass, recommendedModel, loginButtonText, campusUsage, browserArrivalsEnabled = false }) => (
+}> = ({ showCampusPass, recommendedModel, loginButtonText, campusUsage, campusMeters, browserArrivalsEnabled = false }) => (
   <BaseLayout title="Welcome">
     {browserArrivalsEnabled === true ? <script dangerouslySetInnerHTML={{ __html: arrivalScript('api') }} /> : null}
     <div class={cardStyle}>
@@ -58,6 +67,22 @@ export const LandingPage: FC<{
         <p>Just point any OpenAI-compatible client at:</p>
         <pre><code>https://api.bayleaf.dev/v1</code></pre>
         <p>No API key needed, or use <code>campus</code> as your key.</p>
+        {campusMeters ? (
+          <p style="margin-top: 1em; padding-top: 0.75em; border-top: 1px solid #b8d8b8; font-size: 0.95em; color: #2d5a2d;">
+            {campusMeters.session.status === 'exhausted' || campusMeters.weekly.status === 'exhausted' ? (
+              <><strong>Allowance used up</strong> for your network address.{' '}</>
+            ) : null}
+            This 5-hour session: <strong>{dollars(campusMeters.session.used)}</strong> of {dollars(campusMeters.session.limit)}
+            {campusMeters.session.resets_at ? <> (resets {formatResetTime(campusMeters.session.resets_at)})</> : null}.
+            This week: <strong>{dollars(campusMeters.weekly.used)}</strong> of {dollars(campusMeters.weekly.limit)}
+            {' '}(resets {formatResetTime(campusMeters.weekly.resets_at)}).{' '}
+            <a href="/login">Sign in</a> for an API key with its own allowance.
+            <br />
+            <span style="color: #5a7a5a; font-size: 0.9em;">
+              Counted per network address; users sharing a NAT share an allowance.
+            </span>
+          </p>
+        ) : null}
         {campusUsage ? (
           <p style="margin-top: 1em; padding-top: 0.75em; border-top: 1px solid #b8d8b8; font-size: 0.95em; color: #2d5a2d;">
             {campusUsage.remaining > 0 ? (

@@ -54,6 +54,7 @@ decisionsRoutes.openapi(createRoute({
   if ('error' in media) return c.json({ error: { code: 400, message: media.error } }, 400) as any;
   if (media.modalities.length && !await supportsDecisionMedia(id.slice(11), media.modalities))
     return c.json({ error: { code: 400, message: 'Media capability and the pinned Cloudflare ZDR endpoint could not be verified.' } }, 400) as any;
+  // A no-op with allowances on: sendMetered then charges Campus Pass the response's usage.cost.
   const quota = await enforceCampusRpd(c.env, auth); if (quota) return quota as any;
   const credential = await resolveBackendCredential(auth, 'openrouter', c.env);
   if (!credential) return upstreamCredentialUnavailable(c) as any;

@@ -237,14 +237,15 @@
 
     // Per-user daily request guardrail for keyed Sealed traffic, used only while
     // ALLOWANCES_ENABLED is off (the dollar meters replace it). Campus Pass
-    // uses the shared CAMPUS_RPD_LIMIT instead. Tinfoil credentials themselves
+    // uses the shared CAMPUS_RPD_LIMIT instead (its address meters when the
+    // flag is on). Tinfoil credentials themselves
     // are unlimited because provider max_tokens is a lifetime ceiling rather
     // than a resetting budget; BayLeaf owns the daily policy at the API layer.
     "SEALED_RPD_LIMIT": "500",
 
 
     // Dollar allowances for keyed standard and Sealed inference, one pool
-    // (issue #194, parts 1 and 2).
+    // (issue #194, parts 1 and 2; Campus Pass in part 3).
     // Off unless exactly "true". Values are uncalibrated placeholders. Before
     // enabling, read the rollout steps in the PR: SPENDING_LIMIT_* below stays
     // a daily OpenRouter cap until the meter is on, then becomes a weekly
@@ -253,6 +254,16 @@
     "ACCOUNT_SESSION_USD": "7.50",
     "ACCOUNT_WEEKLY_USD": "25",
     "INFERENCE_CONCURRENCY": "4",
+    // Campus Pass meters, one per network address per week (part 3). Set apart
+    // from the account values so a shared NAT address can be given more.
+    // Enabling requires the CAMPUS_ALLOWANCE_SECRET Worker secret (below);
+    // without it Campus Pass inference fails closed with 503. While the flag
+    // is off, Campus Pass keeps CAMPUS_RPD_LIMIT.
+    "CAMPUS_SESSION_USD": "7.50",
+    "CAMPUS_WEEKLY_USD": "25",
+    // Charged per Campus Pass Sealed response whose cost the Worker cannot see
+    // (streams: the usage trailer is dropped), and marked as an estimate.
+    "SEALED_STREAM_ESTIMATE_USD": "0.02",
 
     "SPENDING_LIMIT_DOLLARS": "5.0",
     "SPENDING_LIMIT_RESET": "daily",
@@ -299,9 +310,11 @@
     // (see issue #52: getAuthIP trusts only CF-Connecting-IP and fails closed).
     // Canonical ranges: src/utils/campus-networks.json (also used by telemetry).
     "CAMPUS_IP_RANGES": "@ucsc",
-    // Per-IP daily request limit for Campus Pass on /chat/completions and /responses.
-    // IPv4: per address. IPv6: per /64. Resets at midnight UTC. Provider-agnostic
-    // (charges against the same counter for OpenRouter and Vertex traffic).
+    // Per-IP daily request limit for Campus Pass inference (standard and Sealed),
+    // used while ALLOWANCES_ENABLED is off; with it on, only the unpriced
+    // vertex:/bedrock: backends still count here. IPv4: per address. IPv6: per
+    // /64. Resets at midnight UTC. The CAMPUS_RPD namespace also holds the
+    // directory counter (DIRECTORY_RPD_LIMIT), so it stays bound either way.
     "CAMPUS_RPD_LIMIT": "100",
 
     // Campus directory lookup (GET /directory/{cruzid}): on-demand reflection of
@@ -341,8 +354,15 @@
   //                         credential rather than only create/destroy rights.)
   // - TINFOIL_API_KEY      (Sealed lane: org key, used only for GET /sealed/models)
   // - CAMPUS_SEALED_KEY    (Sealed lane: shared, uncapped pool key for Campus Pass.
-  //                         Campus exposure is bounded by CAMPUS_RPD_LIMIT per-IP
-  //                         throttling: IPv4 per address, IPv6 aggregated to /64.)
+  //                         Campus exposure is bounded per address (IPv4 per
+  //                         address, IPv6 aggregated to /64): by CAMPUS_RPD_LIMIT,
+  //                         or by the Campus Pass dollar meters when
+  //                         ALLOWANCES_ENABLED is on.)
+  // - CAMPUS_ALLOWANCE_SECRET (32 random bytes, e.g. `openssl rand -base64 32`.
+  //                         Keys the weekly salt that names Campus Pass address
+  //                         meters, so no raw address is stored. Set before
+  //                         enabling ALLOWANCES_ENABLED. Rotating it mid-week
+  //                         gives every address a fresh meter for that week.)
   // - GWS_CLIENT_ID        (Google Workspace CLI OAuth client ID)
   // - GWS_CLIENT_SECRET    (Google Workspace CLI OAuth client secret)
   // - GWS_PROJECT_ID       (GCP project ID, e.g. "gws-cli-playground-ucsc")

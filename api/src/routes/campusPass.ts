@@ -6,6 +6,7 @@ import { CampusPassResponseSchema } from '../schemas';
 import { campusNetworkStatus, getAuthIP } from '../utils/ip';
 import { inspectCounter, parseLimit } from '../utils/campusRpd';
 import { OPENROUTER_API } from '../constants';
+import { allowancesEnabled, inspectCampusMeters } from '../allowances';
 
 type Report = z.infer<typeof CampusPassResponseSchema>;
 type Reason = Report['inference']['reasons'][number];
@@ -112,15 +113,26 @@ campusPassRoutes.openapi(createRoute({
   if (network === null) reasons.push('network_unknown');
   if (!enabled) reasons.push('disabled');
   let quota: Report['quota'] = null;
+  let meters: Report['meters'] = null, estimated: number | null = null;
   const ip = getAuthIP(c.req.raw, c.env);
+  const dollars = allowancesEnabled(c.env);
   if (network === true && ip) {
     try {
       const counter = await inspectCounter(c.env.CAMPUS_RPD, ip, parseLimit(c.env.CAMPUS_RPD_LIMIT));
       if (!Number.isInteger(counter.count) || counter.count < 0) throw new Error('Invalid counter metadata');
       quota = { remaining: counter.remaining, limit: counter.limit, resets_at: counter.resetsAt,
         scope: 'network_address', approximate: true };
-      if (counter.remaining === 0) reasons.push('quota_exhausted');
-    } catch { reasons.push('quota_unknown'); }
+      // With dollar allowances on, the counter no longer limits this lane.
+      if (counter.remaining === 0 && !dollars) reasons.push('quota_exhausted');
+    } catch { if (!dollars) reasons.push('quota_unknown'); }
+    if (dollars) {
+      const metered = await inspectCampusMeters(c.env, ip);
+      if (!metered) reasons.push('quota_unknown');
+      else {
+        ({ meters, estimated_usd: estimated } = metered);
+        if (meters.session.status === 'exhausted' || meters.weekly.status === 'exhausted') reasons.push('quota_exhausted');
+      }
+    }
   }
   const credit: CreditReading = enabled ? await sharedCredit(c.env)
     : { status: 'unavailable', checked_at: null, reasons: [] };
@@ -130,5 +142,6 @@ campusPassRoutes.openapi(createRoute({
     inference: { provider: 'openrouter' as const, status: blocked ? 'unavailable' as const
       : reasons.length ? 'unknown' as const : 'available' as const, reasons },
     quota, shared_credit: { status: credit.status, checked_at: credit.checked_at },
+    ...(dollars ? { meters, estimated_usd: estimated } : {}),
   });
 });

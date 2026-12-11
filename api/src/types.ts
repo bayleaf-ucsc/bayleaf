@@ -63,8 +63,14 @@ export interface Bindings {
   ACCOUNT_ALLOWANCES?: DurableObjectNamespace;
   ACCOUNT_SESSION_USD?: string;    // 5-hour session allowance, USD
   ACCOUNT_WEEKLY_USD?: string;     // Monday-to-Monday (Pacific) allowance, USD
-  INFERENCE_CONCURRENCY?: string;  // Per-account requests in flight
+  INFERENCE_CONCURRENCY?: string;  // Per-account (and per Campus Pass address) requests in flight
   ALLOWANCE_SETTLE_DELAY_MS?: string; // Harness override only; unset in production
+  // Campus Pass meters, per network address (part 3). Session and weekly
+  // default to the ACCOUNT_* values when unset.
+  CAMPUS_SESSION_USD?: string;
+  CAMPUS_WEEKLY_USD?: string;
+  SEALED_STREAM_ESTIMATE_USD?: string; // Charge for a Campus Pass Sealed response with no visible cost
+  CAMPUS_ALLOWANCE_SECRET?: string; // Worker secret: keys the weekly salt for address meter names
 
   // HF artifact gateway (issue #121). Fail closed unless exactly "true".
   // HF_ARTIFACTS holds only operator-approved public model artifacts, keyed by

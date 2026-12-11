@@ -43,6 +43,14 @@
  * through unread. App tokens and sandbox credentials draw from their owner's
  * account because every keyed caller resolves to the owner's `user_keys` row.
  *
+ * Campus Pass (part 3) gets the same meters per network address, under a name
+ * that cannot be traced to the address or linked across weeks (see "Campus
+ * Pass" below). Its callers share one provider key per backend, so a counter
+ * change cannot be attributed and each request is charged its own cost:
+ * `usage.cost` as an OpenRouter response passes through, or `cost_usd` from
+ * Tinfoil's plaintext usage header (a fixed, marked estimate when Sealed
+ * streams, because the trailer carrying it never reaches the Worker).
+ *
  * Disabled unless ALLOWANCES_ENABLED is exactly "true"; then every helper here
  * is a no-op and the request path is unchanged.
  */
@@ -52,6 +60,7 @@ import type { AppEnv, Bindings } from './types';
 import type { AuthResult } from './utils/auth';
 import { OPENROUTER_API } from './constants';
 import { getTinfoilLifetimeNanos } from './tinfoil';
+import { bucketKey } from './utils/ip';
 
 export const SESSION_MS = 5 * 60 * 60 * 1000;
 /** A lost settlement cannot hold a concurrency slot longer than this. */
@@ -116,7 +125,8 @@ export function weekWindow(now: number): { id: string; start: number; end: numbe
 
 interface MeterState {
   session: { start: number | null; usd: number };
-  week: { id: string; usd: number };
+  /** `estimated_usd`: the part of `usd` charged as a fixed estimate (Campus Pass Sealed streams). */
+  week: { id: string; usd: number; estimated_usd?: number };
   /** Lease id -> expiry (ms). */
   leases: Record<string, number>;
   /**
@@ -129,11 +139,20 @@ interface MeterState {
 interface Limits { session: number; weekly: number; concurrency: number }
 
 type Op =
-  | { op: 'admit'; now: number; keyHash: string; limits: Limits }
+  /**
+   * `keyHash` null: no counter to baseline (Campus Pass, charged per request).
+   * `expiresAt`: delete the whole object then (a Campus Pass week's meter).
+   */
+  | { op: 'admit'; now: number; keyHash: string | null; limits: Limits; expiresAt?: number }
   | { op: 'baseline'; keyHash: string; reading: number }
   | { op: 'release'; lease: string }
   /** `perUsd`: reading units per dollar (1 for OpenRouter, 1e9 for Tinfoil). */
   | { op: 'settle'; now: number; keyHash: string; reading: number | null; perUsd: number }
+  /**
+   * Charge a known per-request cost (Campus Pass) to the windows the request
+   * was admitted in (`week`, `sessionStart`); `estimated` marks a fixed estimate.
+   */
+  | { op: 'debit'; now: number; usd: number; estimated: boolean; week: string; sessionStart: number | null }
   | { op: 'inspect'; now: number };
 
 export type Rejection = { meter: 'session' | 'weekly'; resets_at: number } | { meter: 'concurrency' };
@@ -192,6 +211,9 @@ export class AccountAllowance {
       else if (s.session.start !== null && s.session.usd >= limits.session)
         rejection = { meter: 'session', resets_at: s.session.start + SESSION_MS };
       else if (Object.keys(s.leases).length >= limits.concurrency) rejection = { meter: 'concurrency' };
+      // Set once, before the object's first write, so no stored state can
+      // outlive its expiry; `alarm()` erases it.
+      if (!stored && body.expiresAt !== undefined) await this.state.storage.setAlarm(body.expiresAt);
       if (rejection) {
         // An exhausted client retrying in a loop should not cost a write per 429.
         if (changed) await this.state.storage.put('state', s);
@@ -201,7 +223,24 @@ export class AccountAllowance {
       const lease = crypto.randomUUID();
       s.leases[lease] = now + LEASE_MS;
       await this.state.storage.put('state', s);
-      return Response.json({ lease, needsBaseline: !(body.keyHash in s.cursors) });
+      return Response.json({ lease, needsBaseline: body.keyHash !== null && !(body.keyHash in s.cursors),
+        week: s.week.id, sessionStart: s.session.start });
+    }
+    if (body.op === 'debit') {
+      // Only the windows the request was admitted in are charged. The object
+      // is never rolled here: a request ending after Monday 00:00 must not
+      // turn its admission week's meter into the next week's. Nothing to
+      // charge once the object is gone (its week is over and erased).
+      const { now, usd, estimated, week, sessionStart } = body;
+      if (!stored || s.week.id !== week) return Response.json({ debit: 0 });
+      const debit = Number.isFinite(usd) && usd > 0 ? usd : 0;
+      s.week.usd = round(s.week.usd + debit);
+      if (estimated) s.week.estimated_usd = round((s.week.estimated_usd ?? 0) + debit);
+      // The admitting session, if still open; a later session is never charged.
+      if (sessionStart !== null && s.session.start === sessionStart && now < sessionStart + SESSION_MS)
+        s.session.usd = round(s.session.usd + debit);
+      await this.state.storage.put('state', s);
+      return Response.json({ debit });
     }
     if (body.op === 'baseline') {
       // First reading wins; a concurrent request's later baseline must not move it.
@@ -241,6 +280,15 @@ export class AccountAllowance {
   }
 
   /**
+   * Erase a Campus Pass week's meter after the week ends. Only Campus Pass
+   * admissions schedule an alarm; account meters persist.
+   */
+  async alarm(): Promise<void> {
+    await this.state.storage.deleteAlarm();
+    await this.state.storage.deleteAll();
+  }
+
+  /**
    * Insertion order is recency; old keys (healed away) age out, counted per
    * backend. Each backend has one live key per account, refreshed on every
    * settlement, so only superseded keys are evicted.
@@ -257,17 +305,22 @@ export class AccountAllowance {
 // ── Worker side ────────────────────────────────────────────────────
 
 function parseLimits(env: Bindings): Limits | null {
-  const session = Number(env.ACCOUNT_SESSION_USD), weekly = Number(env.ACCOUNT_WEEKLY_USD);
-  const concurrency = Number(env.INFERENCE_CONCURRENCY);
+  return limitsFrom(env.ACCOUNT_SESSION_USD, env.ACCOUNT_WEEKLY_USD, env.INFERENCE_CONCURRENCY);
+}
+
+function limitsFrom(sessionUsd: string | undefined, weeklyUsd: string | undefined, inFlight: string | undefined): Limits | null {
+  const session = Number(sessionUsd), weekly = Number(weeklyUsd);
+  const concurrency = Number(inFlight);
   if (!Number.isFinite(session) || !Number.isFinite(weekly) || !(session > 0) || !(weekly > 0)
     || !Number.isInteger(concurrency) || concurrency < 1) return null;
   return { session, weekly, concurrency };
 }
 
-async function call<T>(env: Bindings, email: string, op: Op): Promise<T | null> {
+/** `meter`: an account email, or a Campus Pass meter name (`campusMeterName`). */
+async function call<T>(env: Bindings, meter: string, op: Op): Promise<T | null> {
   try {
     const ns = env.ACCOUNT_ALLOWANCES!;
-    const res = await ns.get(ns.idFromName(email)).fetch('https://allowance/', { method: 'POST', body: JSON.stringify(op) });
+    const res = await ns.get(ns.idFromName(meter)).fetch('https://allowance/', { method: 'POST', body: JSON.stringify(op) });
     return res.ok ? await res.json() as T : null;
   } catch { return null; }
 }
@@ -323,8 +376,9 @@ export interface AllowanceLease { email: string; lease: string; backend: Metered
 
 /**
  * Whether this caller's inference draws on the account meters. Campus Pass
- * keeps its own counter until part 3; with allowances off, every lane keeps its
- * legacy limit (Sealed: SEALED_RPD_LIMIT).
+ * draws on its per-address meters instead (`admitCampus`); with allowances off,
+ * every lane keeps its legacy limit (Sealed: SEALED_RPD_LIMIT, Campus Pass:
+ * CAMPUS_RPD_LIMIT).
  */
 export function meteredCaller(env: Bindings, auth: AuthResult): boolean {
   return allowancesEnabled(env) && !auth.isCampusMode && !!auth.userKeyRow;
@@ -455,9 +509,13 @@ export async function settleBeforeDelete(email: string, tinfoilSecret: string, e
 export async function inspectMeters(env: Bindings, email: string) {
   const limits = parseLimits(env);
   if (!limits || !env.ACCOUNT_ALLOWANCES) return null;
-  const now = Date.now();
-  const s = await call<{ session: MeterState['session']; week: MeterState['week'] }>(env, email, { op: 'inspect', now });
-  if (!s) return null;
+  const s = await call<Inspected>(env, email, { op: 'inspect', now: Date.now() });
+  return s && meterView(s, limits);
+}
+
+type Inspected = { session: MeterState['session']; week: MeterState['week'] };
+
+function meterView(s: Inspected, limits: Limits) {
   const status = (used: number, limit: number) => used >= limit ? 'exhausted' as const : 'ok' as const;
   return {
     session: {
@@ -471,4 +529,287 @@ export async function inspectMeters(env: Bindings, email: string) {
       resets_at: new Date(weekEnd(s.week.id)).toISOString(),
     },
   };
+}
+
+// ── Campus Pass ────────────────────────────────────────────────────
+//
+// One meter per network address (`bucketKey`: an IPv4 address, an IPv6 /64)
+// per campus week, in the same Durable Object class. Its name is
+//
+//   weekly salt = HMAC(CAMPUS_ALLOWANCE_SECRET, week id)
+//   meter name  = "campus:" + HMAC(weekly salt, bucketKey(ip))
+//
+// so no raw address is stored, and without the secret two weeks' meters
+// cannot be linked. The salt is derived, not stored: every isolate agrees on it
+// with no extra read, and it changes at Monday 00:00 Pacific, when the new
+// week's meter starts empty (a session open across that boundary ends early:
+// generous, never harsher). Each week's object deletes itself an hour after the
+// week ends. The secret holder can still test a guessed address against a
+// meter that exists, which is why old weeks' meters are erased. No resets:
+// there is no identity to grant them to.
+
+const CAMPUS_METER_GRACE_MS = 60 * 60 * 1000;
+const DEFAULT_SEALED_STREAM_ESTIMATE_USD = 0.02;
+
+/** Session and weekly limits default to the account values; concurrency is shared. */
+function parseCampusLimits(env: Bindings): Limits | null {
+  return limitsFrom(env.CAMPUS_SESSION_USD ?? env.ACCOUNT_SESSION_USD,
+    env.CAMPUS_WEEKLY_USD ?? env.ACCOUNT_WEEKLY_USD, env.INFERENCE_CONCURRENCY);
+}
+
+/** The fixed charge for a Sealed response whose cost the Worker cannot see; null if misconfigured. */
+function sealedStreamEstimate(env: Bindings): number | null {
+  const raw = env.SEALED_STREAM_ESTIMATE_USD?.trim();
+  if (!raw) return DEFAULT_SEALED_STREAM_ESTIMATE_USD;
+  const value = Number(raw);
+  return Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+async function hmac(key: BufferSource, data: string): Promise<Uint8Array> {
+  const k = await crypto.subtle.importKey('raw', key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return new Uint8Array(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(data)));
+}
+
+/** This address's meter name for the week containing `now`, or null without the secret. */
+export async function campusMeterName(env: Bindings, ip: string, now: number): Promise<string | null> {
+  const secret = env.CAMPUS_ALLOWANCE_SECRET?.trim();
+  if (!secret) return null;
+  const salt = await hmac(new TextEncoder().encode(secret), `bayleaf-campus-allowance:v1:week:${weekWindow(now).id}`);
+  const name = await hmac(salt, `bayleaf-campus-allowance:v1:address:${bucketKey(ip)}`);
+  return 'campus:' + Array.from(name, b => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** An admitted Campus Pass request: its address meter, slot, and the windows it was admitted in. */
+export interface CampusLease { meter: string; lease: string; week: string; sessionStart: number | null }
+
+function campusRejection(c: Context<AppEnv>, rejection: Rejection, limits: Limits, now: number, lane: object): Response {
+  const headers = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' };
+  const alternative = 'Sign in with UCSC at https://api.bayleaf.dev/ for a free API key with its own allowance.';
+  if (rejection.meter === 'concurrency') return c.json({ error: { code: 429,
+    message: `This network address’s Campus Pass limit of ${limits.concurrency} inference requests at once is reached. Retry when one finishes. ${alternative}`, ...lane } },
+    429, { ...headers, 'Retry-After': '5' });
+  const covers = c.env.SEALED_ENABLED === 'true' ? 'standard and Sealed inference' : 'standard inference';
+  const when = new Date(rejection.resets_at).toISOString();
+  const message = rejection.meter === 'session'
+    ? `The Campus Pass 5-hour session allowance shared on this network address (${usd(limits.session)} of ${covers}) is used up. It resets at ${when}.`
+    : `The Campus Pass weekly allowance shared on this network address (${usd(limits.weekly)} of ${covers}) is used up. It resets Monday 00:00 Pacific time (${when}).`;
+  return c.json({ error: { code: 429, message: `${message} Campus Pass web tools still work. ${alternative}`, ...lane } },
+    429, { ...headers, 'Retry-After': String(Math.max(1, Math.ceil((rejection.resets_at - now) / 1000))) });
+}
+
+/**
+ * Admit a Campus Pass request against its address meters, or return the
+ * 429/503 to send. Null when allowances are off or the caller is keyed. Fails
+ * closed (503) when enabled without the binding, valid limits, the meter
+ * secret, or (on the Sealed lane) a valid stream estimate.
+ */
+export async function admitCampus(
+  c: Context<AppEnv>, auth: AuthResult, lane: 'standard' | 'sealed',
+): Promise<CampusLease | Response | null> {
+  if (!allowancesEnabled(c.env) || !auth.isCampusMode) return null;
+  const extra = lane === 'sealed' ? { lane: 'sealed' } : {};
+  const limits = parseCampusLimits(c.env), now = Date.now();
+  const meter = auth.clientIp ? await campusMeterName(c.env, auth.clientIp, now) : null;
+  const unavailable = () => c.json({ error: { code: 503,
+    message: 'Usage allowances are temporarily unavailable. This is a BayLeaf-side problem; please retry shortly.', ...extra } },
+    503, { 'Access-Control-Allow-Origin': '*' });
+  if (!limits || !c.env.ACCOUNT_ALLOWANCES || !meter || (lane === 'sealed' && sealedStreamEstimate(c.env) === null)) return unavailable();
+  const admitted = await call<{ lease?: string; week?: string; sessionStart?: number | null; rejection?: Rejection }>(c.env, meter,
+    { op: 'admit', now, keyHash: null, limits, expiresAt: weekWindow(now).end + CAMPUS_METER_GRACE_MS });
+  if (!admitted) return unavailable();
+  if (admitted.rejection) return campusRejection(c, admitted.rejection, limits, now, extra);
+  return { meter, lease: admitted.lease!, week: admitted.week!, sessionStart: admitted.sessionStart ?? null };
+}
+
+/** Free the slot (unless already freed), then charge the request's cost to the windows it was admitted in. */
+async function chargeCampus(env: Bindings, lease: CampusLease, cost: number | null, estimated: boolean, released = false) {
+  if (!released) await call(env, lease.meter, { op: 'release', lease: lease.lease });
+  if (cost !== null && cost > 0) await call(env, lease.meter,
+    { op: 'debit', now: Date.now(), usd: cost, estimated, week: lease.week, sessionStart: lease.sessionStart });
+}
+
+/**
+ * Free a Campus Pass slot for a request whose response is not relayed,
+ * charging `cost` when the provider may still have billed it.
+ */
+export function releaseCampus(
+  c: Context<AppEnv>, lease: CampusLease | null, cost: { usd: number; estimated: boolean } | null = null,
+): void {
+  if (lease) background(c, chargeCampus(c.env, lease, cost?.usd ?? null, cost?.estimated ?? false).catch(() => {}));
+}
+
+/**
+ * The cost of a Campus Pass Sealed response, from Tinfoil's plaintext usage
+ * header (never the ciphertext body): `cost_usd` when present, otherwise the
+ * fixed SEALED_STREAM_ESTIMATE_USD, marked as an estimate. A stream's usage
+ * arrives in a trailer the Worker never sees; a non-streaming response omits
+ * `cost_usd` when Tinfoil cannot price it. A failed response is charged only a
+ * cost it reports.
+ */
+export function campusSealedCost(env: Bindings, ok: boolean, usageHeader: string | null): { usd: number; estimated: boolean } {
+  let reported: number | null = null;
+  for (const part of usageHeader?.split(',') ?? []) {
+    const [name, value] = part.split('=', 2).map(s => s.trim());
+    if (name === 'cost_usd' && value && Number.isFinite(Number(value)) && Number(value) >= 0) reported = Number(value);
+  }
+  if (reported !== null) return { usd: reported, estimated: false };
+  if (!ok) return { usd: 0, estimated: false };
+  return { usd: sealedStreamEstimate(env) ?? DEFAULT_SEALED_STREAM_ESTIMATE_USD, estimated: true };
+}
+
+/**
+ * Charge a Campus Pass Sealed request once its ciphertext finishes or is
+ * cancelled. The body is piped through unread, as in `settleOnCompletion`;
+ * the cost was fixed from headers before the first byte.
+ */
+export function settleCampusSealed(
+  c: Context<AppEnv>, lease: CampusLease | null, response: Response, cost: { usd: number; estimated: boolean },
+): Response {
+  if (!lease) return response;
+  const run = () => chargeCampus(c.env, lease, cost.usd, cost.estimated).catch(() => {});
+  if (!response.body) { background(c, run()); return response; }
+  const { readable, writable } = new TransformStream();
+  background(c, response.body.pipeTo(writable).catch(() => {}).then(run));
+  return new Response(readable, response);
+}
+
+/**
+ * Where OpenRouter puts a response's own cost and generation id, as key paths
+ * from the root of a JSON document: the body of a non-streaming response, or
+ * one SSE event (`response.*` for Responses events). Anything deeper or under
+ * an array, such as a decision's `probabilities` or a caller's schema echoed in
+ * a Responses object, is someone else's JSON and never matches.
+ */
+const COST_PATHS = new Set(['usage.cost', 'response.usage.cost']);
+const ID_PATHS = new Set(['id', 'response.id']);
+/** Longest key or generation id worth remembering; longer strings never match. */
+const CAPTURE_MAX = 160;
+
+/**
+ * Watch an OpenRouter response for its own `usage.cost` as it passes: the
+ * final SSE chunk of a chat completion, `response.completed` or
+ * `response.incomplete` in a Responses stream, or the body of a non-streaming
+ * response (decisions included). Every chunk is forwarded first and unchanged.
+ *
+ * A streaming JSON tokenizer tracks only the key path of the current value, so
+ * text is scanned character by character and dropped: the only things kept are
+ * the open containers' current keys (each at most CAPTURE_MAX characters), the
+ * last root-level cost and the first root-level `gen-` id. Model output and
+ * echoed caller JSON sit inside strings or below the root paths, so they cannot
+ * forge either. A number is taken only once a delimiter ends it, so a stream
+ * cut mid-number reports no cost. Outside a document (SSE field names,
+ * comments, `[DONE]`) everything but `{` is ignored.
+ */
+function costTap() {
+  const decoder = new TextDecoder();
+  const stack: { array: boolean; key: string | null }[] = [];
+  let inString = false, escaped = false, isKey = false, expectKey = false;
+  let captured: string | null = null, number: string | null = null;
+  let cost: number | null = null, id: string | null = null;
+  const valuePath = () => stack.every(f => !f.array && f.key !== null) ? stack.map(f => f.key).join('.') : null;
+  const scan = (text: string) => {
+    for (const ch of text) {
+      if (inString) {
+        if (escaped) { escaped = false; captured = null; continue; } // escaped keys and ids never match
+        if (ch === '\\') { escaped = true; continue; }
+        if (ch === '"') {
+          inString = false;
+          const top = stack[stack.length - 1];
+          if (isKey) { top.key = captured ?? '\u0000'; expectKey = false; }
+          else if (captured?.startsWith('gen-') && id === null) id = captured;
+          captured = null;
+          continue;
+        }
+        if (captured !== null) captured = captured.length < CAPTURE_MAX ? captured + ch : null;
+        continue;
+      }
+      if (number !== null) {
+        if (/[0-9.eE+-]/.test(ch)) { number += ch; continue; }
+        const value = Number(number);
+        if (Number.isFinite(value) && value >= 0) cost = value;
+        number = null;
+      }
+      if (stack.length === 0) {
+        if (ch === '{') { stack.push({ array: false, key: null }); expectKey = true; }
+        continue;
+      }
+      const top = stack[stack.length - 1];
+      if (ch === '"') {
+        inString = true;
+        isKey = !top.array && expectKey;
+        const path = isKey ? null : valuePath();
+        captured = isKey || (path !== null && ID_PATHS.has(path)) ? '' : null;
+      } else if (ch === '{') { stack.push({ array: false, key: null }); expectKey = true; }
+      else if (ch === '[') { stack.push({ array: true, key: null }); expectKey = false; }
+      else if (ch === '}' || ch === ']') { stack.pop(); expectKey = false; }
+      else if (ch === ',') { if (!top.array) { top.key = null; expectKey = true; } }
+      else if (ch === ':') expectKey = false;
+      else if (/[0-9]/.test(ch)) {
+        const path = valuePath();
+        if (path !== null && COST_PATHS.has(path)) number = ch;
+      }
+    }
+  };
+  const stream = new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) { controller.enqueue(chunk); scan(decoder.decode(chunk, { stream: true })); },
+    flush() { scan(decoder.decode()); },
+  });
+  return { stream, seen: () => ({ cost, id }) };
+}
+
+/**
+ * A generation's cost from OpenRouter's metadata (`GET /generation`), for a
+ * stream that ended before its final usage chunk (a client disconnect). The
+ * pool key is billed for what was generated, so look it up rather than charge
+ * nothing. Metadata only; null while unknown.
+ */
+async function generationCost(env: Bindings, poolKey: string, id: string): Promise<number | null> {
+  try {
+    const res = await fetch(`${OPENROUTER_API}/generation?id=${encodeURIComponent(id)}`, {
+      headers: { Authorization: `Bearer ${poolKey}` }, redirect: 'manual', signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) { await res.body?.cancel(); return null; }
+    const cost = (await res.json() as { data?: { total_cost?: unknown } }).data?.total_cost;
+    return typeof cost === 'number' && Number.isFinite(cost) && cost >= 0 ? cost : null;
+  } catch { return null; }
+}
+
+/**
+ * Charge a Campus Pass OpenRouter request its own cost once the body ends or
+ * is cancelled (see `costTap`). Without a final cost but with a generation id,
+ * try `GET /generation` twice after the settle delay; if the cost is still
+ * unknown the request is charged nothing (the pool key's provider budget is
+ * the backstop). Without a lease the response is returned unchanged.
+ */
+export function settleCampusOpenRouter(
+  c: Context<AppEnv>, lease: CampusLease | null, response: Response, poolKey: string,
+): Response {
+  if (!lease) return response;
+  const tap = costTap();
+  const run = async () => {
+    let { cost, id } = tap.seen();
+    const lookup = cost === null && id !== null;
+    if (lookup) {
+      // Free the slot now; the lookup waits on OpenRouter, not on the client.
+      await call(c.env, lease.meter, { op: 'release', lease: lease.lease });
+      const delayMs = settleDelay(c.env, 'openrouter');
+      for (let attempt = 0; attempt < 2 && cost === null; attempt++) {
+        if (delayMs > 0) await new Promise(resolve => setTimeout(resolve, delayMs));
+        cost = await generationCost(c.env, poolKey, id!);
+      }
+    }
+    await chargeCampus(c.env, lease, cost, false, lookup);
+  };
+  if (!response.body) { background(c, run().catch(() => {})); return response; }
+  background(c, response.body.pipeTo(tap.stream.writable).catch(() => {}).then(run).catch(() => {}));
+  return new Response(tap.stream.readable, response);
+}
+
+/** `/campus-pass` and `/v1/auth/key` meters for an address. Read-only; null when unknown. */
+export async function inspectCampusMeters(env: Bindings, ip: string) {
+  const limits = parseCampusLimits(env), now = Date.now();
+  const meter = await campusMeterName(env, ip, now);
+  if (!limits || !env.ACCOUNT_ALLOWANCES || !meter) return null;
+  const s = await call<Inspected>(env, meter, { op: 'inspect', now });
+  return s && { meters: meterView(s, limits), estimated_usd: s.week.estimated_usd ?? 0 };
 }

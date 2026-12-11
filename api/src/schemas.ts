@@ -55,6 +55,19 @@ export const DecisionResponseSchema = z.object({
     cost: z.number().nonnegative().optional() }),
 }).openapi('DecisionResponse');
 
+/** 5-hour session and weekly dollar meters: an account's (`/usage`) or a Campus Pass network address's. */
+const AllowanceMetersSchema = z.object({
+  session: z.object({
+    unit: z.literal('usd'), used: z.number(), limit: z.number(), status: z.enum(['ok', 'exhausted']),
+    started_at: z.iso.datetime().nullable().describe('Null when no session is open; the next admitted request opens one.'),
+    resets_at: z.iso.datetime().nullable(),
+  }).describe('5-hour window opened by the first admitted request.'),
+  weekly: z.object({
+    unit: z.literal('usd'), used: z.number(), limit: z.number(), status: z.enum(['ok', 'exhausted']),
+    resets_at: z.iso.datetime().describe('Next Monday 00:00 America/Los_Angeles.'),
+  }),
+});
+
 export const CampusPassResponseSchema = z.object({
   campus_network: z.boolean().nullable().describe('Whether the trusted client IP matches campus ranges. Null means the address or configuration is unavailable.'),
   enabled: z.boolean().describe('Whether campus ranges and the standard inference pool credential are configured.'),
@@ -67,11 +80,13 @@ export const CampusPassResponseSchema = z.object({
   quota: z.object({
     remaining: z.number().int().nonnegative(), limit: z.number().int().positive(),
     resets_at: z.iso.datetime(), scope: z.literal('network_address'), approximate: z.literal(true),
-  }).nullable().describe('Read-only daily inference counter, shared across Campus Pass lanes. IPv4 per address, IPv6 per /64. Null off-campus or when inspection fails. KV is eventually consistent.'),
+  }).nullable().describe('Read-only daily inference counter, shared across Campus Pass lanes. IPv4 per address, IPv6 per /64. Null off-campus or when inspection fails. KV is eventually consistent. When `meters` is present, the meters limit standard and Sealed inference and this counter only the vertex:/bedrock: backends.'),
   shared_credit: z.object({
     status: z.enum(['available', 'unavailable', 'unknown']),
     checked_at: z.iso.datetime().nullable(),
   }).describe('Combined pool-key and account-credit assessment. Provider metadata is cached for up to 15 seconds per Worker isolate; no dollar values are disclosed.'),
+  meters: AllowanceMetersSchema.nullable().optional().describe('Present only when BayLeaf dollar allowances are enabled: this network address\'s 5-hour session and weekly meters for Campus Pass standard and Sealed inference, the same shape as `/usage`. IPv4 per address, IPv6 per /64; a new meter starts each Monday 00:00 Pacific. Null off-campus or when unavailable. Costs are charged after each response ends, so meters may trail by a few seconds and can exceed their limit.'),
+  estimated_usd: z.number().nonnegative().nullable().optional().describe('Present with `meters`: the part of this week\'s use charged as a fixed estimate (Sealed streams, whose cost BayLeaf cannot see) rather than a reported cost. Null when meters are unavailable.'),
 }).openapi('CampusPassResponse');
 
 export const UsageResponseSchema = z.object({
@@ -84,17 +99,7 @@ export const UsageResponseSchema = z.object({
     resets_at: z.iso.datetime().nullable(),
     enforced: z.boolean().optional().describe('Present only when dollar allowances are enabled. False on a budget the meters replace (keyed Sealed requests), which then no longer limits or counts requests.'),
   })),
-  meters: z.object({
-    session: z.object({
-      unit: z.literal('usd'), used: z.number(), limit: z.number(), status: z.enum(['ok', 'exhausted']),
-      started_at: z.iso.datetime().nullable().describe('Null when no session is open; the next admitted request opens one.'),
-      resets_at: z.iso.datetime().nullable(),
-    }).describe('5-hour window opened by the first admitted request.'),
-    weekly: z.object({
-      unit: z.literal('usd'), used: z.number(), limit: z.number(), status: z.enum(['ok', 'exhausted']),
-      resets_at: z.iso.datetime().describe('Next Monday 00:00 America/Los_Angeles.'),
-    }),
-  }).nullable().optional().describe('BayLeaf-enforced dollar allowances for keyed standard and Sealed inference (one pool), present only when enabled; null when unavailable. Costs are settled after each response ends, so meters may trail by a few seconds and can exceed their limit.'),
+  meters: AllowanceMetersSchema.nullable().optional().describe('BayLeaf-enforced dollar allowances for keyed standard and Sealed inference (one pool), present only when enabled; null when unavailable. Costs are settled after each response ends, so meters may trail by a few seconds and can exceed their limit.'),
 }).openapi('UsageResponse');
 
 export const WhoamiResponseSchema = z.object({

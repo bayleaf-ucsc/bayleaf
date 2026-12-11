@@ -152,7 +152,10 @@ import { resolveAuth } from '../utils/auth';
 import { resolveBackendCredential } from '../utils/backend';
 import { healBackendKey } from '../provision';
 import { campusAllowanceMessage, checkAndIncrement, parseLimit } from '../utils/campusRpd';
-import { admitSealed, meteredCaller, releaseLease, settleAfterFailure, settleOnCompletion } from '../allowances';
+import {
+  admitCampus, admitSealed, allowancesEnabled, campusSealedCost, meteredCaller, releaseCampus, releaseLease,
+  settleAfterFailure, settleCampusSealed, settleOnCompletion,
+} from '../allowances';
 import {
   SealedAttestationRequestSchema,
   SealedAttestationResponseSchema,
@@ -462,7 +465,7 @@ sealedRoutes.openAPIRegistry.registerPath({
       content: { 'application/json': { schema: SealedErrorSchema } },
     },
     429: {
-      description: 'Sealed daily request limit reached, or (when BayLeaf dollar allowances are enabled for keyed accounts) the account\'s 5-hour session, weekly or concurrency allowance, shared with standard inference',
+      description: 'Sealed daily request limit reached, or (when BayLeaf dollar allowances are enabled) the 5-hour session, weekly or concurrency allowance shared with standard inference: the account\'s for a key, the network address\'s for Campus Pass',
       content: { 'application/json': { schema: SealedErrorSchema } },
     },
     502: {
@@ -602,9 +605,10 @@ sealedRoutes.post('/v1/*', async (c) => {
   // ── 5. Enforce BayLeaf's daily request limit before acquiring or using an
   // upstream credential. Campus Pass shares the provider-agnostic per-IP
   // counter with standard inference. Keyed users have an atomic D1 counter
-  // dedicated to Sealed, unless dollar allowances meter them (step 6b).
+  // dedicated to Sealed. With dollar allowances on, both are metered instead
+  // (step 6b).
   const metered = meteredCaller(c.env, auth);
-  if (auth.isCampusMode && auth.clientIp) {
+  if (auth.isCampusMode && auth.clientIp && !allowancesEnabled(c.env)) {
     const limit = parseLimit(c.env.CAMPUS_RPD_LIMIT);
     const status = await checkAndIncrement(c.env.CAMPUS_RPD, auth.clientIp, limit);
     if (status) {
@@ -662,6 +666,10 @@ sealedRoutes.post('/v1/*', async (c) => {
   // metered, so the flag off leaves this lane exactly as before.
   const lease = await admitSealed(c, auth, serverKey);
   if (lease instanceof Response) return lease;
+  // Campus Pass: its network address's meters, shared with Campus Pass
+  // standard inference. Admission needs only the address, never the body.
+  const campusLease = await admitCampus(c, auth, 'sealed');
+  if (campusLease instanceof Response) return campusLease;
 
   // ── 7. Build the upstream URL from OUR path, not from client input.
   // `/sealed/v1/chat/completions` → `<enclave>/v1/chat/completions`.
@@ -697,11 +705,13 @@ sealedRoutes.post('/v1/*', async (c) => {
     });
   } catch {
     settleAfterFailure(c, lease, serverKey);
+    releaseCampus(c, campusLease);
     return sealedError('Sealed upstream unreachable.', 502);
   }
   if (isRedirect(upstream)) {
     void upstream.body?.cancel().catch(() => {});
     settleAfterFailure(c, lease, serverKey);
+    releaseCampus(c, campusLease);
     return sealedError(
       'Sealed upstream attempted a redirect. Refusing to carry a credential-bearing request off the attested origin.',
       502,
@@ -749,21 +759,33 @@ sealedRoutes.post('/v1/*', async (c) => {
   // ── 10. Require the EHBP nonce on success. This is the relay's protocol
   // check; the client authenticates the response ciphertext.
   const responseNonce = upstream.headers.get(EHBP_RESPONSE_NONCE)?.trim().toLowerCase();
+  const rawUsage = upstream.headers.get(USAGE_METRICS);
   if (upstream.ok && (!responseNonce || !EHBP_RESPONSE_NONCE_PATTERN.test(responseNonce))) {
     void upstream.body?.cancel().catch(() => {});
     settleAfterFailure(c, lease, serverKey);
+    // The enclave answered, so the pool key may have been billed.
+    releaseCampus(c, campusLease, campusSealedCost(c.env, true, rawUsage));
     return sealedError(
       `Sealed upstream returned a success without a valid ${EHBP_RESPONSE_NONCE}. Refusing to relay a possibly unencrypted response.`,
       502,
     );
   }
 
-  // ── 11. The usage header is relayed as telemetry only. Non-streaming
-  // responses report here; streaming reports in an HTTP trailer, which the
-  // Workers runtime does not expose (see TESTING.md). Dollar settlement uses
-  // the key's billing counter instead (step 12), never this header, so one
-  // accountant covers streaming and non-streaming alike.
-  const usage = upstream.headers.get(USAGE_METRICS);
+  // ── 11. The usage header is relayed. Non-streaming responses report here;
+  // streaming reports in an HTTP trailer, which the Workers runtime does not
+  // expose (see TESTING.md). For keyed callers it is telemetry only: dollar
+  // settlement uses the key's billing counter (step 12), so one accountant
+  // covers streaming and non-streaming alike. Campus Pass shares one key, so
+  // there its `cost_usd` is the request's cost (step 12).
+  //
+  // On Campus Pass, and whatever the allowance flag, the cached and uncached
+  // prompt-token counts are removed before relaying. Campus Pass callers
+  // share one Tinfoil credential, so callers without a `user_cache_secret`
+  // share a prefix-cache namespace, and the exact cached count would confirm
+  // another caller's guessed prompt prefix (fv/evidence/2026-11-29-tinfoil-
+  // state-audit.md, recommendation 3). Keyed callers keep them as a cache
+  // diagnostic. Timing still leaks; this is no defense against BayLeaf itself.
+  const usage = rawUsage && auth.isCampusMode ? withoutCacheCounts(rawUsage) : rawUsage;
 
   // ── 11b. Relay the response bytes unchanged.
   //
@@ -797,12 +819,23 @@ sealedRoutes.post('/v1/*', async (c) => {
 
   // ── 12. Settle after the ciphertext finishes or is cancelled. The body is
   // piped through an identity stream, unread; headers are copied unchanged.
-  // Without a lease (allowances off, Campus Pass) the response is as before.
-  return settleOnCompletion(c, lease, new Response(upstream.body, {
-    status: upstream.status,
-    headers: responseHeaders,
-  }), () => serverKey);
+  // Keyed callers settle by billing counter; Campus Pass is charged the
+  // header's `cost_usd`, or a marked estimate when a stream hides it. Without
+  // a lease (allowances off) the response is as before.
+  const relayed = new Response(upstream.body, { status: upstream.status, headers: responseHeaders });
+  if (campusLease) return settleCampusSealed(c, campusLease, relayed, campusSealedCost(c.env, upstream.ok, rawUsage));
+  return settleOnCompletion(c, lease, relayed, () => serverKey);
 });
+
+/** Usage-header fields never relayed to Campus Pass callers (step 11). */
+const CACHE_COUNT_FIELDS = new Set(['cached_prompt_tokens', 'uncached_prompt_tokens']);
+
+/** The `key=value,...` usage header without its cache counts. */
+function withoutCacheCounts(header: string): string {
+  return header.split(',')
+    .filter(part => !CACHE_COUNT_FIELDS.has(part.split('=', 1)[0].trim().toLowerCase()))
+    .join(',');
+}
 
 /**
  * Explicit 405 for non-POST on the ciphertext route, so a misconfigured client

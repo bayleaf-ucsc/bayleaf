@@ -173,6 +173,40 @@ try {
     assert.equal(calls.length, 4, 'Provider cache expires');
   } finally { Date.now = now; }
 
+  // Dollar allowances on: the address meters are added (the counter field stays)
+  // and decide quota_exhausted; inspection only ever sends a read-only op.
+  const ops = [];
+  let week = { id: '2026-12-07', usd: 1.5, estimated_usd: 0.02 };
+  const metered = (extra = {}) => ({ ...env(), ALLOWANCES_ENABLED: 'true', ACCOUNT_SESSION_USD: '7.50', ACCOUNT_WEEKLY_USD: '25',
+    INFERENCE_CONCURRENCY: '4', CAMPUS_WEEKLY_USD: '4', CAMPUS_ALLOWANCE_SECRET: 'synthetic-campus-secret',
+    ACCOUNT_ALLOWANCES: { idFromName: name => name, get: name => ({ fetch: async (_url, init) => {
+      const op = JSON.parse(init.body); ops.push({ name, op: op.op });
+      return Response.json({ session: { start: null, usd: 0 }, week });
+    } }) }, ...extra });
+  report = await inspect(metered());
+  assert.equal(report.inference.status, 'available');
+  assert.equal(report.quota.remaining, 73, 'The request counter field stays');
+  assert.deepEqual(report.meters.weekly, { unit: 'usd', used: 1.5, limit: 4, status: 'ok', resets_at: report.meters.weekly.resets_at });
+  assert.equal(report.meters.session.limit, 7.5, 'CAMPUS_SESSION_USD defaults to the account value');
+  assert.equal(report.estimated_usd, 0.02);
+  assert.deepEqual(ops.map(o => o.op), ['inspect']);
+  assert.match(ops[0].name, /^campus:[0-9a-f]{64}$/);
+  count = 100;
+  report = await inspect(metered());
+  assert.ok(!report.inference.reasons.includes('quota_exhausted'), 'The request counter no longer limits');
+  count = 27;
+  week = { id: '2026-12-07', usd: 4 };
+  report = await inspect(metered());
+  assert.equal(report.inference.status, 'unavailable');
+  assert.ok(report.inference.reasons.includes('quota_exhausted'));
+  assert.equal(report.estimated_usd, 0);
+  report = await inspect(metered({ CAMPUS_ALLOWANCE_SECRET: undefined }));
+  assert.equal(report.meters, null);
+  assert.ok(report.inference.reasons.includes('quota_unknown'));
+  report = await inspect(metered(), { 'CF-Connecting-IP': '203.0.113.1' });
+  assert.equal(report.meters, null, 'No meter is read off-campus');
+  assert.ok(!('meters' in await inspect(env())), 'Flag off: no meters field');
+
   const preflight = await worker.fetch(new Request('https://api.bayleaf.dev/v1/chat/completions', {
     method: 'OPTIONS', headers: { Origin: 'https://static.example',
       'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'content-type' },
@@ -187,7 +221,7 @@ try {
   const llms = await (await worker.fetch(new Request('https://api.bayleaf.dev/llms.txt'), env())).text();
   assert.ok(llms.includes('### Build browser apps with Campus Pass'));
   assert.ok(llms.includes('credentials: "omit"'));
-  console.log('PASS: Campus Pass states, trusted IPs, quotas, provider budgets, failures, cache, CORS, OpenAPI, and JS guidance');
+  console.log('PASS: Campus Pass states, trusted IPs, quotas, dollar meters, provider budgets, failures, cache, CORS, OpenAPI, and JS guidance');
 } finally {
   globalThis.fetch = realFetch;
 }
