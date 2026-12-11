@@ -13,13 +13,16 @@ caveats.
 > specifics have been blurred where appropriate, but the workflows, prompts,
 > and integrations are the ones people are using right now.
 
-> **Choosing between Chat and API:** Reach for
-> [BayLeaf Chat](https://chat.bayleaf.dev) when you want a quick,
-> mobile-friendly browser session, possibly with built-in toolkits like web
-> search, code sandbox, or Google Workspace. Reach for the
-> [BayLeaf API](https://api.bayleaf.dev) through a local coding-agent harness
-> when you need the agent to read files on your own computer or when you want
-> zero copies of the conversation stored on a BayLeaf service.
+> **Choosing a door:** Reach for [BayLeaf Chat](https://chat.bayleaf.dev) for a
+> quick, mobile-friendly browser session (with optional toolkits like web search,
+> code sandbox, or Google Workspace). Reach for
+> [BayLeaf Sandboxes](https://sandbox.bayleaf.dev) when you want a hosted browser
+> workspace (OpenCode Web, VS Code, JupyterLab, terminal) without installing
+> anything or exposing files on your own computer. Reach for the
+> [BayLeaf API](https://api.bayleaf.dev) through a desktop agent app like
+> [OpenChamber](https://openchamber.dev/) when you want the agent working on files
+> on your own computer and zero copies of the conversation stored on a BayLeaf
+> server.
 
 ## Faculty
 
@@ -67,10 +70,13 @@ attaching each one to the right team. In the same conversation you can then ask
 *"so, which teams still haven't submitted?"* or *"draft a Canvas announcement
 explaining the deprecation shuffle we just did."*
 
-> **Caveat:** BayLeaf is not currently approved to handle the kinds of student
-> data involved in this scenario. Use your judgment about whether the
-> speed-and-accuracy tradeoff is appropriate for your context, and read the
-> [privacy notice](PRIVACY.md) first.
+> **Caveat:** UCSC ITS reviewed BayLeaf and cleared it to handle data up to
+> [Protection Level 3 (P3)](https://its.ucsc.edu/get-support/it-guides/data-and-it-resource-classification/data-protection-levels/),
+> including student records at that level, but that is a security determination
+> rather than blanket permission for every use. You are responsible for ensuring
+> your workflow complies with FERPA and campus policy. Remember also that BayLeaf
+> Chat and your sandbox store data accessible to the sole operator; read the
+> [privacy notice](PRIVACY.md) before connecting student records.
 
 ## Students
 
@@ -80,12 +86,13 @@ You're writing a class assignment in Microsoft Word and want to cross-check
 your current draft against the rubric on Canvas. Your draft includes a personal
 story you're comfortable sharing with course staff but *not* with the BayLeaf
 administrator. Pasting the whole thing into a new Chat conversation would store
-a copy in BayLeaf's encrypted database. Is giving up that privacy the price of
+a copy in BayLeaf's database. Is giving up that privacy the price of
 getting early feedback?
 
-**With BayLeaf:** use the API instead of Chat. Pick a graphical coding-agent
-harness like [OpenChamber](https://openchamber.dev/) or
-[Goose](https://block.github.io/goose/) (a CLI harness like
+**With BayLeaf:** use the API instead of Chat. Pick a desktop agent app like
+[OpenChamber](https://openchamber.dev/) or
+[Goose](https://block.github.io/goose/) (they were built for programmers, but
+work just as well on a folder of drafts and rubrics; a CLI tool like
 [OpenCode](https://opencode.ai) or [Pi](https://pi.dev/) works too if you're
 comfortable in a terminal). In OpenChamber, connect BayLeaf with the
 [BayLeaf extension](https://api.bayleaf.dev/openchamber): one install button and

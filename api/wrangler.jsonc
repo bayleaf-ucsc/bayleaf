@@ -130,8 +130,8 @@
     // Before flipping to "true", confirm the account's institutional contract
     // coverage and ZDR posture, then update the active/disabled and data-flow
     // claims in PRIVACY.md, landing/index.html, api/RETENTION.md,
-    // politics/SECURITY.md, politics/FERPA.md, politics/HECVAT.md,
-    // politics/POSITION.md, and politics/RESEARCH.md. Google is not listed as
+    // politics/SECURITY.md, politics/FERPA.md, politics/HECVAT.md, and
+    // politics/POSITION.md. Google is not listed as
     // an active subprocessor while this lane is off.
     "VERTEX_ENABLED": "false",
     "GCP_PROJECT_ID": "bayleafchat",
@@ -178,8 +178,8 @@
     //   4. Add AWS to PRIVACY.md subprocessors and update the
     //      active/disabled, account-coverage, and data-flow claims in
     //      landing/index.html, api/RETENTION.md, politics/SECURITY.md,
-    //      politics/FERPA.md, politics/HECVAT.md, politics/DEPENDENCIES.md,
-    //      politics/POSITION.md, and politics/RESEARCH.md.
+    //      politics/FERPA.md, politics/HECVAT.md, politics/DEPENDENCIES.md, and
+    //      politics/POSITION.md.
     "BEDROCK_ENABLED": "false",
 
     // BayLeaf Sealed — attested confidential-inference lane (issue #55).

@@ -6,10 +6,10 @@ breaks if they change terms, and how fast we can switch. The framework is drawn 
 Audre Lorde's question (are these the master's tools?), applied as dependency
 analysis rather than rhetorical flourish.
 
-Honest answer up front: BayLeaf's answer to the
-[dependency ratchet](README.md#what-we-are-playing-against) is not "no dependencies"
-but *legible* dependencies with explicit exit paths. That is not liberation, but it
-is better than a procurement contract with a 5-year renewal and no exit clause.
+Honest answer up front: BayLeaf's answer to vendor lock-in (see
+[POSITION.md](POSITION.md)) is not "no dependencies" but *legible* dependencies
+with explicit exit paths. That is not liberation, but it is better than a
+procurement contract with a 5-year renewal and no exit clause.
 
 ## Full stack
 
@@ -32,8 +32,8 @@ is better than a procurement contract with a 5-year renewal and no exit clause.
 ## Structural observations
 
 **The inference stack now has two layers of indirection.** The dependency table above
-separates *gateway* (OpenRouter, Agent Router) from *provider* (DeepInfra,
-SDSC/NRP, etc.). These are different kinds of dependency with different political
+separates *gateway* (OpenRouter, Agent Router) from *provider* (commercial upstream
+hosts, SDSC/NRP, etc.). These are different kinds of dependency with different political
 profiles and different exit paths. OpenRouter is a commercial gateway that multiplexes
 across commercial providers. NRP runs what its documentation calls Envoy AI Gateway
 (the project is now [Agent Router](https://theagentrouter.ai/)) in front of
@@ -57,10 +57,9 @@ not erase the retention policy of the service operating the gateway or of its do
 providers.
 
 **SDSC/NRP is a provider-layer alternative, not a gateway-layer one.** The right
-analogy: NRP is to DeepInfra as Agent Router is to OpenRouter's routing layer. NRP
-replaces a specific commercial inference provider with institutional GPU capacity.
-Agent Router replaces gateway software, but not OpenRouter's provider relationships and
-commercial aggregation. Both substitutions are architecturally available; the current
+analogy: NRP replaces a commercial inference host with institutional GPU capacity,
+while Agent Router replaces gateway software (not OpenRouter's provider relationships and
+commercial aggregation). Both substitutions are architecturally available; the current
 NRP service is not policy-compatible while its acceptable use policy excludes protected
 data. Researchers can still use NRP directly for work that stays within that policy.
 
@@ -112,7 +111,6 @@ empirical.
 **Environmental cost is unaccounted.** The multi-model architecture diffuses GPU
 usage across providers behind an abstraction layer. This makes environmental impact
 harder to measure, not easier. For a project whose user research identified
-environmental cost as a top student concern, this is a notable gap. NRP's inference
-runs on shared research infrastructure that would be powered regardless (the marginal
-environmental cost of BayLeaf's queries against NRP is near zero), but this framing
-deserves scrutiny rather than comfort.
+environmental cost as a top student concern, this is a notable gap. Even if a future
+institutional path ran on shared research clusters (like NRP, currently disabled for
+policy reasons), marginal-cost arguments deserve scrutiny rather than comfort.
