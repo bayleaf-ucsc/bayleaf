@@ -13,7 +13,8 @@
  * nothing is estimated in advance. After its response body finishes or is
  * cancelled, the Worker reads the provider key's lifetime spend counter and the
  * account debits the change since its stored reading (the key's settlement
- * cursor). Both backends draw on the same meters:
+ * cursor) to the week and session the request was admitted in, never to a
+ * later one. Both backends draw on the same meters:
  *
  * - OpenRouter: `GET /auth/key`, `data.usage`, in USD.
  * - Tinfoil (Sealed): `POST /api/billing/usage/key?time=all`, read with the
@@ -146,14 +147,35 @@ type Op =
   | { op: 'admit'; now: number; keyHash: string | null; limits: Limits; expiresAt?: number }
   | { op: 'baseline'; keyHash: string; reading: number }
   | { op: 'release'; lease: string }
-  /** `perUsd`: reading units per dollar (1 for OpenRouter, 1e9 for Tinfoil). */
-  | { op: 'settle'; now: number; keyHash: string; reading: number | null; perUsd: number }
+  /**
+   * `perUsd`: reading units per dollar (1 for OpenRouter, 1e9 for Tinfoil).
+   * `admitted`: the windows the settling request was admitted in; absent for
+   * a heal's settle-before-delete, which charges the current windows.
+   */
+  | { op: 'settle'; now: number; keyHash: string; reading: number | null; perUsd: number; admitted?: Admitted }
   /**
    * Charge a known per-request cost (Campus Pass) to the windows the request
    * was admitted in (`week`, `sessionStart`); `estimated` marks a fixed estimate.
    */
   | { op: 'debit'; now: number; usd: number; estimated: boolean; week: string; sessionStart: number | null }
   | { op: 'inspect'; now: number };
+
+/** The week and session (start, or null) a request was admitted in. */
+interface Admitted { week: string; sessionStart: number | null }
+
+/**
+ * Add a debit to the windows a request was admitted in: the admission week if
+ * it is still the stored week, and the admitting session only while it is
+ * still the open one. A later week or session is never charged.
+ */
+function charge(s: MeterState, now: number, usd: number, admitted: Admitted) {
+  if (s.week.id !== admitted.week) return 0;
+  s.week.usd = round(s.week.usd + usd);
+  const { sessionStart } = admitted;
+  if (sessionStart !== null && s.session.start === sessionStart && now < sessionStart + SESSION_MS)
+    s.session.usd = round(s.session.usd + usd);
+  return usd;
+}
 
 export type Rejection = { meter: 'session' | 'weekly'; resets_at: number } | { meter: 'concurrency' };
 
@@ -233,12 +255,8 @@ export class AccountAllowance {
       // charge once the object is gone (its week is over and erased).
       const { now, usd, estimated, week, sessionStart } = body;
       if (!stored || s.week.id !== week) return Response.json({ debit: 0 });
-      const debit = Number.isFinite(usd) && usd > 0 ? usd : 0;
-      s.week.usd = round(s.week.usd + debit);
+      const debit = charge(s, now, Number.isFinite(usd) && usd > 0 ? usd : 0, { week, sessionStart });
       if (estimated) s.week.estimated_usd = round((s.week.estimated_usd ?? 0) + debit);
-      // The admitting session, if still open; a later session is never charged.
-      if (sessionStart !== null && s.session.start === sessionStart && now < sessionStart + SESSION_MS)
-        s.session.usd = round(s.session.usd + debit);
       await this.state.storage.put('state', s);
       return Response.json({ debit });
     }
@@ -260,17 +278,20 @@ export class AccountAllowance {
     }
     if (body.op === 'settle') {
       const { now, keyHash, reading, perUsd } = body;
-      roll(s, now);
+      // With an admission, never roll, as for `debit`: a request ending after
+      // Monday 00:00 or after its session closed must not be charged to the
+      // windows that replaced them. A settle-before-delete has no admission
+      // and charges the current windows (a settlement never opens a session).
+      if (!body.admitted) roll(s, now);
+      const admitted = body.admitted ?? { week: s.week.id, sessionStart: s.session.start };
       let debit = 0;
       if (reading !== null) {
         const cursor = s.cursors[keyHash];
         if (cursor === undefined) this.setCursor(s, keyHash, reading);
         else if (reading > cursor) {
-          debit = (reading - cursor) / (perUsd > 0 ? perUsd : 1);
+          // The cursor moves whatever is charged: spend is never debited twice.
           this.setCursor(s, keyHash, reading);
-          s.week.usd = round(s.week.usd + debit);
-          // The session is charged only while open; a settlement never opens one.
-          if (s.session.start !== null) s.session.usd = round(s.session.usd + debit);
+          debit = charge(s, now, (reading - cursor) / (perUsd > 0 ? perUsd : 1), admitted);
         }
       }
       await this.state.storage.put('state', s);
@@ -371,8 +392,8 @@ function rejectionResponse(
     429, { ...headers, 'Retry-After': String(Math.max(1, Math.ceil((rejection.resets_at - now) / 1000))) });
 }
 
-/** An admitted request's handle for settlement. */
-export interface AllowanceLease { email: string; lease: string; backend: MeteredBackend }
+/** An admitted request's handle for settlement, with the windows it was admitted in. */
+export interface AllowanceLease { email: string; lease: string; backend: MeteredBackend; admitted: Admitted }
 
 /**
  * Whether this caller's inference draws on the account meters. Campus Pass
@@ -393,8 +414,8 @@ async function admit(
     message: 'Usage allowances are temporarily unavailable. This is a BayLeaf-side problem; please retry shortly.', ...lane } }, 503);
   if (!limits || !c.env.ACCOUNT_ALLOWANCES) return unavailable();
   const email = auth.userKeyRow!.email, hash = await keyHash(secret, backend), now = Date.now();
-  const admitted = await call<{ lease?: string; needsBaseline?: boolean; rejection?: Rejection }>(
-    c.env, email, { op: 'admit', now, keyHash: hash, limits });
+  const admitted = await call<{ lease?: string; needsBaseline?: boolean; rejection?: Rejection;
+    week?: string; sessionStart?: number | null }>(c.env, email, { op: 'admit', now, keyHash: hash, limits });
   if (!admitted) return unavailable();
   if (admitted.rejection) return rejectionResponse(c, auth, admitted.rejection, limits, now, lane);
   if (admitted.needsBaseline) {
@@ -408,7 +429,7 @@ async function admit(
       return unavailable();
     }
   }
-  return { email, lease: admitted.lease!, backend };
+  return { email, lease: admitted.lease!, backend, admitted: { week: admitted.week!, sessionStart: admitted.sessionStart ?? null } };
 }
 
 /**
@@ -442,15 +463,17 @@ function settleDelay(env: Bindings, backend: MeteredBackend): number {
   return raw && Number.isFinite(parsed) && parsed >= 0 ? parsed : SETTLE_DELAY_MS[backend];
 }
 
-async function settleReading(env: Bindings, email: string, backend: MeteredBackend, secret: string, reading: number | null) {
-  await call(env, email, { op: 'settle', now: Date.now(), keyHash: await keyHash(secret, backend), reading, perUsd: PER_USD[backend] });
+async function settleReading(
+  env: Bindings, email: string, backend: MeteredBackend, secret: string, reading: number | null, admitted?: Admitted,
+) {
+  await call(env, email, { op: 'settle', now: Date.now(), keyHash: await keyHash(secret, backend), reading, perUsd: PER_USD[backend], admitted });
 }
 
 async function settle(env: Bindings, lease: AllowanceLease, secret: string) {
   await call(env, lease.email, { op: 'release', lease: lease.lease });
   const delayMs = settleDelay(env, lease.backend);
   if (delayMs > 0) await new Promise(resolve => setTimeout(resolve, delayMs));
-  await settleReading(env, lease.email, lease.backend, secret, await readCounter(env, lease.backend, secret));
+  await settleReading(env, lease.email, lease.backend, secret, await readCounter(env, lease.backend, secret), lease.admitted);
 }
 
 /**
