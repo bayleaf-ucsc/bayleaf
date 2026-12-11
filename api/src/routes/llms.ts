@@ -188,6 +188,29 @@ OpenChamber's own dialog; an agent should explain it and not try to click throug
 Terminal agents, OpenCode without OpenChamber and older OpenChamber versions use the
 ${bt}opencode auth login${bt} route below.
 
+### Which OpenCode is running
+
+Many people who set up BayLeaf years or months ago have more than one OpenCode on their
+computer. Before changing anything, find out which one serves the chat you are in:
+
+- **OpenChamber's built-in OpenCode.** OpenChamber Desktop runs its own copy of the
+  OpenCode server, updated with OpenChamber, by default. It is not the ${bt}opencode${bt}
+  command, and it can be a different version.
+- **The ${bt}opencode${bt} command** (installed with the curl script, Homebrew or npm).
+  ${bt}opencode --version${bt} reports this program only, never OpenChamber's built-in one.
+- **OpenChamber on the shared service.** With **Settings**, **General**, **OpenCode
+  Server**, **Use shared OpenCode service** on, OpenChamber uses the ${bt}opencode${bt}
+  command's background service (${bt}opencode serve --service${bt}) instead of its own copy.
+
+All of them read the same ${bt}~/.config/opencode/opencode.json${bt}, plugin entries and
+sign-ins, so a change made with the ${bt}opencode${bt} command also reaches OpenChamber after
+a restart. They do not share the program: a fix or failure seen in one may not happen in
+the other. With the BayLeaf extension, ${bt}bayleaf_doctor${bt} reports the version of the
+OpenCode it runs in. Earlier setups can also leave things behind: a terminal BayLeaf login
+(harmless next to the extension), the retired Sealed login, a hand-written
+${bt}bayleaf-sealed${bt} provider or several ${bt}opencode-tinfoil${bt} entries. The doctor
+names each one it finds; remove only what it, or the person, identifies.
+
 ### OpenCode login from a terminal
 
 Use this route for OpenCode in a terminal and OpenChamber older than
@@ -374,8 +397,14 @@ and stop if any check below fails. Do not choose another version, package, URL o
 ${bt}tinfoil${bt} setting than these, and never add ${bt}configRepo${bt} or ${bt}enclaveURL${bt}:
 they decide which enclave the verifier accepts.
 
-0. **Check the OpenCode version.** Sealed needs OpenCode 2.4.5 or later. OpenChamber
-   bundles its own OpenCode, which can be older; the extension's doctor reports it.
+0. **Check which OpenCode runs** (see [Which OpenCode is running](#which-opencode-is-running)).
+   Sealed needs OpenCode 2.4.5 or later. **Known issue
+   ([#193](https://github.com/bayleaf-ucsc/bayleaf/issues/193)):** ${SEALED_PLUGIN} does not
+   yet work on OpenChamber's built-in OpenCode. Sealed models are listed, but every request
+   fails with ${bt}Invalid bayleaf-sealed-remote/chat-completions stream event${bt}. Until a
+   fixed release, use OpenChamber's shared service: install or update the ${bt}opencode${bt}
+   command (2.4.5 or later), turn on **Settings**, **General**, **OpenCode Server**, **Use
+   shared OpenCode service**, and test again. Nothing is sent unencrypted when it fails.
 1. **Check the release.** In a new empty directory, run
    ${bt}npm install ${SEALED_PLUGIN}${bt} then ${bt}npm audit signatures${bt}; it must report
    verified attestations. Its provenance names

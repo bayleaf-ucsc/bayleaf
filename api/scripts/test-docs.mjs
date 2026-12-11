@@ -151,7 +151,7 @@ try {
       { name: 'bayleaf-platform', version: '9-inboxes-rooms', files: ['bayleaf-platform.md'] },
       { name: 'bayleaf-inboxes', version: '5', files: ['bayleaf-inboxes.md'] },
       { name: 'bayleaf-rooms', version: '2', files: ['bayleaf-rooms.md'] },
-      { name: 'bayleaf-sealed', version: '1', files: ['bayleaf-sealed.md'] },
+      { name: 'bayleaf-sealed', version: '2', files: ['bayleaf-sealed.md'] },
     ]);
     const roomSkill = await (await get(catalogBase + 'bayleaf-rooms/bayleaf-rooms.md')).text();
     assert.match(roomSkill, /^---\nname: bayleaf-rooms\ndescription: .+\n---\n/);
