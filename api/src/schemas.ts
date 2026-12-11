@@ -83,6 +83,17 @@ export const UsageResponseSchema = z.object({
     limit: z.number().nullable(), remaining: z.number().nullable(),
     resets_at: z.iso.datetime().nullable(),
   })),
+  meters: z.object({
+    session: z.object({
+      unit: z.literal('usd'), used: z.number(), limit: z.number(), status: z.enum(['ok', 'exhausted']),
+      started_at: z.iso.datetime().nullable().describe('Null when no session is open; the next admitted request opens one.'),
+      resets_at: z.iso.datetime().nullable(),
+    }).describe('5-hour window opened by the first admitted request.'),
+    weekly: z.object({
+      unit: z.literal('usd'), used: z.number(), limit: z.number(), status: z.enum(['ok', 'exhausted']),
+      resets_at: z.iso.datetime().describe('Next Monday 00:00 America/Los_Angeles.'),
+    }),
+  }).nullable().optional().describe('BayLeaf-enforced dollar allowances for keyed standard inference, present only when enabled; null when unavailable. Costs are settled after each response ends, so meters may trail by a few seconds and can exceed their limit.'),
 }).openapi('UsageResponse');
 
 export const WhoamiResponseSchema = z.object({

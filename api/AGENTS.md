@@ -120,6 +120,8 @@ src/
   tinfoil.ts            Tinfoil admin primitives (createTinfoilKey, deleteTinfoilKey, sanitizeTinfoilKeyName)
   provision.ts          Row + per-backend key lifecycle: getActiveRow, provisionToken, ensureUserRow,
                         ensureBackendKey, healBackendKey, resolveOrKeyInfo
+  allowances.ts         Dollar session/weekly meters for keyed standard inference (issue #194; AccountAllowance DO;
+                        off unless ALLOWANCES_ENABLED; `npm run test:allowances`)
   daytona.ts            Daytona sandbox API client (lifecycle, exec, file ops)
   web.ts                Web search and page fetch clients (Tavily Search + Tavily Extract)
   hfRegistry.ts         HF artifact gateway: approved-release registry, lookup, registryProblems()
@@ -153,7 +155,7 @@ src/
     wellknown.ts        Standard OpenCode discovery and remote config; tombstones for the retired Sealed login; /sealed/catalog
 migrations/             D1 schema, applied in order (0001 user_keys … 0010 preview access policy)
 scripts/
-  spend-limits.mjs      Operator tool: adjust OR-side daily caps by roster or by current cap
+  spend-limits.mjs      Operator tool: adjust OR-side caps (--reset=daily/weekly/monthly) by roster or current cap
   harness-sealed.py     Sealed lane conformance suite (needs wrangler dev over HTTPS; see TESTING.md)
   harness-sealed-attestation.py  Serves mutated attestation bundles; asserts the client refuses all of them
   hf-release.mjs        Operator tool: author an HF release's file inventory and hashes from a pinned commit

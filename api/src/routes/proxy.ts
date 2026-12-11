@@ -15,11 +15,12 @@ import { proxy } from 'hono/proxy';
 import type { AppEnv } from '../types';
 import { OPENROUTER_API, BEDROCK_MANTLE_API, VERTEX_MODELS, isVertexEnabled, isBedrockEnabled, altBackend, ALT_BACKENDS, isBackendEnabled } from '../constants';
 import { resolveAuth, type AuthResult } from '../utils/auth';
-import { explainStandardAllowance, resolveBackendCredential, sendWithHeal } from '../utils/backend';
+import { explainStandardAllowance, resolveBackendCredential, sendWithHeal, type BackendCredentialHandle } from '../utils/backend';
 import { getGCPAccessToken } from '../utils/gcp';
 import { campusAllowanceMessage, checkAndIncrement, inspectCounter, parseLimit } from '../utils/campusRpd';
 import { checkOpenWeightModel, hasPublishedWeights, openRouterSlug } from '../openWeight';
 import { enforceGrantModel, requireScope } from '../grants';
+import { admitStandard, settleAfterFailure, settleOnCompletion } from '../allowances';
 import { fetchBedrockModels, supportsOpenRouterOperation, supportsOpenRouterModels } from '../standardModels';
 import {
   ChatCompletionRequestSchema,
@@ -190,6 +191,30 @@ async function enforceTextFallbacks(c: Context<AppEnv>, body: Record<string, unk
   return null;
 }
 
+/**
+ * Forward keyed OpenRouter inference under the account's dollar allowance
+ * (src/allowances.ts; a no-op unless ALLOWANCES_ENABLED). Admission happens
+ * after every policy check, so a refused request never takes a lease; the
+ * response is settled after its body ends, against whichever key served it.
+ */
+export async function sendMetered(
+  c: Context<AppEnv>, auth: AuthResult, cred: BackendCredentialHandle,
+  send: (secret: string) => Promise<Response>, heal = true,
+): Promise<Response> {
+  const lease = await admitStandard(c, auth, cred.secret);
+  if (lease instanceof Response) return lease;
+  let used = cred.secret;
+  const tracked = (secret: string) => { used = secret; return send(secret); };
+  let response: Response;
+  try {
+    response = heal ? await sendWithHeal(cred, c.env, tracked) : await tracked(cred.secret);
+  } catch (error) {
+    settleAfterFailure(c, lease, used);
+    throw error;
+  }
+  return settleOnCompletion(c, lease, response, () => used);
+}
+
 /** Forward a modified JSON body to OpenRouter and return the response. */
 async function forwardJson(
   url: string,
@@ -295,7 +320,7 @@ proxyRoutes.openapi(responsesRoute, async (c) => {
   const cred = await resolveBackendCredential(auth, 'openrouter', c.env);
   if (!cred) return upstreamCredentialUnavailable(c) as any;
 
-  const response = await sendWithHeal(cred, c.env, (secret) =>
+  const response = await sendMetered(c, auth, cred, (secret) =>
     forwardJson(`${OPENROUTER_API}/responses`, `Bearer ${secret}`, body));
   return explainStandardAllowance(response, auth) as any;
 }, (result, c) => {
@@ -449,7 +474,7 @@ proxyRoutes.openapi(chatCompletionsRoute, async (c) => {
     const cred = await resolveBackendCredential(auth, 'openrouter', c.env);
     if (!cred) return upstreamCredentialUnavailable(c) as any;
 
-    const response = await sendWithHeal(cred, c.env, (secret) =>
+    const response = await sendMetered(c, auth, cred, (secret) =>
       forwardJson(`${OPENROUTER_API}/chat/completions`, `Bearer ${secret}`, body));
     return explainStandardAllowance(response, auth) as any;
   }
@@ -778,7 +803,8 @@ async function handleProxy(c: Context<AppEnv>): Promise<Response> {
     // cap from spend-limits.mjs. A truly dead key surfaces as 401 here and is
     // healed by the next fixed-path route (/chat/completions, /responses,
     // /decisions).
-    const response = await forwardJson(openRouterUrl, `Bearer ${cred.secret}`, body);
+    const response = await sendMetered(c, auth, cred,
+      (secret) => forwardJson(openRouterUrl, `Bearer ${secret}`, body), false);
     return explainStandardAllowance(response, auth);
   }
 

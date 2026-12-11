@@ -5,13 +5,13 @@ import { HTTPException } from 'hono/http-exception';
 import type { AppEnv } from '../types';
 import { DecisionRequestSchema, DecisionResponseSchema, ApiErrorSchema } from '../schemas';
 import { resolveAuth } from '../utils/auth';
-import { explainStandardAllowance, resolveBackendCredential, sendWithHeal } from '../utils/backend';
+import { explainStandardAllowance, resolveBackendCredential } from '../utils/backend';
 import { enforceGrantModel, requireScope } from '../grants';
 import { standardModelId, supportsOpenRouterOperation } from '../standardModels';
 import { checkOpenWeightModel } from '../openWeight';
 import { ALT_BACKENDS, isBackendEnabled } from '../constants';
 import { prepareDecisionMedia, supportsDecisionMedia } from '../decisionMedia';
-import { enforceCampusRpd, upstreamCredentialUnavailable } from './proxy';
+import { enforceCampusRpd, sendMetered, upstreamCredentialUnavailable } from './proxy';
 
 export const decisionsRoutes = new OpenAPIHono<AppEnv>();
 // Avoid the application error handler logging provider/parser exceptions.
@@ -60,12 +60,14 @@ decisionsRoutes.openapi(createRoute({
   // Allowlisted body and headers: never forward caller tracing/identity or media by accident.
   const payload = { model: id.slice(11), state: media.state, questions: body.questions,
     provider: { ...media.provider, data_collection: 'deny', zdr: true } };
-  const response = await sendWithHeal(credential, c.env, secret => fetch('https://openrouter.ai/api/alpha/decisions', {
+  const response = await sendMetered(c, auth, credential, secret => fetch('https://openrouter.ai/api/alpha/decisions', {
     method: 'POST', redirect: 'manual', headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   }));
-  if (response.status >= 300 && response.status < 400)
+  if (response.status >= 300 && response.status < 400) {
+    void response.body?.cancel(); // Ends the metered pipe so settlement runs now.
     return c.json({ error: { code: 502, message: 'Unexpected upstream redirect.' } }, 502) as any;
+  }
   const explained = await explainStandardAllowance(response, auth);
   if (explained !== response) return explained as any;
   if (!response.ok) return new Response(response.body, { status: response.status,

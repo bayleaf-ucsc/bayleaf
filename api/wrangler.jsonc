@@ -25,12 +25,16 @@
   "durable_objects": {
     "bindings": [
       { "name": "PREVIEW_CONNECTIONS", "class_name": "PreviewConnections" },
-      { "name": "SANDBOX_BROWSER", "class_name": "SandboxBrowser" }
+      { "name": "SANDBOX_BROWSER", "class_name": "SandboxBrowser" },
+      // Per-account dollar meters (issue #194). Holds dollars, window times,
+      // lease ids and hashed provider-key counter readings; never content.
+      { "name": "ACCOUNT_ALLOWANCES", "class_name": "AccountAllowance" }
     ]
   },
   "migrations": [
     { "tag": "preview-connections-v1", "new_sqlite_classes": ["PreviewConnections"] },
-    { "tag": "sandbox-browser-v1", "new_sqlite_classes": ["SandboxBrowser"] }
+    { "tag": "sandbox-browser-v1", "new_sqlite_classes": ["SandboxBrowser"] },
+    { "tag": "account-allowance-v1", "new_sqlite_classes": ["AccountAllowance"] }
   ],
 
   // D1 database for proxy key mappings
@@ -237,6 +241,16 @@
     // than a resetting budget; BayLeaf owns the daily policy at the API layer.
     "SEALED_RPD_LIMIT": "500",
 
+
+    // Dollar allowances for keyed standard inference (issue #194, part 1).
+    // Off unless exactly "true". Values are uncalibrated placeholders. Before
+    // enabling, read the rollout steps in the PR: SPENDING_LIMIT_* below stays
+    // a daily OpenRouter cap until the meter is on, then becomes a weekly
+    // circuit breaker of about 2x ACCOUNT_WEEKLY_USD.
+    "ALLOWANCES_ENABLED": "false",
+    "ACCOUNT_SESSION_USD": "7.50",
+    "ACCOUNT_WEEKLY_USD": "25",
+    "INFERENCE_CONCURRENCY": "4",
 
     "SPENDING_LIMIT_DOLLARS": "5.0",
     "SPENDING_LIMIT_RESET": "daily",
