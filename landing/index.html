@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>BayLeaf</title>
-    <meta name="description" content="A collaborative, situated counterplatform for Generative AI at UC Santa Cruz: chat and API services for students, faculty, and staff, operated by a faculty member.">
+    <meta name="description" content="A collaborative, situated counterplatform for Generative AI at UC Santa Cruz: chat, sandbox, and API services for students, faculty, and staff, operated by a faculty member.">
     <link rel="canonical" href="https://bayleaf.dev/">
     <link rel="describedby" href="/llms.txt">
     <link rel="stylesheet" href="style.css">
@@ -16,7 +16,7 @@
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="BayLeaf">
     <meta property="og:title" content="BayLeaf">
-    <meta property="og:description" content="A collaborative, situated counterplatform for Generative AI at UC Santa Cruz: chat and API services for students, faculty, and staff.">
+    <meta property="og:description" content="A collaborative, situated counterplatform for Generative AI at UC Santa Cruz: chat, sandbox, and API services for students, faculty, and staff.">
     <meta property="og:url" content="https://bayleaf.dev/">
     <meta property="og:image" content="https://bayleaf.dev/images/og-card.png">
     <meta property="og:image:width" content="1200">
@@ -45,17 +45,48 @@
 
     <h2>About BayLeaf</h2>
     <p>
-        BayLeaf provides chat and API services for UCSC students, faculty, and staff.
+        BayLeaf gives UCSC students, faculty, and staff free chat, hosted sandbox, and API
+        services without locking them into a vendor's app.
         <a href="mailto:amsmith@ucsc.edu">Adam Smith</a>, a faculty member in Computational
-        Media, operates it to demonstrate a campus alternative: buy inference for
-        open-weight models from commodity providers and access it through independently
-        chosen, open-source apps.
+        Media, runs it to show what a campus alternative looks like: buy inference for
+        open-weight models from commodity providers and connect it to open-source tools
+        people choose themselves.
     </p>
 
+    <ul>
+        <li>
+            <strong><a href="https://chat.bayleaf.dev/">BayLeaf Chat</a></strong> is
+            browser chat (running Open WebUI) for everyday questions, course-specific
+            agents, and optional toolkits like web search, Google Workspace, and a code
+            sandbox. Everyone starts with the general-purpose <strong>Basic</strong> agent
+            and <strong>Help</strong> (ask it about BayLeaf or redeem course invite codes).
+        </li>
+        <li>
+            <strong><a href="https://sandbox.bayleaf.dev/">BayLeaf Sandboxes</a></strong> gives
+            you a private, persistent Linux workspace in the browser (backed by
+            <a href="https://www.daytona.io/">Daytona</a>), with launchers for OpenCode Web,
+            VS Code, JupyterLab, a file browser, a terminal, and a hosted desktop. Use it to
+            run code or try agents that edit files and run programs without installing software
+            or letting them touch files on your own computer.
+        </li>
+        <li>
+            <strong><a href="https://api.bayleaf.dev">BayLeaf API</a></strong> is mainly for
+            running desktop agent apps like OpenChamber on your own computer: apps built for
+            programmers that turn out to be just as useful on folders of notes, syllabi,
+            spreadsheets, or manuscripts, while keeping your chat history off campus servers.
+            It provides free open-weight inference (plus encrypted Sealed inference and
+            <a href="https://tavily.com/">Tavily</a> web search and page extraction) for scripts
+            and CLI tools too, keyless on the UCSC campus network (<code>169.233.x.x</code>)
+            or with a self-issued key off campus.
+        </li>
+    </ul>
+
     <p>
-        For concrete recipes (chasing down a half-heard funding lead, rescuing a
-        misconfigured Canvas assignment, drafting a workflow doc from scattered
-        emails), see the <a href="https://github.com/bayleaf-ucsc/bayleaf/blob/main/USE-CASES.md">use cases</a> page.
+        The <a href="https://github.com/bayleaf-ucsc/bayleaf/blob/main/GETTING-STARTED.md">getting started guide</a>
+        walks through logging in, toolkits, and desktop setup. For concrete recipes (chasing
+        down a half-heard funding lead, rescuing a misconfigured Canvas assignment, drafting
+        a workflow doc from scattered emails), see the
+        <a href="https://github.com/bayleaf-ucsc/bayleaf/blob/main/USE-CASES.md">use cases</a> page.
     </p>
 
     <figure class="lecture-embed">
@@ -123,14 +154,17 @@
                         but you have to trust our written agreements that we don't save your data
                         for future use.
                     </li>
-                    <!-- Original fragment completed per Adam 2026-09-09; revise in your voice. -->
                     <li>
                         In the sealed inference route of the BayLeaf API, your data is encrypted
-                        end-to-end in a way that neither the BayLeaf operator nor the inference
-                        provider can decrypt it: only the specific, attested server can decrypt it,
-                        and only you can decode the reply it encrypts.
+                        end-to-end before it reaches BayLeaf: only the specific, attested server
+                        can decrypt your model choice and request, and only you can decode the
+                        reply. Sealed never falls back to plaintext.
                     </li>
                 </ul>
+                <p>
+                    Files in your BayLeaf Sandbox follow the same rule as Chat: visible to you
+                    and the sole operator, and permanently removed if you delete the sandbox.
+                </p>
             </div>
         </details>
         <details name="faq">
@@ -141,7 +175,8 @@
                     unlimited. In BayLeaf Chat, your conversations with the Basic agent are
                     subject to rate limits (e.g. messages per minute/hour/day) and depth limits
                     (e.g. size of assistant reply as a function of the number of conversation
-                    turns). In the BayLeaf API, your activity is subject to a daily spending limit
+                    turns, so many short chats on distinct topics work better than one long
+                    thread). In the BayLeaf API, your activity is subject to a daily spending limit
                     (allowing more usage of cheaper models). If your usage pattern outgrows these
                     free limits, we can recommend outside low-cost subscription and/or
                     pay-per-usage services that provide privacy equivalent to BayLeaf.
@@ -194,7 +229,7 @@
                 <!-- current-models:start -->
                 <p>
                     The deployed site generates the current Basic model and standard API recommendation
-                    from BayLeaf’s configuration files, refreshed daily and when site changes are
+                    from BayLeaf's configuration files, refreshed daily and when site changes are
                     published. See the
                     <a href="https://github.com/bayleaf-ucsc/bayleaf/blob/main/chat/models/basic/model.json">Basic configuration</a>
                     and <a href="https://github.com/bayleaf-ucsc/bayleaf/blob/main/api/wrangler.jsonc">API configuration</a>
@@ -211,8 +246,9 @@
                     used to access almost <a href="https://openrouter.ai/models">any model
                     available through OpenRouter</a>, under the condition that it is an open-weight
                     model being served by a zero data retention (ZDR) provider. These conditions
-                    are enforced programmatically, so the available model catalog can shift from
-                    day to day without intervention or direct oversight from the BayLeaf operator.
+                    are enforced programmatically (requests fail closed if eligibility cannot be
+                    verified), so the available model catalog can shift from day to day without
+                    intervention or direct oversight from the BayLeaf operator.
                     On the extreme side for privacy and autonomy, we can help you set up local
                     inference on your personal devices.
                 </p>
@@ -252,13 +288,13 @@
             <summary><h3>Is there an equivalent of the Claude Cowork or ChatGPT desktop app for BayLeaf? How about Claude Code or Codex?</h3></summary>
             <div class="faq__answer">
                 <p>
-                    Yes, but it is not a BayLeaf-specific app. We can help you install the
-                    OpenChamber desktop app (based on the lower level OpenCode agent harness) and
-                    connect it to the BayLeaf API for free inference. Or you can connect it to
-                    other services. Meanwhile, many of the productivity features of those
-                    commercial apps are available inside of BayLeaf Chat when you enable the Code
-                    Sandbox toolkit. You don't need to give up access to your personal files for
-                    most tasks.
+                    Yes, and it is not just for programmers. We can help you install the
+                    OpenChamber desktop app (built on the OpenCode agent harness) and connect it
+                    to the BayLeaf API for free inference, whether you are working with course
+                    materials, writing, spreadsheets, or code. Or you can connect it to other
+                    services. Meanwhile, many of the same workflows work inside BayLeaf Chat when
+                    you enable the Code Sandbox toolkit, or inside BayLeaf Sandboxes, without
+                    giving an agent access to files on your personal computer.
                 </p>
             </div>
         </details>
@@ -281,15 +317,18 @@
             </div>
         </details>
         <details name="faq">
-            <summary><h3>Does BayLeaf connect to the Canvas LMS? (And how about GMail and other campus-related cloud services?)</h3></summary>
+            <summary><h3>Does BayLeaf connect to the Canvas LMS? (And how about Gmail and other campus-related cloud services?)</h3></summary>
             <div class="faq__answer">
                 <p>
-                    Not automatically, but you can set it up. If you can get yourself a Canvas
-                    Access Token, your agent (running code on your computer or in a BayLeaf-provided
-                    sandbox) can access and manipulate Canvas on your behalf. A similar strategy is
-                    possible for GMail and other campus-related cloud services. Ask your agent for
-                    help setting it up, but be ready to accept responsibility for anything it does
-                    on your behalf.
+                    Not automatically, but you can set it up. With a Canvas access token and the
+                    <a href="https://github.com/dbosk/canvaslms"><code>canvaslms</code></a> CLI,
+                    your agent (running on your computer or in a BayLeaf sandbox) can read and
+                    manage courses, assignments, grades, and announcements. For Gmail, Drive,
+                    Calendar, Sheets, and Docs, BayLeaf supplies OAuth configuration for the
+                    <a href="https://github.com/googleworkspace/cli">Google Workspace CLI (<code>gws</code>)</a>
+                    so you don't need your own Google Cloud project (and BayLeaf Chat also offers
+                    a read-only Google Workspace toolkit). Ask your agent for help setting either
+                    up, and be ready to take responsibility for anything it does on your behalf.
                 </p>
             </div>
         </details>
@@ -328,7 +367,7 @@
                         alternatives that don't cede control to the big players. Your experience
                         and feedback will help us fix bugs and smooth over sharp edges so that it
                         is easier for others to follow your path. Resubscribe to those services
-                        later, by choice, after that you're experienced with alternatives.
+                        later, by choice, once you're experienced with alternatives.
                     </li>
                     <li>
                         Accumulate prompts and skills into plain text files that you can carry
@@ -345,256 +384,119 @@
         </details>
     </section>
 
-    <!-- Political framing revised with Adam, September 14, 2026. -->
+    <!-- Political framing revised with Adam, September 14, 2026; de-slopped December 2026. -->
     <h2>Counterplatform Design</h2>
     <p>
         BayLeaf is a counterplatform: a working alternative to the terms on which
-        Generative AI is offered to universities. People can use it, inspect its
-        design, and argue for changes. BayLeaf treats AI as
+        Generative AI is sold to universities. People can use it, inspect its
+        design, and argue for changes. It treats AI as
         <a href="https://knightcolumbia.org/content/ai-as-normal-technology">normal
-        technology</a>: consequential, but neither autonomous nor inevitable. The
-        commitments below guide its operation and our proposals for campus infrastructure.
+        technology</a>: consequential, neither autonomous nor inevitable.
     </p>
     <p>
         Think of the succession <strong>Internet → Web → Cloud → Generative AI</strong>.
-        Each builds on earlier infrastructure. The Internet, Web, and Cloud found wide
-        adoption and changed university practices without destroying higher education.
-        That history gives us reason to approach this next layer with curiosity and
-        judgment rather than hype or panic. It does not make adoption inevitable or
-        every use worthwhile. We can ask what helps a particular practice, what it
-        costs, and which terms we are willing to accept.
+        Each builds on earlier infrastructure, and the first three reshaped university
+        work without destroying higher education. None of them needed hype or panic,
+        and neither does this layer: we can ask what actually helps a course or research
+        practice, what it costs, and which terms we refuse to accept.
     </p>
     <ul>
         <li>
-            <strong>Procurement: Buy inference separately from the app.</strong>
-            Campuses can purchase metered inference and support independently chosen
-            desktop software or institution-operated interfaces. Think campus internet
-            access, rather than subscriptions to a few services delivered over it.
-            Models differ, but changing suppliers need not mean replacing everyone's
-            working environment. Procurement should evaluate these arrangements on
-            their merits instead of requiring a single vendor's complete package.
+            <strong>Buy inference separately from the app.</strong>
+            Campuses can buy metered inference and let people pair it with desktop
+            software or campus-run interfaces they choose themselves, the way campus
+            internet works rather than bundled subscriptions to a few web apps.
+            Switching model providers shouldn't force everyone out of their working
+            environment.
         </li>
         <li>
-            <strong>Autonomy: Integrated chatbots should be optional.</strong>
-            Ordinary campus services, such as advice about completing a degree, should
-            not require a particular chatbot. A university should help ordinary users
-            set up alternative clients: exemption from surveillance must not be a
-            power-user-only feature. Courses retain their own tool choices; we want
-            open alternatives to be easy for instructors to offer. Refusing a corporate
-            package can coexist with learning and using AI.
+            <strong>Keep integrated chatbots optional.</strong>
+            Ordinary campus services (like degree advising) shouldn't require a
+            corporate chatbot, and opting out of surveillance must not be a
+            power-user-only perk. Courses keep their own tool choices; open alternatives
+            should be easy for instructors to offer.
         </li>
         <li>
-            <strong>Energy: Enough capability, bounded consumption.</strong>
-            AI uses energy, water, and hardware whose costs extend beyond the inference
-            bill. Maximum model capability and ever-growing usage should not be campus
-            goals. We favor smaller models where they are adequate, bounded use, and
-            declining computation that adds little value. BayLeaf caps usage and recommends
-            a mid-sized model through the API. These are interventions toward sufficiency,
-            not proof of a smaller footprint: environmental comparisons need evidence
-            about the actual workload and infrastructure, not parameter counts alone.
+            <strong>Cap consumption instead of chasing scale.</strong>
+            AI burns energy, water, and hardware beyond what shows up on the inference
+            bill. BayLeaf caps usage and defaults to a mid-sized model rather than
+            chasing frontier scale. Caps alone don't prove a lower footprint (that
+            depends on actual workloads and datacenters), but unbounded use shouldn't
+            be the campus default.
         </li>
         <li>
-            <strong>Reciprocity: Keep open-weight models available.</strong> Large-scale AI is often criticized for
-            concentrating power in a few corporations behind closed APIs. BayLeaf Chat's curated
-            OpenRouter ZDR selection can include both proprietary and
-            <a href="https://huggingface.co/models">open-weight models</a>. The API holds a stricter
-            line: plaintext OpenRouter inference permits only open-weight models, checked through
-            public weight-repository links. Sealed inference currently offers only open-weight
-            models because those are the models its provider, Tinfoil, supplies.
-            Publishing usable weights is a contribution back to a shared technical ecosystem
-            and a counterweight to concentrated ownership, even for people who never run a
-            model themselves. It does not settle the politics of training data or labor.
+            <strong>Pay for open-weight models.</strong>
+            Using <a href="https://huggingface.co/models">open-weight models</a> puts
+            money behind publishers who release usable weights into a shared commons
+            instead of locking capability behind closed corporate APIs. Open weights
+            don't settle the politics of training data or labor, though. The plaintext
+            API enforces open-weight eligibility automatically.
         </li>
         <li>
-            <strong>Privacy: Distinguish retention from operator access.</strong>
-            A service can retain no content while still allowing an operator to inspect it
-            in transit or deploy code that captures it. BayLeaf uses
-            <a href="https://openrouter.ai/docs/guides/features/zdr">zero-data-retention (ZDR)</a>
-            inference services: providers retain request metadata, not prompts or replies.
-            The <a href="https://api.bayleaf.dev">BayLeaf API</a> also retains no content and
-            gives its operator no standing access to it. But an operator with deployment rights
-            could change the plaintext service to capture content. Inspired by
+            <strong>Aim for zero operator access, not just zero retention.</strong>
+            <a href="https://openrouter.ai/docs/guides/features/zdr">Zero-data-retention (ZDR)</a>
+            contracts promise providers won't save prompts, yet an operator can still
+            inspect live traffic or ship a logging build. Inspired by
             <a href="https://aws.amazon.com/blogs/machine-learning/exploring-the-zero-operator-access-design-of-mantle/">zero-operator-access</a>
-            designs, Sealed inference encrypts requests to an attested server so neither
-            BayLeaf nor the provider's operators can read their content; compatible client
-            support remains limited. Chat, by contrast, stores conversation history for use
-            across devices, and its administrator can read it. The
+            designs, the BayLeaf API logs no prompt content and offers Sealed inference,
+            where encryption keeps traffic unreadable to both BayLeaf and the upstream
+            provider (see the FAQ above and the
             <a href="https://github.com/bayleaf-ucsc/bayleaf/blob/main/PRIVACY.md">privacy notice</a>
-            details these boundaries and the metadata each service handles.
+            for exact boundaries across Chat, standard API, and Sealed).
         </li>
         <li>
-            <strong>Governance: Start with harms in context, not model safety in isolation.</strong>
-            AI governance often concentrates on benchmarks, guardrails, and other properties of
-            models, even though harms arise through interactions among models, people, tools,
-            policies, and institutions. A
-            <a href="https://knightcolumbia.org/content/a-conceptual-model-to-guide-ai-risk-governance-strategies-1">sociotechnical approach to AI risk</a>
-            instead begins with the people who could be harmed and the particular setting in
-            which AI is used. BayLeaf responds by treating each campus use case, not its
-            underlying model, as the relevant unit of governance: prompts, tools, data access,
-            and permissions are scoped to particular roles and purposes. Users remain responsible
-            for complying with the rules governing their use of protected records. These measures do
-            not make BayLeaf safe by definition; its design, limitations, and governance
-            questions remain public so affected communities can scrutinize and reshape them.
+            <strong>Govern use cases, not models in the abstract.</strong>
+            Benchmarks and model guardrails miss how harm actually happens: through
+            specific combinations of people, tools, policies, and institutions. Using a
+            <a href="https://knightcolumbia.org/content/a-conceptual-model-to-guide-ai-risk-governance-strategies-1">sociotechnical approach to AI risk</a>,
+            BayLeaf scopes prompts, tools, and permissions to particular campus roles
+            and courses, and keeps its design public so affected communities can inspect
+            and challenge it.
         </li>
         <li>
-            <strong>Learning and local authorship: Help people understand what they build.</strong>
-            General-purpose agents tend to optimize for completing work, not for helping
-            people learn through it. The <a href="https://www.changetechnically.fyi/2396236/episodes/18692591-you-can-learn-with-ai"><em>You
-            can learn with AI</em> podcast episode</a> explains how metacognition, deliberate
-            pauses, and classroom co-design can turn AI assistance into active learning. Its
-            companion <a href="https://github.com/DrCatHicks/learning-opportunities/tree/main/learning-opportunities/skills/learning-opportunities">Learning
-            Opportunities agent skill</a> puts those learning-science principles into practice.
-            Educators and groups can likewise write prompts, skills, and disciplinary resources
-            that participants' agents can read without controlling those agents or maintaining
-            separate versions of campus infrastructure.
-        </li>
-        <li>
-            <strong>Inquiry: Grounded in sources of truth.</strong> General-purpose chatbots
+            <strong>Keep inquiry grounded and learning materials local.</strong>
+            General-purpose chatbots
             <a href="https://calearninglab.substack.com/p/my-robot-teacher-episode-9-transcript">reward
-            fluent output over rigorous inquiry</a>: they generate plausible answers without
-            grounding them in the user's actual data, documents, or methods, producing false
-            confidence where skepticism is needed. BayLeaf connects models to grounded tools
-            (web search, Google Workspace, code execution) so that AI-assisted inquiry can be
-            anchored in evidence the user can verify. The system itself is counterfoil
-            research: a working experiment in AI infrastructure that doesn't teach dependence on
-            commercial platforms.
+            fluent output over rigorous inquiry</a> and rush to finish tasks instead of
+            helping students learn through them. BayLeaf pairs models with verifiable
+            tools (web search, Google Workspace, code execution) and lets instructors
+            publish plain-text prompts and skills (like the
+            <a href="https://github.com/DrCatHicks/learning-opportunities/tree/main/learning-opportunities/skills/learning-opportunities">Learning
+            Opportunities agent skill</a> from the
+            <a href="https://www.changetechnically.fyi/2396236/episodes/18692591-you-can-learn-with-ai"><em>You
+            can learn with AI</em></a> podcast) that students' own agents can load
+            without anyone running a separate campus platform.
         </li>
     </ul>
     <p>
         BayLeaf relies on a small set of subprocessors (OpenRouter, Tinfoil,
         DigitalOcean, Cloudflare, Daytona, Tavily, CILogon): see the
-        <a href="https://github.com/bayleaf-ucsc/bayleaf/blob/main/PRIVACY.md">privacy notice</a> for the full list, what each one
-        does, and the retention policies that govern your data.
+        <a href="https://github.com/bayleaf-ucsc/bayleaf/blob/main/PRIVACY.md">privacy notice</a>
+        for the full list, what each one does, and its retention terms.
     </p>
 
     <h3>Institutional Footing</h3>
 
     <div class="note">
-        <strong>A path toward institution-managed inference.</strong> UC has in-place
-        data-protection agreements with Google Cloud and Amazon Web Services, but BayLeaf is
-        faculty-operated from a personal administrator account and is not covered by those
-        agreements. Its Vertex AI, AWS Bedrock, and NRP inference back-ends are
-        <strong>disabled</strong> and carry no traffic. Active inference uses OpenRouter ZDR or
-        Tinfoil Sealed. The full contract and retention analysis is public in
+        <strong>Not covered by UC's cloud agreements.</strong> UC has data-protection
+        agreements with Google Cloud and Amazon Web Services, but BayLeaf is
+        faculty-operated from a personal administrator account and falls outside them.
+        Its Vertex AI, AWS Bedrock, and NRP inference back-ends are
+        <strong>disabled</strong> and carry no traffic; active inference uses OpenRouter
+        ZDR or Tinfoil Sealed. The full contract and retention analysis is public in
         <a href="https://github.com/bayleaf-ucsc/bayleaf/blob/main/politics/FERPA.md">our FERPA
         notes</a>.
     </div>
 
     <div class="note">
-        <strong>Security-reviewed by UCSC ITS.</strong> BayLeaf has undergone a
-        security review by the UC Santa Cruz Information Technology Services (ITS)
-        office. The campus Chief Information Security Officer (CISO) and his team
-        reviewed the service and deemed it <strong>ready to launch</strong>:
-        technically cleared to handle data up to
+        <strong>Security-reviewed by UCSC ITS.</strong> The UC Santa Cruz Chief
+        Information Security Officer (CISO) and Information Technology Services (ITS)
+        team reviewed BayLeaf and cleared it to handle data up to
         <a href="https://its.ucsc.edu/get-support/it-guides/data-and-it-resource-classification/data-protection-levels/"><strong>Protection Level 3 (P3)</strong></a>.
-        That is a <em>security</em> determination, not blanket authorization for every use
-        of regulated records. There is no separate platform-wide Registrar approval pending:
-        restrictions apply to particular uses, and users are responsible for complying with
-        FERPA and other applicable rules. BayLeaf remains faculty-operated, not ITS-operated
-        or ITS-supported.
+        No separate platform-wide Registrar review is pending; you are still responsible
+        for FERPA and any other rules that apply to your use. BayLeaf is
+        faculty-operated, not ITS-operated or ITS-supported.
     </div>
-
-    <h2>Chat Service</h2>
-    <p>Our Chat service provides two models to all users:</p>
-    <ul>
-        <li>
-            <strong>Basic</strong> is a general-purpose assistant (which underlying model
-            varies as better ones become available). Its system prompt is written for the
-            campus community, orienting the model as a concise assistant with self-knowledge
-            of BayLeaf and the Chat interface.
-        </li>
-        <li>
-            <strong>Help</strong> is a help desk for BayLeaf itself. It can answer questions
-            about the service, list a user's groups and available models, inspect model
-            configurations, and grant access to specialized groups. Users who receive invite
-            codes from instructors or program coordinators redeem them here.
-        </li>
-    </ul>
-    <p>
-        Beyond the public models, specialized models and toolkits are available to members of
-        specific access groups (e.g. course sections, departments, or programs).
-    </p>
-    <p>
-        Chat uses a curated OpenRouter ZDR selection that can include both proprietary and
-        open-weight models.
-    </p>
-    <p>
-        The <strong>Code Sandbox</strong> toolkit gives models access to a persistent, sandboxed Linux
-        environment, making it possible to run command-line tools directly from the browser. This enables
-        tasks like file processing, scripting, and interacting with external services through CLI tools
-        without leaving the chat interface.
-    </p>
-    <p>
-        Most chat models limit how many messages each user can send per minute, hour, or day
-        to control usage and costs.
-    </p>
-    <p>
-        <em>Tip:</em> Chat message replies from models are limited in length based on the number of
-        turns in the conversation so far. Users should prefer many short conversations on distinct
-        topics rather than one long one that meanders through unrelated topics.
-    </p>
-
-    <h2>API Service</h2>
-    <p>
-        Our API service provides <strong>key-less access</strong> to users connecting from the campus
-        network (e.g. 169.233.x.x), and it allows authenticated users to grant themselves an API key
-        for off-campus access.
-    </p>
-    <p>
-        The API leaves system and developer instructions under the caller's control rather than
-        adding BayLeaf-specific instructions to proxied requests.
-    </p>
-    <p>
-        API requests are not closely rate limited, but each key has a daily spending limit.
-    </p>
-    <p>
-        The plaintext API uses OpenRouter but permits only verifiably open-weight models
-        served by zero-data-retention providers. It rejects requests when it cannot verify eligibility.
-        <a href="https://openrouter.ai/models">OpenRouter's public catalog</a> is broader than
-        BayLeaf's permitted set and includes models BayLeaf will reject.
-    </p>
-    <p>
-        <strong>API Sealed</strong> encrypts your request before it reaches BayLeaf. A compatible
-        client verifies the Tinfoil server's attestation and encrypts the model selection and
-        request body so only that server can decrypt them. Sealed currently offers only open-weight
-        models and never falls back to plaintext. Non-streaming usage metadata can identify the model used.
-    </p>
-
-    <h3>Code Sandbox</h3>
-    <p>
-        The API also provides <strong>sandboxed Linux environments</strong> (backed by
-        <a href="https://www.daytona.io/">Daytona</a>) for code execution and file
-        management. Users get a <strong>persistent sandbox</strong> that retains files
-        across sessions. Sandbox access requires a personal <code>sk-bayleaf-</code> API key,
-        including on campus; the same key authenticates both LLM inference and sandbox access.
-    </p>
-
-    <h3>Web Search &amp; Fetch</h3>
-    <p>
-        The API provides <strong>web search</strong> and <strong>page content extraction</strong>
-        as first-class endpoints, both backed by <a href="https://tavily.com/">Tavily</a>.
-        Agents can search the web for information and fetch clean, extracted content from one
-        or many URLs in a single call, all authenticated with the same <code>sk-bayleaf-</code>
-        API key used for LLM inference and sandbox access.
-    </p>
-
-    <h3>Tool Integrations</h3>
-    <p>
-        The API dashboard distributes setup instructions and credentials for CLI tools that
-        extend what coding agents can do on behalf of authenticated users:
-    </p>
-    <ul>
-        <li>
-            <strong>Google Workspace CLI</strong> (<a href="https://github.com/googleworkspace/cli">gws</a>):
-            Access Drive, Gmail, Calendar, Sheets, and Docs. BayLeaf distributes the OAuth client
-            configuration so users don't need their own GCP project.
-        </li>
-        <li>
-            <strong>Canvas LMS CLI</strong> (<a href="https://github.com/dbosk/canvaslms">canvaslms</a>):
-            Manage courses, assignments, grades, and announcements. Users authenticate with their
-            own Canvas access token.
-        </li>
-    </ul>
 
     <h2>Adoption</h2>
     <p>
@@ -641,14 +543,9 @@
         </li>
     </ul>
     <p>
-        Course-specific agents (Brace, Brace2, Brace3, Gambit) are built atop BayLeaf Chat
+        Course-specific agents (Brace, Brace2, Brace3, Gambit) are built on BayLeaf Chat
         with custom system prompts and toolkits. Other courses use BayLeaf's general-purpose
         Basic model directly.
-    </p>
-    <p>
-        For more granular examples of what individual users (faculty, students, and
-        staff) actually do with BayLeaf, see the
-        <a href="https://github.com/bayleaf-ucsc/bayleaf/blob/main/USE-CASES.md">use cases</a> page.
     </p>
 
     <h3>Ad-hoc faculty use</h3>
@@ -718,7 +615,7 @@
             <ul>
                 <li id="lathe">
                     <a href="https://lathe.tools/">Lathe</a>:
-                    The open-source toolkit powering the Code Sandbox feature above. Reusable by any Open WebUI
+                    The open-source toolkit powering BayLeaf Chat's Code Sandbox. Reusable by any Open WebUI
                     deployment. Includes support for tools like
                     <a href="https://github.com/dbosk/canvaslms">canvaslms</a> (a Python/CLI Canvas LMS client)
                     for <em>agentic</em> course management from the browser.
@@ -743,7 +640,7 @@
         </li>
         <li>
             <strong>OpenCode and OpenChamber enhancements</strong>:
-            Improve the desktop user experience for people using agents through the BayLeaf API service.
+            Tools for running desktop agents through the BayLeaf API.
             <ul>
                 <li>
                     <a href="https://github.com/rndmcnlly/opencode-tinfoil"><code>opencode-tinfoil</code></a>:
@@ -791,39 +688,37 @@
 
     <h2>Beyond UCSC</h2>
     <p>
-        BayLeaf serves one campus. Other communities can reuse its open-source software and
-        adapt prompts and tools without maintaining a separate version of everything.
-        This <a href="https://en.wikipedia.org/wiki/Municipalism">municipalist</a> approach
-        builds local control through shared infrastructure. It practices
-        <a href="https://dl.acm.org/doi/10.1145/3290605.3300569">prefigurative counterpower</a>
-        by giving communities an alternative they can operate and change. Participants can
-        carry their skills and resources to other services, including if they choose to leave BayLeaf.
+        BayLeaf serves one campus, but other campuses and communities can reuse its
+        open-source software, prompts, and tools without forking and maintaining
+        everything from scratch. That
+        <a href="https://en.wikipedia.org/wiki/Municipalism">municipalist</a> pattern
+        builds local control out of shared tools, practicing
+        <a href="https://dl.acm.org/doi/10.1145/3290605.3300569">prefigurative counterpower</a>:
+        a working alternative people can run, inspect, and change (and leave whenever
+        they want, taking their prompts and skills with them).
     </p>
     <p>
         A 2026 <a href="https://www.insidehighered.com/news/tech-innovation/artificial-intelligence/2026/05/12/half-campus-tech-leaders-question-ais-roi"><em>Inside Higher Ed</em> survey of campus CTOs</a>
-        found that half question whether their AI investments are paying off, while 41% cite
-        "falling behind peer institutions" as a top worry through 2030. That combination, doubt
-        about value paired with fear of missing out, is the imitation trap BayLeaf is built to
-        refuse. A campus-owned service can be small, problem-led, and accountable to its own
-        community rather than benchmarked against whatever neighboring institutions just bought.
+        found that half doubt their AI investments are paying off, while 41% list
+        "falling behind peer institutions" as a top worry through 2030. BayLeaf rejects
+        that loop: a campus service can stay small, solve concrete local problems, and
+        answer to its own community instead of matching whatever neighboring universities
+        just bought.
     </p>
     <p>
-        If you're evaluating AI tools for your campus,
-        <a href="https://github.com/bayleaf-ucsc/bayleaf/tree/main/politics">read the case</a>
-        for separately purchased inference, participant autonomy, and locally extensible
-        campus services, or
-        <a href="https://github.com/bayleaf-ucsc/bayleaf">explore the source</a>.
+        If you're evaluating AI infrastructure for your campus, read our
+        <a href="https://github.com/bayleaf-ucsc/bayleaf/tree/main/politics">policy and procurement notes</a>
+        or <a href="https://github.com/bayleaf-ucsc/bayleaf">browse the source</a>.
     </p>
 
     <h2>GenAI Disclosure</h2>
     <p>
         Nearly 100% of the code, documentation, and other project data in the
         <a href="https://github.com/bayleaf-ucsc/bayleaf">BayLeaf repository</a> was created
-        using generative AI in agentic coding tools. This is an intentional choice: it
-        demonstrates that sufficient capacity exists within the university to
-        build and operate a service like this, without ceding control or responsibility to
-        external parties. If you are a critic, ally, or other human who wants a direct
-        human connection, please contact
+        using generative AI in agentic coding tools. That is deliberate: it shows that
+        a university already has enough capacity to build and run a service like this,
+        without ceding control or responsibility to external parties. If you are a critic,
+        ally, or other human who wants a direct human connection, please contact
         <a href="mailto:amsmith@ucsc.edu">Adam Smith</a> directly.
     </p>
     </main>

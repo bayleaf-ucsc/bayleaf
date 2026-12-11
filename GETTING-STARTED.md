@@ -1,6 +1,6 @@
 # Getting Started Guide
 
-This guide is intended for members of the campus community who are new to BayLeaf. You might be a Generative AI critic, a seasoned Claude user, a refugee from Gemini, a custom claw operator, or a curious Muse/Dots user. Regardless of your background, this guide will help you get started with BayLeaf Chat and the BayLeaf API.
+This guide is intended for members of the campus community who are new to BayLeaf. You might be a Generative AI critic, a seasoned Claude user, a refugee from Gemini, a custom claw operator, or a curious Muse/Dots user. Regardless of your background, this guide will help you get started with BayLeaf Chat, desktop apps powered by the BayLeaf API, and BayLeaf Sandboxes.
 
 BayLeaf is free to use for anyone with a UCSC identity. It covers almost every use case of mainstream chat and agent services while offering levels of control over the experience and user privacy that are not available from any other consumer or institution-facing platform.
 
@@ -18,7 +18,7 @@ Web-based chat services offer you consistent access to your conversations across
 
 - Capability: Browser-based chat interfaces usually can't access files on your computer, so conversations often remain speculative and ungrounded until you copy-paste or drag in files that might be relevant to the conversation.
 
-BayLeaf Chat offers the Web Context and Code Sandbox toolkits in the composer. Web Context can send search terms to Tavily. Code Sandbox lets an agent run programs that can send data to other sites. A toolkit selection applies to the current chat and can stay enabled on later messages. Enable it when needed and turn it off in the composer when you're done.
+You can widen what Chat can do by turning on toolkits in the composer, such as Web Context (which sends search queries to Tavily) or Code Sandbox (which lets an agent run programs that can talk to other sites). A toolkit stays on for later turns in the same chat, so flip it on when you need it and turn it back off when you're done.
 
 
 ### Logging In
@@ -28,9 +28,7 @@ In your browser, visit <https://chat.bayleaf.dev/>. If this is your first time v
 > Sign in to BayLeaf (Open WebUI)\
 > 🔑 Continue with UCSC
 
-Chat works on or off campus. Sign in with an identity that supplies a `ucsc.edu`
-email; Chat refuses sign-in if the asserted email has a different domain. Without a UCSC account,
-you can still use [Pouch](https://pouch.bayleaf.dev/) for files and local models.
+Chat works on or off campus, as long as your login supplies a `ucsc.edu` email (any other domain is turned away). If you don't have a UCSC account, you can still try [Pouch](https://pouch.bayleaf.dev/) for working with files and local models in your browser.
 
 [Open WebUI](https://github.com/open-webui/open-webui) is the open-source software we run to operate our chat services. It doesn't provide inference services on its own. It's just, as the name suggests, a web-based user interface for accessing inference services that the BayLeaf platform obtains from other providers.
 
@@ -62,7 +60,7 @@ The answer to "What's BayLeaf?" probably doesn't look like the one you'd get fro
 
 Now try asking a much more specific question like "What programming language is BayLeaf written in?" The model likely won't answer right away. You might see a thinking (also called reasoning) block you can expand to see an internal note from the agent like: "I don't know; could check repo but web-search skill available this turn? Skills are listed as available – I can load web-search skill." After that thought, it might visibly reply, "My self-knowledge doesn't include that, but I could [...]" Then you might see it use the `view_skill` tool to look up a skill called `web-search`. The result of that operation is another (hidden by default) block of text (also written by me) explaining to the agent what our Web Context toolkit is and how and when to guide the user to enable it. At this stage, you might even see another thinking block: "The skill says it requires enabling in the UI; I don't have an actual search tool callable here. So I can't check. Be honest." Finally, it'll compose the main message replying to you, explaining that while it can't look up the information directly, it could if you followed the on-screen instructions to enable a specific toolkit. It might close: "If you flip on Web Context, I'll pull the GitHub repo and give you a language breakdown from the actual source."
 
-If you are done with this conversation, you can start a new one or close the window. The sidebar’s Delete option removes the conversation from the live database. DigitalOcean recovery copies can retain the deleted rows for seven more days. Unreferenced attachments remain until the next eligible daily sweep after they are 24 hours old. See [Chat retention](chat/RETENTION.md).
+When you're done with a conversation, you can start a new one, close the window, or delete it from the sidebar. Deleting a chat removes it from the live database right away, and inactive chats are cleared out automatically after 30 days. A couple of caveats if you're handling sensitive files: DigitalOcean's database backups can still hold deleted rows for seven more days, and any uploaded attachments remain as unreferenced files until the next daily cleanup pass at least 24 hours after you delete the chat. The full schedule is in [Chat retention](chat/RETENTION.md).
 
 ### Toolkits
 
@@ -86,12 +84,12 @@ It's okay if you don't know what you'd personally do with the Code Sandbox toolk
 
 A few things to know about this rather open-ended sandbox feature:
 
-- Files created in your sandbox persist across chats. This can be useful, but the convenience might tempt you to store things in the sandbox that would be better stored on your own physical device.
-- New sandboxes reserve 1 vCPU (bursting to 2), with 2 GiB RAM and a 10 GiB disk cap. Imported sandboxes keep their previous allocations.
-- A sandbox pauses after about one idle hour or 24 hours of continuous running. Pausing freezes programs and keeps their state. Stopping explicitly ends programs and keeps files.
-- Links to managed apps such as VS Code are private to your signed-in account. Chat and the API can also create public preview links: anyone holding one can open the exposed app. Keep terminals and editors private.
+- Files created in your sandbox persist across chats. That's handy, though the convenience might tempt you to leave things in the sandbox that really belong on your own computer.
+- New sandboxes come with 1 vCPU (bursting to 2), 2 GiB of RAM, and a 10 GiB disk cap (older imported sandboxes keep their earlier limits).
+- Your sandbox pauses after about an hour idle, or after 24 hours of continuous running. Pausing freezes running programs in place; stopping explicitly shuts programs down while keeping your files.
+- Managed app links (like VS Code) are private to your signed-in account, while Chat and the API can also spin up public preview links that anyone with the URL can open. Keep terminals and editors private.
 
-You can delete a sandbox from the BayLeaf API dashboard. Deletion permanently removes its files and histories. BayLeaf also deletes eligible paused or stopped workspaces after a longer period of inactivity. See the [retention policy](api/RETENTION.md) for the current settings. To provision a replacement, start an app that provisions workspaces at [BayLeaf Sandboxes](https://sandbox.bayleaf.dev/) or use the sandbox API. Chat's Lathe tool can resume an existing workspace.
+If you want a clean slate, you can delete your sandbox from the BayLeaf API dashboard, which permanently wipes its files and histories. BayLeaf also clears out paused or stopped sandboxes after 30 days of inactivity (see the [API retention policy](api/RETENTION.md) for details). To spin up a replacement later, open an app at [BayLeaf Sandboxes](https://sandbox.bayleaf.dev/) or use the sandbox API; Chat's Lathe tool can wake an existing sandbox back up.
 
 Like your other conversation data, the contents of your sandbox are accessible by the service operator (me). I'd probably sooner destroy your sandbox than look inside it, but do keep operator access in mind. If you want to have conversations and files that aren't visible to the operator, we have something for you, but you'll have to leave the browser to get it: desktop apps.
 
@@ -163,7 +161,7 @@ Even though OpenChamber has a built-in terminal and a file browser, you'll proba
 
 ### Using the Integrated Browser
 
-One of OpenCode's more powerful built-in features is an integrated web browser. You might think that, if I just recommended using your familiar file browser over the built-in one, maybe you should use your familiar web browser too. One important feature of OpenChamber's integrated browser is that you and the agent can control it together: it can click buttons, fill in forms, and navigate between pages, then pause to let you do something manually, such as provide login details. The integrated browser is also isolated from your everyday browser, helping you scope the agent's access to the web without immediately giving it access to everything your everyday browser has access to (like your saved passwords, cookies, and other personal data).
+One of OpenChamber's more powerful built-in features is an integrated web browser. You might think that, if I just recommended using your familiar file browser over the built-in one, maybe you should use your familiar web browser too. One important feature of OpenChamber's integrated browser is that you and the agent can control it together: it can click buttons, fill in forms, and navigate between pages, then pause to let you do something manually, such as provide login details. The integrated browser is also isolated from your everyday browser, helping you scope the agent's access to the web without immediately giving it access to everything your everyday browser has access to (like your saved passwords, cookies, and other personal data).
 
 You will almost never open the integrated browser yourself. Instead, your agent may decide, partway through a task, that it wants your help using some web service that it can't access programmatically. If you can help the agent get past the roadblock (e.g. a login screen), it can continue with bulk data analysis or whatever task without further involvement from you. If you subsequently close the integrated browser window, you'll immediately retract the agent's access to that browser session.
 
@@ -206,9 +204,9 @@ Again, you don't need to be super thoughtful about what goes into a skill or how
 
 #### Set Up Your Agent to Help You Learn
 
-General-purpose agents tend to optimize for completing work, not for helping you understand it. The 37-minute [*You can learn with AI* podcast episode](https://www.changetechnically.fyi/2396236/episodes/18692591-you-can-learn-with-ai), hosted by neuroscientist Ashley Juavinett and psychologist Cat Hicks, explains how metacognition, deliberate pauses, and classroom co-design can turn AI assistance into active learning.
+Left to themselves, general-purpose agents try to finish your work as fast as possible rather than help you learn from it. If you want an agent that slows down and pushes back, listen to the 37-minute [*You can learn with AI* podcast episode](https://www.changetechnically.fyi/2396236/episodes/18692591-you-can-learn-with-ai) (with neuroscientist Ashley Juavinett and psychologist Cat Hicks) and try its companion [Learning Opportunities agent skill](https://github.com/DrCatHicks/learning-opportunities/tree/main/learning-opportunities/skills/learning-opportunities), which adds optional prediction, explanation, code-tracing, and teach-back prompts.
 
-The episode's companion [Learning Opportunities agent skill](https://github.com/DrCatHicks/learning-opportunities/tree/main/learning-opportunities/skills/learning-opportunities) puts those principles into practice through optional prediction, explanation, code-tracing, and teach-back exercises. Ask your agent to inspect that skill package and offer to install it in your user-level skills directory. It should explain where the files will go and ask before changing your persistent instructions. This is an optional extension, not a requirement for using BayLeaf.
+To install it, point your agent at that repository and ask it to inspect the skill package, tell you where the files will go in your user-level skills directory, and check with you before changing any persistent instructions. Like any skill, it's optional.
 
 ### Project Folders as Git Repositories
 
@@ -217,6 +215,26 @@ Suppose you have a project folder set up nicely. Maybe it is one you are using f
 Even if you aren't a software engineer, you can get some benefits from using software engineers' tools. Ask your agent about publishing the project folder as a Git repository. It'll help you decide if that approach is relevant and how best to share the project with your colleague.
 
 Take a brief look at the Git repository for the BayLeaf project itself: <https://github.com/bayleaf-ucsc/bayleaf>. It's got an `AGENTS.md` file with the spicy statement "BayLeaf is a convivial, sufficiency-capped degrowth artifact funded by a gift economy and animated, in places, by an innovation-accelerationist pulse it hasn't fully reconciled." It also has some agent skills, like the operations playbook one mentioned above, and another that maintains a political analysis of the landscape of Generative AI in higher education. Any new agent that you attach to the BayLeaf repository instantly understands BayLeaf as a political project, a constellation of live services, and a body of software code.
+
+## Cloud Agents
+
+This section of the guide helps people who might otherwise be reaching for persistent cloud agent apps like Meta's Muse or OpenAI's Dots. These services give your agent a computer in the cloud so it can keep working while your laptop is put away in your backpack.
+
+Compared to the desktop setup above, this is a step back in privacy: your conversations and working files now live on someone else's computer. What you get in exchange is flexibility. You can check in from your phone, switch computers, or leave an agent working without keeping your own computer awake. We're back to trading some privacy for capability.
+
+You can get a similar experience by running OpenCode Web inside your BayLeaf sandbox. Visit [BayLeaf Sandboxes](https://sandbox.bayleaf.dev), sign in, and choose OpenCode Web's Open button. Signing in starts waking an existing sandbox; opening an app is a separate action, and the first launch takes a few extra seconds while BayLeaf installs it. This is the same sandbox your agents access through the Code Sandbox toolkit in BayLeaf Chat, now with an interface you can use directly.
+
+![OpenCode Web in a browser tab on a private BayLeaf link. Asked what it can find in the sandbox, the agent lists the projects in the workspace folder. The composer shows the BayLeaf provider with an open-weight DeepSeek model selected.](docs-assets/sandbox-opencode-web.png)
+
+*OpenCode Web running in a BayLeaf sandbox. Asked what's in the sandbox, the agent surveys the projects in the workspace folder: files in the sandbox, not on your laptop.*
+
+OpenCode Web is the browser interface built into OpenCode, the same harness OpenChamber wraps on your desktop. It is plainer than OpenChamber, and that's deliberate. Your sandbox is meant to be a small, quick computer for trying things out, not a second desktop, and keeping its apps light means it wakes and launches faster. If you find yourself living in the sandbox, take that as a sign to install OpenChamber on your own computer (see above). Your project instructions and skills come with you, because both run OpenCode underneath. And if you need software in the sandbox that doesn't have its own button on the Sandboxes page, ask the agent to install and launch it for you. It can hand you a private link to open it in your browser.
+
+There are a few differences from Muse and Dots. There are no cute characters, and instead of one never-ending conversation, you get the project-rooted threads described earlier. The advice about `AGENTS.md` files and skills still applies: you and your agents can accumulate working instructions, save useful context, and pick things up in fresh conversations. This lets you assemble your own constellation of *claw-like* agents, borrowing the nickname from systems like OpenClaw that combine tools, persistent context, and ongoing responsibilities.
+
+A few operational boundaries to keep in mind: private managed-app links expire after 24 hours, so if a link stops working or your sandbox goes to sleep, head back to BayLeaf Sandboxes to reopen it. Pausing keeps your files, conversation history, and running processes intact, though background tasks can't run (and schedules won't wake the sandbox) while it's paused. Stopping it explicitly ends running programs while keeping your files. BayLeaf deletes paused or stopped sandboxes after 30 days with no Daytona-recorded activity, and as operator I can access what's stored there, so download anything you care about before that deadline.
+
+BayLeaf isn't trying to clone every fashionable new product in the AI industry. I do want it to offer enough of the capabilities people actually use that leaving those commercial services feels realistic. If there's something you like doing with one of them, [talk to me, Adam Smith](SUPPORT.md), about it. We might be able to support something similar by assembling interchangeable pieces of open-source software, and you might help us figure out what BayLeaf should offer next.
 
 ## Advanced Usage of the BayLeaf API
 
@@ -228,9 +246,9 @@ Most features of the BayLeaf API require you to get an API key. Just log into th
 
 ### BayLeaf API as an OpenAI-compatible Inference Provider
 
-For manual inference-only setup in OpenChamber, go to **Settings → Providers → Connect provider → Custom provider**. Select **OpenAI Chat Completions** and set **Base URL** to `https://api.bayleaf.dev/v1`. You'll also need your API key and a valid model ID from **Available Models** on the API dashboard. This setup does not import the curated BayLeaf configuration or start browser approval. The standard BayLeaf API serves confirmed open-weight models.
+If you want a manual, inference-only setup in OpenChamber (without installing the BayLeaf extension or browser sign-in), go to **Settings → Providers → Connect provider → Custom provider**, pick **OpenAI Chat Completions**, and set **Base URL** to `https://api.bayleaf.dev/v1`. You'll also need your API key and a model ID from **Available Models** on the API dashboard (the standard API only allows confirmed open-weight models). You can use the same base URL and key with any other OpenAI-compatible app or script.
 
-For the models provided by our OpenRouter backend, we give you a daily spending limit ($5/day for most users, currently). Different models cost different amounts to process a given amount of text, so shop around, balancing cost and capability. As of September 2026, [DeepSWE](https://deepswe.datacurve.ai/) gives a reasonable cost-versus-capability landscape analysis. This benchmark is targeted at "long-horizon engineering tasks" rather than "everyday use." You might just skim to see what's cheap while hitting a score above 50%.
+For the models provided by our OpenRouter backend, we give you a daily spending limit ($5/day for most users, currently). Different models cost different amounts to process a given amount of text, so shop around, balancing cost and capability. For a rough cost-versus-capability map, check [DeepSWE](https://deepswe.datacurve.ai/). This benchmark is targeted at "long-horizon engineering tasks" rather than "everyday use." You might just skim to see what's cheap while hitting a score above 50%.
 
 ### Sealed Inference
 
@@ -244,7 +262,7 @@ If you are a fan of command-line tools (unlikely), you might try using the [Open
 
 You might further try the [Pi](https://pi.dev/) command-line harness. More likely, you might have your existing agents leverage Pi as the harness for [autoresearch](https://shopify.engineering/autoresearch)-style long-running tasks.
 
-As of September 2026, the cloud of things that are sort of like agent harnesses is getting quite large and messy. Here's one attempt at an overview (from the OpenChamber team): <https://openchamber.dev/blog/ai-coding-agents/>. They are all, for the most part, interchangeable. Almost all of them (the ones that don't come from OpenAI, Anthropic, or Google) cleanly separate the software that runs on your computer from the organizations that train the LLMs that power the agent's reasoning.
+The cloud of things that are sort of like agent harnesses is large and messy. Here's one attempt at an overview (from the OpenChamber team): <https://openchamber.dev/blog/ai-coding-agents/>. They are all, for the most part, interchangeable. Almost all of them (the ones that don't come from OpenAI, Anthropic, or Google) cleanly separate the software that runs on your computer from the organizations that train the LLMs that power the agent's reasoning.
 
 Your `AGENTS.md` files and `SKILL.md` files are largely portable across harnesses, and most harnesses will be compatible with the BayLeaf API as an inference provider.
 
@@ -256,40 +274,8 @@ If you want the agent running on your computer to manipulate the sandbox used in
 
 ### Canvas LMS and Google Workspace as Direct Integrations
 
-BayLeaf Chat uses specific toolkits to connect to services used on campus, such
-as Canvas LMS and Google Workspace. A local agent can instead use those
-services' command-line clients directly. In that arrangement, the Google or
-Canvas API traffic does not pass through BayLeaf: BayLeaf may supply model
-inference and setup support, while the service credential stays on your
-computer.
+Where BayLeaf Chat uses server-side toolkits to talk to Canvas LMS or Google Workspace, a desktop agent on your computer can call their command-line clients directly. Your credentials stay on your own machine and the Google or Canvas traffic never passes through BayLeaf; BayLeaf just supplies inference and setup help.
 
-That distinction does not make every resulting workflow private by definition.
-Your agent can still include selected email, document, or course context in a
-model request. See [`DIRECT-INTEGRATIONS.md`](DIRECT-INTEGRATIONS.md) for the
-credential flows, data boundaries, FERPA caveat, and rationale. The live
-[`llms.txt`](https://api.bayleaf.dev/llms.txt) remains the agent-facing setup
-surface with current commands.
+Keeping the API traffic direct doesn't automatically make the whole workflow private: whatever email, document, or course content your agent reads into a conversation still goes out in the model request. See [`DIRECT-INTEGRATIONS.md`](DIRECT-INTEGRATIONS.md) for the credential flows, data boundaries, and FERPA notes, and point your agent at [`llms.txt`](https://api.bayleaf.dev/llms.txt) for the current setup commands.
 
-If you develop another direct integration that would be useful across the
-campus community, use the channels in [`SUPPORT.md`](SUPPORT.md) so its design
-and onboarding can be documented for others.
-
-## Cloud Agents
-
-This section of the guide helps people who might otherwise be reaching for persistent cloud agent apps like Meta’s Muse or OpenAI’s Dots. These services give your agent a computer in the cloud so it can keep working while your laptop is put away in your backpack.
-
-Compared to the desktop setup above, this is a step back in privacy: your conversations and working files now live on someone else’s computer. What you get in exchange is flexibility. You can check in from your phone, switch computers, or leave an agent working without keeping your own computer awake. We’re back to trading some privacy for capability.
-
-You can get a similar experience by running OpenCode Web inside your BayLeaf sandbox. Visit [BayLeaf Sandboxes](https://sandbox.bayleaf.dev), sign in, and choose OpenCode Web’s Open button. Signing in starts waking an existing sandbox; opening an app is a separate action, and the first launch takes a few extra seconds while BayLeaf installs it. This is the same sandbox your agents access through the Code Sandbox toolkit in BayLeaf Chat, now with an interface you can use directly.
-
-![OpenCode Web in a browser tab on a private BayLeaf link. Asked what it can find in the sandbox, the agent lists the projects in the workspace folder. The composer shows the BayLeaf provider with an open-weight DeepSeek model selected.](docs-assets/sandbox-opencode-web.png)
-
-*OpenCode Web running in a BayLeaf sandbox. Asked what's in the sandbox, the agent surveys the projects in the workspace folder: files in the sandbox, not on your laptop.*
-
-OpenCode Web is the browser interface built into OpenCode, the same harness OpenChamber wraps on your desktop. It is plainer than OpenChamber, and that’s deliberate. Your sandbox is meant to be a small, quick computer for trying things out, not a second desktop, and keeping its apps light means it wakes and launches faster. If you find yourself living in the sandbox, take that as a sign to install OpenChamber on your own computer (see above). Your project instructions and skills come with you, because both run OpenCode underneath. And if you need software in the sandbox that doesn’t have its own button on the Sandboxes page, ask the agent to install and launch it for you. It can hand you a private link to open it in your browser.
-
-There are a few differences from Muse and Dots. There are no cute characters, and instead of one never-ending conversation, you get the project-rooted threads described earlier. The advice about `AGENTS.md` files and skills still applies: you and your agents can accumulate working instructions, save useful context, and pick things up in fresh conversations. This lets you assemble your own constellation of *claw-like* agents, borrowing the nickname from systems like OpenClaw that combine tools, persistent context, and ongoing responsibilities.
-
-Private managed-app links last up to 24 hours. If a link expires or the sandbox pauses, return to BayLeaf Sandboxes to reopen it. Files, conversation history and processes survive a pause, but tasks cannot run and schedules cannot wake the sandbox while paused. An explicit stop ends programs. BayLeaf deletes eligible paused or stopped sandboxes after 30 days without Daytona-recorded activity. I can access the sandbox’s stored data; download important work before that deadline.
-
-BayLeaf isn’t trying to clone every fashionable new product in the AI industry. I do want it to offer enough of the capabilities people actually use that leaving those commercial services feels realistic. If there’s something you like doing with one of them, [talk to me, Adam Smith](SUPPORT.md), about it. We might be able to support something similar by assembling interchangeable pieces of open-source software, and you might help us figure out what BayLeaf should offer next.
+If you wire up another direct integration that other people on campus could use, let me know through [`SUPPORT.md`](SUPPORT.md) so we can document it for everyone else.

@@ -137,16 +137,14 @@ def render_current_models(repo: Path) -> str:
     recommended = json.loads(matches[0])
     return "\n".join([
         "                <p>",
-        f'                    BayLeaf Chat’s Basic agent uses {model_link(basic, "openrouter.", chat_path)}.',
-        f'                    The BayLeaf API recommends {model_link(recommended, "openrouter:", api_path)}',
-        "                    for standard inference. These are the configured selections, not a list",
-        "                    of every model available through BayLeaf.",
+        f'                    BayLeaf Chat\'s Basic agent currently uses {model_link(basic, "openrouter.", chat_path)},',
+        f'                    and the BayLeaf API recommends {model_link(recommended, "openrouter:", api_path)}',
+        "                    for standard inference (not a list of every model available through BayLeaf).",
         "                </p>",
         "                <p>",
-        "                    This precise model selection information is generated from the repository’s",
-        "                    configuration files and refreshed daily, as well as when site changes are",
-        "                    published. OpenRouter links lead to its authoritative model information;",
-        "                    other identifiers link to their BayLeaf configuration files.",
+        "                    This answer is generated from the repository's config files and refreshed daily",
+        "                    (and when site changes publish). OpenRouter links go to that model's page;",
+        "                    other identifiers link to their BayLeaf config file.",
         "                </p>",
     ])
 
