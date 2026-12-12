@@ -78,12 +78,21 @@ people's rows are recorded here; key counts only.
    `/v1/auth/key`: $50 weekly. `spend-limits.mjs` now retries 429s on list and
    PATCH (not on create) so a whole-platform sweep finishes in one run.
 
+6. **Resets for formerly raised caps** (operator decision, 06:20:48Z). The 8
+   people whose keys were swept from $10/day (7) and $15/day (1) were each granted
+   3 allowance resets with `scripts/grant-resets.mjs` (roster built privately from
+   the sweep record): 24 resets, expiring 2027-02-10T06:20:48Z (Feb 9, 2027,
+   10:20 PM Pacific), with an operator-only reason. All 8 already had accounts.
+   D1 afterwards: 24 active rows for 8 people, the table's only rows; one sampled
+   account counts 3 active resets under the predicate `/usage` uses. None redeemed
+   yet.
+
 ## Not verified
 
 - Campus Pass dollar meters, HMAC address meters and `estimated_usd` (needs a
   campus address).
 - Dashboard "Your Inference Allowance" card and resets card (needs a signed-in
-  browser); resets have not been granted or redeemed in production.
+  browser); resets are granted (step 6) but no redemption has been observed.
 - A 429 refusal by a meter, by concurrency, or by the OpenRouter weekly breaker,
   and the #200 breaker wording; heal and settle-before-delete. Covered offline by
   `test:allowances` and `test:resets` only.
