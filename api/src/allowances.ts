@@ -406,6 +406,12 @@ export class AccountAllowance {
    *   before it does not count against the new week: up to about a read delay
    *   of spend at the boundary escapes the weekly meter.
    *
+   * Attribution is per counter read, not per request: a read charges the
+   * key's whole change since its cursor to the windows of the first due entry
+   * applied to it. So a request admitted after Monday 00:00 whose cost posts
+   * before an earlier request's read is charged to that earlier request's
+   * windows, and can miss the new week's meter as well.
+   *
    * The cursor moves whatever is charged, so nothing is debited twice; spend
    * posting after this read is picked up by the key's next settlement, in
    * that request's windows. A read that fails is not retried: the next
@@ -587,6 +593,18 @@ async function admit(
     }
   }
   return { email, lease: admitted.lease!, backend, admitted: { week: admitted.week!, sessionStart: admitted.sessionStart ?? null } };
+}
+
+/**
+ * Baseline a key that replaced the admitted one mid-request (an OpenRouter
+ * heal), before the retry is forwarded: otherwise the first read of the new
+ * key would take the retry's own cost as its baseline. False when the reading
+ * cannot be read or stored; the caller must not forward then (fail closed, as
+ * at admission). A key that already has a cursor keeps it.
+ */
+export async function baselineReplacement(env: Bindings, lease: AllowanceLease, secret: string): Promise<boolean> {
+  const reading = await readCounter(env, lease.backend, secret);
+  return reading !== null && !!await call(env, lease.email, { op: 'baseline', keyHash: await keyHash(secret, lease.backend), reading });
 }
 
 /**

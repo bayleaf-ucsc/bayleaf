@@ -263,8 +263,9 @@ lags a completion by about 60 to 75 s** (measured at rollout), longer than
 its body ends, from a Durable Object alarm**: the `defer` op frees the slot and
 records a pending read (email, key SHA-256, due time, admitting windows; no
 secret, no content), and `alarm()` looks up the account's current key in D1,
-reads `/auth/key` once per key for everything due, and settles into the
-windows each request was admitted in. Reads for one key and admission ending
+reads `/auth/key` once per key for everything due, and debits the key's change
+since its cursor to the windows of the first due entry applied to that read
+(attribution is per read, not per request). Reads for one key and admission ending
 within 10 s share one read. Meters therefore trail OpenRouter spend by about
 90 s, and a request's cost lands without a further request. The settlement
 cursor still matters: a cost that posts after its own read is debited by the
@@ -273,8 +274,13 @@ A read that comes due after Monday 00:00 for a request admitted before it
 charges the old week if the account has not rolled yet (which the next
 admission then replaces), or drops the week's share if it has: it is never
 charged to the new week, so up to about 90 s of boundary spend escapes the
-weekly meter; its session is charged while still open. A heal that replaced the
-key before the read leaves nothing to read (OpenRouter had lost the key).
+weekly meter; its session is charged while still open. Because attribution is
+per read, a request admitted after Monday 00:00 whose cost posts before an
+earlier request's read is charged to that earlier request's windows and can miss
+the new week's meter too. A heal that replaced the key before the read leaves
+nothing to read (OpenRouter had lost the key); a heal's replacement key is
+baselined before the retry is forwarded (503 if it cannot be), so the deferred
+read never mistakes the retry's own cost for a baseline.
 Until the deferred read was deployed, the read ran 2 s after completion, so each cost landed at the
 key's *next* request. Keyed Sealed (4 s, `waitUntil`) and Campus Pass (cost
 read from the response) are unchanged. **Rollback hazard:** a Worker version

@@ -78,6 +78,11 @@ const bundle = await build({ absWorkingDir: root, stdin: { resolveDir: root, con
       const ns = env.ACCOUNT_ALLOWANCES;
       return ns.get(ns.idFromName(name)).fetch('https://allowance/__harness-' + op);
     }
+    if (url.pathname === '/__harness-due-all') { // fire what is due on each listed account, in one request
+      const ns = env.ACCOUNT_ALLOWANCES;
+      for (const email of url.searchParams.getAll('email')) await (await ns.get(ns.idFromName(email)).fetch('https://allowance/__harness-due')).text();
+      return new Response('ok');
+    }
     if (url.pathname === '/__harness-account') {
       const ns = env.ACCOUNT_ALLOWANCES;
       return ns.get(ns.idFromName(url.searchParams.get('email'))).fetch('https://allowance/__harness-' + url.searchParams.get('op'));
@@ -120,6 +125,8 @@ let keyCapDenial = ''; // set: OpenRouter refuses with this key-cap message
 // Set: a completion's cost reaches the key's counter only at postLagged(), as
 // OpenRouter's did 56 to 75 s after completion in production.
 let lagOpenRouter = false; const lagged = [];
+// OpenRouter keys that answer inference with 401, management hashes that are gone (404), and what a mint returns.
+const rejectOR = new Set(), goneOR = new Set(); let mintAs = 'fresh-provider-key';
 const postLagged = () => { for (const [secret, cost] of lagged.splice(0)) usage[secret] = (usage[secret] ?? 0) + cost; };
 const charge = (secret, cost) => { if (lagOpenRouter) lagged.push([secret, cost]); else usage[secret] = (usage[secret] ?? 0) + cost; };
 const holds = [];
@@ -248,8 +255,15 @@ const mf = new Miniflare(convertV4MiniflareOptions({ port: 0, workers: [{ name: 
     }
     if (url.pathname === '/api/v1/keys' && req.method === 'POST') {
       assert.equal(secret, 'synthetic-management-key'); mints++;
-      usage['fresh-provider-key'] = 42; // a minted key is baselined whatever it reads
-      return Response.json({ data: { hash: 'fresh-hash', name: (await req.json()).name }, key: 'fresh-provider-key' });
+      usage[mintAs] = 42; // a minted key is baselined whatever it reads
+      return Response.json({ data: { hash: mintAs + '-hash', name: (await req.json()).name }, key: mintAs });
+    }
+    if (url.pathname.startsWith('/api/v1/keys/')) { // management: presence check and delete during a heal
+      assert.equal(secret, 'synthetic-management-key');
+      const hash = url.pathname.slice('/api/v1/keys/'.length);
+      if (req.method === 'DELETE') return Response.json({ data: { success: true } });
+      return goneOR.has(hash) ? Response.json({ error: { message: 'not found' } }, { status: 404 })
+        : Response.json({ data: { hash, disabled: false } });
     }
     assert.ok(secret in usage, 'Inference uses a known provider key');
     if (url.pathname === '/api/alpha/decisions') {
@@ -260,6 +274,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({ port: 0, workers: [{ name: 
     assert.ok(['/api/v1/chat/completions', '/api/v1/responses', '/api/v1/completions'].includes(url.pathname), url.pathname);
     const body = await req.json();
     assert.equal(body.provider?.zdr, true);
+    if (rejectOR.has(secret)) return Response.json({ error: { code: 401, message: 'User not found.' } }, { status: 401 });
     // OpenRouter's refusal when a key's own cap is spent (see utils/backend.ts).
     if (keyCapDenial) { upstreamCalls++; return Response.json({ error: { code: 403, message: keyCapDenial,
       metadata: { limit_source: 'openrouter_key_limit' } } }, { status: 403 }); }
@@ -286,9 +301,9 @@ const meters = async key => { usageCalls++; return (await (await request('/usage
 // fire on the real clock; the harness fires whatever is due on its own clock.
 const ACCOUNTS = ['owner@example.test', 'fresh@example.test', 'sealed@example.test', 'nobill@example.test'];
 const account = (email, op) => request(`/__harness-account?email=${encodeURIComponent(email)}&op=${op}`);
-async function fireDue() { for (const email of ACCOUNTS) await (await account(email, 'due')).text(); }
-async function waitFor(predicate, label) {
-  for (let i = 0; i < 100; i++) { await fireDue(); if (await predicate()) return; await sleep(30); }
+async function fireDue() { await (await request('/__harness-due-all?' + ACCOUNTS.map(e => 'email=' + encodeURIComponent(e)).join('&'))).text(); }
+async function waitFor(predicate, label, { due = true } = {}) {
+  for (let i = 0; i < 100; i++) { if (due) await fireDue(); if (await predicate()) return; await sleep(30); }
   assert.fail('Timed out waiting for ' + label);
 }
 const weeklyUsed = (key, used) => waitFor(async () => (await meters(key))?.weekly.used === used, `weekly used ${used}`);
@@ -616,7 +631,19 @@ try {
     assert.deepEqual((await stored('fresh@example.test')).state.pending, {});
     assert.equal((await meters(FRESH)).weekly.used, before);
     await db.prepare('UPDATE user_keys SET or_key_secret=? WHERE email=?').bind('fresh-provider-key', 'fresh@example.test').run();
-    lagOpenRouter = false;
+  });
+
+  await check('a heal\'s replacement key is baselined before its retry, so the deferred read charges the retry', async () => {
+    rejectOR.add('fresh-provider-key'); goneOR.add('fresh-provider-key-hash'); mintAs = 'healed-provider-key';
+    const before = (await meters(FRESH)).weekly.used, mintsBefore = mints;
+    nextCost = 0.5;
+    await ok(await chat(FRESH, {}, PROD)); // 401, heal, retry on the new key
+    assert.equal(mints, mintsBefore + 1);
+    await pendingReads('fresh@example.test', 1);
+    postLagged(); // the retry's cost posts on the new key before its read
+    await setClock('2027-03-29T07:04:40Z'); await due();
+    assert.equal((await meters(FRESH)).weekly.used, before + 0.5, 'the new key\'s starting $42 is not debited, its retry is');
+    lagOpenRouter = false; mintAs = 'fresh-provider-key';
     await setClock('2027-03-15T12:16:30Z'); // where Part 2 expects the clock
   });
 
@@ -842,7 +869,7 @@ try {
     const res = await request('/campus-pass', { headers: { ...at(ip), ...headers } });
     assert.equal(res.status, 200); return res.json();
   };
-  const campusUsed = (ip, used) => waitFor(async () => (await campusReport(ip)).meters?.weekly.used === used, `${ip} weekly used ${used}`);
+  const campusUsed = (ip, used) => waitFor(async () => (await campusReport(ip)).meters?.weekly.used === used, `${ip} weekly used ${used}`, { due: false });
   const campusChat = (ip, extra = {}, headers = {}) => chat(undefined, extra, { ...at(ip), ...headers });
   const harnessCampus = (ip, op, t) => request(`/__harness-campus?ip=${encodeURIComponent(ip)}${op ? '&op=' + op : ''}${t ? '&t=' + Date.parse(t) : ''}`);
   const meterName = async (ip, t) => (await (await harnessCampus(ip, null, t)).json()).name;

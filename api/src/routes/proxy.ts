@@ -21,7 +21,7 @@ import { campusAllowanceMessage, checkAndIncrement, inspectCounter, parseLimit }
 import { checkOpenWeightModel, hasPublishedWeights, openRouterSlug } from '../openWeight';
 import { enforceGrantModel, requireScope } from '../grants';
 import {
-  admitCampus, admitStandard, allowancesEnabled, inspectCampusMeters, releaseCampus,
+  admitCampus, admitStandard, allowancesEnabled, baselineReplacement, inspectCampusMeters, releaseCampus,
   settleAfterFailure, settleCampusOpenRouter, settleOnCompletion,
 } from '../allowances';
 import { fetchBedrockModels, supportsOpenRouterOperation, supportsOpenRouterModels } from '../standardModels';
@@ -230,7 +230,13 @@ export async function sendMetered(
   const lease = await admitStandard(c, auth, cred.secret);
   if (lease instanceof Response) return lease;
   let used = cred.secret;
-  const tracked = (secret: string) => { used = secret; return send(secret); };
+  const tracked = async (secret: string) => {
+    // A heal's replacement key is baselined before its retry, as at admission.
+    if (lease && secret !== used && !await baselineReplacement(c.env, lease, secret)) return c.json({ error: { code: 503,
+      message: 'Usage allowances are temporarily unavailable. This is a BayLeaf-side problem; please retry shortly.' } }, 503);
+    used = secret;
+    return send(secret);
+  };
   let response: Response;
   try {
     response = heal ? await sendWithHeal(cred, c.env, tracked) : await tracked(cred.secret);
