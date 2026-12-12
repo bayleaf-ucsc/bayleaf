@@ -400,10 +400,13 @@ Either way:
 - **Content posture unchanged:** the meters hold dollars and timestamps, never
   request content. ZDR and the API's no-standing-access posture (§2.3a) are
   unaffected, and Sealed bodies stay unread ciphertext.
-- **Campus Pass Sealed usage header:** cached and uncached prompt-token counts
-  are removed before relaying, because Campus Pass users share one pool key and
-  its prompt cache, and an exact cached count could confirm a guessed prompt
-  prefix from another user.
+- **Campus Pass Sealed usage header:** relayed unchanged, like keyed Sealed,
+  including cached and uncached prompt-token counts and `cost_usd`. Campus Pass
+  users share one pool key and, without their own `user_cache_secret`, its
+  prompt cache, so a cached count can confirm a guessed prompt prefix from
+  another user. BayLeaf relays full cost and cache diagnostics unchanged rather
+  than obscuring the shared cache; clients that want no cross-user cache hits send their own secret or make
+  their prompts unique.
 - **Key revocation:** Immediate via D1 `revoked` flag, checked on every request.
 - **No general per-key RPM limit.** Keyed traffic is controlled by dollar
   allowances or spending caps, the in-flight limit when allowances are on, and

@@ -726,11 +726,11 @@ try {
   const kvCount = async ip => { const { keys } = await kv.list();
     const hit = keys.find(k => k.name.startsWith(`campus-rpd:${ip}:`)); return hit ? (await kv.get(hit.name, 'json')).count : 0; };
 
-  await check('flag off: Campus Pass Sealed stays on CAMPUS_RPD_LIMIT, is not metered, and still loses its cache counts', async () => {
+  await check('flag off: Campus Pass Sealed stays on CAMPUS_RPD_LIMIT, is not metered, and relays its usage header unchanged', async () => {
     const before = await kvCount('192.0.2.9'), reads = billingReads, m = await meters(SEALED);
     nextSealedNanos = 0.125e9;
     const res = await sealed(undefined, { headers: { 'CF-Connecting-IP': '192.0.2.9', 'X-Harness-Allowances': 'off' } });
-    assert.equal(res.headers.get('X-Tinfoil-Usage-Metrics'), 'prompt=1,completion=1,total=2,model=m,cost_usd=0.125');
+    assert.equal(res.headers.get('X-Tinfoil-Usage-Metrics'), 'prompt=1,completion=1,total=2,cached_prompt_tokens=1,uncached_prompt_tokens=0,model=m,cost_usd=0.125');
     await relayed(res);
     assert.equal(lastSealedAuth, 'campus-sealed-key');
     assert.equal(await kvCount('192.0.2.9'), before + 1);
@@ -981,11 +981,11 @@ try {
   });
 
   const S = '192.0.2.24';
-  await check('Campus Pass Sealed is charged cost_usd exactly and loses its cache counts; keyed Sealed keeps them', async () => {
+  await check('Campus Pass Sealed is charged cost_usd exactly and relays its cache counts, like keyed Sealed', async () => {
     nextSealedNanos = 0.125e9;
     const reads = billingReads;
     const res = await sealed(undefined, { headers: at(S) });
-    assert.equal(res.headers.get('X-Tinfoil-Usage-Metrics'), 'prompt=1,completion=1,total=2,model=m,cost_usd=0.125');
+    assert.equal(res.headers.get('X-Tinfoil-Usage-Metrics'), 'prompt=1,completion=1,total=2,cached_prompt_tokens=1,uncached_prompt_tokens=0,model=m,cost_usd=0.125');
     await relayed(res);
     assert.equal(lastSealedAuth, 'campus-sealed-key');
     await campusUsed(S, 0.125);
@@ -1004,7 +1004,7 @@ try {
     assert.deepEqual(new Uint8Array(await res.arrayBuffer()), CIPHERTEXT);
     await campusUsed(S, 0.145);
     const unpriced = await sealed(undefined, { accept: 'application/json; no-cost', headers: at(S) });
-    assert.equal(unpriced.headers.get('X-Tinfoil-Usage-Metrics'), 'prompt=1,completion=1,total=2,model=m');
+    assert.equal(unpriced.headers.get('X-Tinfoil-Usage-Metrics'), 'prompt=1,completion=1,total=2,cached_prompt_tokens=1,uncached_prompt_tokens=0,model=m');
     await relayed(unpriced);
     await campusUsed(S, 0.165);
     assert.equal((await campusReport(S)).estimated_usd, 0.04);

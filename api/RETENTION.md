@@ -143,12 +143,14 @@ Tinfoil key billing counter, read after the response ends; the ciphertext body i
 never read. A Campus Pass Sealed request is charged `cost_usd` from the plaintext
 usage header, or, when a successful response shows none (a stream, whose usage
 arrives in a trailer the Worker never sees, or an unpriced response), a fixed
-estimate (`SEALED_STREAM_ESTIMATE_USD`). On Campus Pass only, whatever the flag, BayLeaf
-removes `cached_prompt_tokens` and `uncached_prompt_tokens` from that header before
-relaying it: Campus Pass callers share one Tinfoil credential, so the exact cached
-count could confirm another caller's guessed prompt prefix
-(`fv/evidence/2026-11-29-tinfoil-state-audit.md`). Keyed callers keep them. Timing
-still leaks, and this is no defense against BayLeaf itself.
+estimate (`SEALED_STREAM_ESTIMATE_USD`). BayLeaf relays that header unchanged to every
+caller, Campus Pass included, so `cost_usd`, `cached_prompt_tokens` and
+`uncached_prompt_tokens` pass through as Tinfoil reports them. Campus Pass callers
+share one Tinfoil key, and so one prompt-cache namespace unless their client sends its
+own `user_cache_secret` ([Tinfoil: prompt caching](https://docs.tinfoil.sh/sdk/prompt-caching)).
+Without one, a cached count can confirm another caller's guessed prompt prefix
+(`fv/evidence/2026-11-29-tinfoil-state-audit.md`). Clients that want to avoid
+cross-user cache hits send their own secret or make their prompts unique.
 
 Sealed also introduces the confidential-inference provider (currently
 Tinfoil) as a **metadata processor**: it receives a per-user API key, token
