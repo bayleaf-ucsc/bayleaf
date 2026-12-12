@@ -109,6 +109,28 @@ from the account's Durable Object alarm. Checks with the operator's key, polling
 Rolling back to `98ae5812` erases the meters of accounts with a read pending
 (see `api/AGENTS.md`); generous, never an overcharge.
 
+## Follow-up: attribution wording and sub-cent meters (PR #208)
+
+Deployed from main `2622975` as Worker `c7a27b8c-e063-4a5d-9353-b81cede00bab`
+(previous `49467f13-da61-4b97-955a-db22e5a3bf82`, deployed 18:03Z, eight minutes
+after #207 merged, presumably carrying #207; not independently confirmed),
+`ALLOWANCES_ENABLED` still `"true"`, no migrations pending. #208 changes copy
+and the HTML dollar formatting (dashboard, reset card, Campus Pass landing
+view); settlement code unchanged. Checks with the
+operator's key, 2026-12-12 UTC:
+
+- `/usage` before: no open session, week $0.00026659 (the dashboard now shows
+  this as $0.0003, not $0.00).
+- 19:06:47Z, one non-streaming request to the recommended model
+  (`usage.cost` $0.000009188). `/usage` at 19:08:35Z: session opened at
+  19:06:48Z with $0.00000919, week $0.00027578: exactly the request's cost in
+  both meters (to the meters' 8-decimal rounding), with no further request.
+- Served `/llms.txt` and `/docs/openapi.json` carry the new attribution and Campus Pass
+  Monday wording.
+
+Not verified live: the dashboard and reset card rendering (signed-in session
+needed; covered by `npm run test:resets`) and the Campus Pass landing view.
+
 ## Rollback
 
 **Correction (2026-12-12, after #205):** do not `wrangler rollback` to the
