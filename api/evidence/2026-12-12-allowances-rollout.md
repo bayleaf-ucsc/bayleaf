@@ -50,7 +50,7 @@ people's rows are recorded here; key counts only.
      two earlier requests' `usage.cost` ($0.00001104 + $0.00000783). Totals are
      exact; meters trail by about a minute (one request in a burst). Recorded in
      `api/AGENTS.md`; no code change at the time. Superseded by the deferred
-     90 s read (see `api/AGENTS.md`, "Status").
+     90 s read (see "Follow-up: deferred OpenRouter read" below).
    - **Keyed Sealed** via `scripts/harness-sealed.py` with keyed auth against
      production: 27/27 checks pass (encrypted completion, ciphertext-only relay,
      12 failure modes, streaming). About 15 s later both meters showed
@@ -91,6 +91,23 @@ people's rows are recorded here; key counts only.
 - The daily cron's reset-expiry sweep in production (next 08:17 UTC run).
 - Tinfoil per-user keys still have no provider-side cap (issue #194 open
   question 1).
+
+## Follow-up: deferred OpenRouter read (PR #205)
+
+Deployed from main `b4bc435` as Worker `b95ccf7a-d5f6-451d-bda7-51f3ca6930c1`
+(previous `98ae5812-1e11-4a52-8e2f-d2bd0ea85fe0`), `ALLOWANCES_ENABLED` still
+`"true"`. Keyed OpenRouter requests are now read once, 90 s after the response,
+from the account's Durable Object alarm. Checks with the operator's key, polling
+`/usage` every 10 s and making no other inference request:
+
+- 07:02:17Z, one non-streaming request (`usage.cost` $0.000003096): meters
+  unchanged through 84 s, then +$0.0000069 at 94 s. The extra $0.0000038 is
+  the cursor catching up a cost the old 2 s read had left for the next request.
+- 07:04:24Z, one more (`usage.cost` $0.00001026): unchanged through 83 s, then
+  +$0.00001026 at 94 s, exactly the request's cost, session and week alike.
+
+Rolling back to `98ae5812` erases the meters of accounts with a read pending
+(see `api/AGENTS.md`); generous, never an overcharge.
 
 ## Rollback
 

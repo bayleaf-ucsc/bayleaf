@@ -281,7 +281,9 @@ the new week's meter too. A heal that replaced the key before the read leaves
 nothing to read (OpenRouter had lost the key); a heal's replacement key is
 baselined before the retry is forwarded (503 if it cannot be), so the deferred
 read never mistakes the retry's own cost for a baseline.
-Until the deferred read was deployed, the read ran 2 s after completion, so each cost landed at the
+Deployed 2026-12-12 (Worker `b95ccf7a`, PR #205) and production-verified: a
+keyed request's cost reached `/usage` about 94 s later with no further request
+(evidence file, "Follow-up"). Before that, the read ran 2 s after completion, so each cost landed at the
 key's *next* request. Keyed Sealed (4 s, `waitUntil`) and Campus Pass (cost
 read from the response) are unchanged. **Rollback hazard:** a Worker version
 from before the deferred read treats every alarm as a Campus Pass week's expiry
