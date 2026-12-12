@@ -1,5 +1,6 @@
 /**
- * Dollar allowances for keyed standard inference (issue #194, part 1).
+ * Dollar allowances for keyed standard and Sealed inference (issue #194,
+ * parts 1 and 2).
  *
  * Two meters per account, shaped like Claude's limits:
  *
@@ -10,13 +11,31 @@
  *
  * Admit-then-settle: a request is admitted while neither meter is used up, and
  * nothing is estimated in advance. After its response body finishes or is
- * cancelled, the Worker reads the provider key's lifetime spend counter
- * (OpenRouter `GET /auth/key`, `data.usage`) and the account debits the change
- * since its stored reading (the key's settlement cursor). The cursor makes
+ * cancelled, the Worker reads the provider key's lifetime spend counter and the
+ * account debits the change since its stored reading (the key's settlement
+ * cursor). Both backends draw on the same meters:
+ *
+ * - OpenRouter: `GET /auth/key`, `data.usage`, in USD.
+ * - Tinfoil (Sealed): `POST /api/billing/usage/key?time=all`, read with the
+ *   admin key for this one key, converted to integer nanodollars. The Sealed
+ *   body is ciphertext and is never read; the counter is the only cost source.
+ *   Tinfoil shows a cost 0.3 to 3 s after a response ends (measured
+ *   2026-12-11), hence a longer settle delay.
+ *
+ * The cursor makes
  * settlement self-correcting: a missed or late cost is picked up by the next
  * settlement for that key. A key with no cursor (existing keys at rollout, a
  * freshly minted or healed key) is baselined before forwarding, so historical
- * spend is never debited. A healed key can lose one request's cost.
+ * spend is never debited. If that baseline cannot be read and stored, the
+ * request is refused (503) rather than relayed unmetered.
+ *
+ * Deleting a Tinfoil key erases its spend from every billing view, so BayLeaf
+ * settles a Tinfoil key immediately before any delete it performs itself
+ * (`settleBeforeDelete`, called from `provision.ts` when a heal supersedes a
+ * key). Spend that posts after that read, or on a key Tinfoil invalidated
+ * first, is lost. This is not bounded in dollars: the concurrency limit caps
+ * requests in flight, but a lease is freed when a body ends, before its charge
+ * posts, so several finished requests can still be unposted at the delete.
  *
  * Data posture: the Durable Object stores dollars, window timestamps, lease ids
  * and a SHA-256 of each provider key with its last counter reading. Never
@@ -32,17 +51,24 @@ import type { Context } from 'hono';
 import type { AppEnv, Bindings } from './types';
 import type { AuthResult } from './utils/auth';
 import { OPENROUTER_API } from './constants';
+import { getTinfoilLifetimeNanos } from './tinfoil';
 
 export const SESSION_MS = 5 * 60 * 60 * 1000;
 /** A lost settlement cannot hold a concurrency slot longer than this. */
 const LEASE_MS = 15 * 60 * 1000;
 /**
  * Wait before reading the counter after a response ends. OpenRouter's `usage`
- * may lag completion; how long is unqualified. A reading that is still behind
- * is harmless, because the next settlement for the key picks up the rest.
+ * may lag completion; how long is unqualified. Tinfoil billing lagged 0.3–3 s
+ * in 8 of 8 measured requests. A reading that is still behind is harmless,
+ * because the next settlement for the key picks up the rest.
  */
-const SETTLE_DELAY_MS = 2000;
+const SETTLE_DELAY_MS = { openrouter: 2000, tinfoil: 4000 } as const;
+/** Settle-before-delete must not hold up a heal for long. */
+const PRE_DELETE_READ_MS = 3000;
+/** Per backend, so churn on one backend's keys cannot evict the other's live cursor. */
 const CURSORS_KEPT = 8;
+/** Prefix of Tinfoil cursor keys; OpenRouter keeps part 1's bare hashes. */
+const TINFOIL_CURSOR = 'tinfoil:';
 const WEEK_ZONE = 'America/Los_Angeles';
 
 export function allowancesEnabled(env: Bindings): boolean {
@@ -93,7 +119,10 @@ interface MeterState {
   week: { id: string; usd: number };
   /** Lease id -> expiry (ms). */
   leases: Record<string, number>;
-  /** SHA-256 of a provider key -> its last lifetime spend reading (USD). */
+  /**
+   * SHA-256 of a provider key -> its last lifetime spend reading, in the
+   * backend's own unit (USD for OpenRouter, integer nanodollars for Tinfoil).
+   */
   cursors: Record<string, number>;
 }
 
@@ -103,7 +132,8 @@ type Op =
   | { op: 'admit'; now: number; keyHash: string; limits: Limits }
   | { op: 'baseline'; keyHash: string; reading: number }
   | { op: 'release'; lease: string }
-  | { op: 'settle'; now: number; keyHash: string; reading: number | null }
+  /** `perUsd`: reading units per dollar (1 for OpenRouter, 1e9 for Tinfoil). */
+  | { op: 'settle'; now: number; keyHash: string; reading: number | null; perUsd: number }
   | { op: 'inspect'; now: number };
 
 export type Rejection = { meter: 'session' | 'weekly'; resets_at: number } | { meter: 'concurrency' };
@@ -190,14 +220,14 @@ export class AccountAllowance {
       return Response.json({ ok: true });
     }
     if (body.op === 'settle') {
-      const { now, keyHash, reading } = body;
+      const { now, keyHash, reading, perUsd } = body;
       roll(s, now);
       let debit = 0;
       if (reading !== null) {
         const cursor = s.cursors[keyHash];
         if (cursor === undefined) this.setCursor(s, keyHash, reading);
         else if (reading > cursor) {
-          debit = reading - cursor;
+          debit = (reading - cursor) / (perUsd > 0 ? perUsd : 1);
           this.setCursor(s, keyHash, reading);
           s.week.usd = round(s.week.usd + debit);
           // The session is charged only while open; a settlement never opens one.
@@ -210,12 +240,17 @@ export class AccountAllowance {
     return Response.json({ error: 'unknown op' }, { status: 400 });
   }
 
-  /** Insertion order is recency; old keys (healed away) age out. */
+  /**
+   * Insertion order is recency; old keys (healed away) age out, counted per
+   * backend. Each backend has one live key per account, refreshed on every
+   * settlement, so only superseded keys are evicted.
+   */
   private setCursor(s: MeterState, keyHash: string, reading: number) {
     delete s.cursors[keyHash];
     s.cursors[keyHash] = reading;
-    const hashes = Object.keys(s.cursors);
-    for (const old of hashes.slice(0, Math.max(0, hashes.length - CURSORS_KEPT))) delete s.cursors[old];
+    const tinfoil = keyHash.startsWith(TINFOIL_CURSOR);
+    const peers = Object.keys(s.cursors).filter(h => h.startsWith(TINFOIL_CURSOR) === tinfoil);
+    for (const old of peers.slice(0, Math.max(0, peers.length - CURSORS_KEPT))) delete s.cursors[old];
   }
 }
 
@@ -237,16 +272,25 @@ async function call<T>(env: Bindings, email: string, op: Op): Promise<T | null> 
   } catch { return null; }
 }
 
-async function keyHash(secret: string): Promise<string> {
+/** Which provider key a reading comes from; each has its own counter and unit. */
+export type MeteredBackend = 'openrouter' | 'tinfoil';
+
+/** The cursor's name for a provider key: its SHA-256, never the secret. */
+async function keyHash(secret: string, backend: MeteredBackend): Promise<string> {
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret));
-  return Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join('');
+  const hex = Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join('');
+  return backend === 'tinfoil' ? TINFOIL_CURSOR + hex : hex;
 }
 
-/** The key's lifetime spend in USD, or null when unreadable. Metadata only. */
-async function readCounter(secret: string): Promise<number | null> {
+/** Reading units per dollar: OpenRouter reports USD, Tinfoil is read as nanodollars. */
+const PER_USD: Record<MeteredBackend, number> = { openrouter: 1, tinfoil: 1e9 };
+
+/** The key's lifetime spend, or null when unreadable. Metadata only. */
+async function readCounter(env: Bindings, backend: MeteredBackend, secret: string, timeoutMs = 8000): Promise<number | null> {
+  if (backend === 'tinfoil') return getTinfoilLifetimeNanos(secret, env, timeoutMs);
   try {
     const res = await fetch(`${OPENROUTER_API}/auth/key`, {
-      headers: { Authorization: `Bearer ${secret}` }, redirect: 'manual', signal: AbortSignal.timeout(8000),
+      headers: { Authorization: `Bearer ${secret}` }, redirect: 'manual', signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) { await res.body?.cancel(); return null; }
     const usage = (await res.json() as { data?: { usage?: unknown } }).data?.usage;
@@ -256,79 +300,118 @@ async function readCounter(secret: string): Promise<number | null> {
 
 const usd = (value: number) => `$${value.toFixed(2)}`;
 
-function rejectionResponse(c: Context<AppEnv>, auth: AuthResult, rejection: Rejection, limits: Limits, now: number): Response {
+function rejectionResponse(
+  c: Context<AppEnv>, auth: AuthResult, rejection: Rejection, limits: Limits, now: number, lane: object,
+): Response {
   const owner = auth.credential === 'grant' ? 'The app token creator’s' : 'Your API account’s';
   const headers = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' };
   if (rejection.meter === 'concurrency') return c.json({ error: { code: 429,
-    message: `${owner} limit of ${limits.concurrency} inference requests at once is reached. Retry when one finishes.` } },
+    message: `${owner} limit of ${limits.concurrency} inference requests at once is reached. Retry when one finishes.`, ...lane } },
     429, { ...headers, 'Retry-After': '5' });
+  // Name what the allowance covers on this deployment: one pool, both lanes.
+  const covers = c.env.SEALED_ENABLED === 'true' ? 'standard and Sealed inference' : 'standard inference';
   const when = new Date(rejection.resets_at).toISOString();
   const message = rejection.meter === 'session'
-    ? `${owner} 5-hour session allowance (${usd(limits.session)} of standard inference) is used up. It resets at ${when}.`
-    : `${owner} weekly allowance (${usd(limits.weekly)} of standard inference) is used up. It resets Monday 00:00 Pacific time (${when}).`;
-  return c.json({ error: { code: 429, message: `${message} Web tools still work if your access permits them.` } },
+    ? `${owner} 5-hour session allowance (${usd(limits.session)} of ${covers}) is used up. It resets at ${when}.`
+    : `${owner} weekly allowance (${usd(limits.weekly)} of ${covers}) is used up. It resets Monday 00:00 Pacific time (${when}).`;
+  return c.json({ error: { code: 429, message: `${message} Web tools still work if your access permits them.`, ...lane } },
     429, { ...headers, 'Retry-After': String(Math.max(1, Math.ceil((rejection.resets_at - now) / 1000))) });
 }
 
 /** An admitted request's handle for settlement. */
-export interface AllowanceLease { email: string; lease: string }
+export interface AllowanceLease { email: string; lease: string; backend: MeteredBackend }
 
 /**
- * Admit a keyed standard-inference request, or return the 429/503 to send.
- * Returns null when allowances are off or the caller is not keyed (Campus Pass
- * keeps its own counter until part 3). Call after the provider credential is
- * resolved and immediately before forwarding.
+ * Whether this caller's inference draws on the account meters. Campus Pass
+ * keeps its own counter until part 3; with allowances off, every lane keeps its
+ * legacy limit (Sealed: SEALED_RPD_LIMIT).
  */
-export async function admitStandard(
-  c: Context<AppEnv>, auth: AuthResult, secret: string,
+export function meteredCaller(env: Bindings, auth: AuthResult): boolean {
+  return allowancesEnabled(env) && !auth.isCampusMode && !!auth.userKeyRow;
+}
+
+async function admit(
+  c: Context<AppEnv>, auth: AuthResult, secret: string, backend: MeteredBackend, lane: object,
 ): Promise<AllowanceLease | Response | null> {
-  if (!allowancesEnabled(c.env) || auth.isCampusMode || !auth.userKeyRow) return null;
+  if (!meteredCaller(c.env, auth)) return null;
   const limits = parseLimits(c.env);
   const unavailable = () => c.json({ error: { code: 503,
-    message: 'Usage allowances are temporarily unavailable. This is a BayLeaf-side problem; please retry shortly.' } }, 503);
+    message: 'Usage allowances are temporarily unavailable. This is a BayLeaf-side problem; please retry shortly.', ...lane } }, 503);
   if (!limits || !c.env.ACCOUNT_ALLOWANCES) return unavailable();
-  const email = auth.userKeyRow.email, hash = await keyHash(secret), now = Date.now();
+  const email = auth.userKeyRow!.email, hash = await keyHash(secret, backend), now = Date.now();
   const admitted = await call<{ lease?: string; needsBaseline?: boolean; rejection?: Rejection }>(
     c.env, email, { op: 'admit', now, keyHash: hash, limits });
   if (!admitted) return unavailable();
-  if (admitted.rejection) return rejectionResponse(c, auth, admitted.rejection, limits, now);
+  if (admitted.rejection) return rejectionResponse(c, auth, admitted.rejection, limits, now, lane);
   if (admitted.needsBaseline) {
-    // Read before forwarding so earlier spend on this key is never debited. If
-    // the read fails, the first settlement baselines instead (losing one cost).
-    const reading = await readCounter(secret);
-    if (reading !== null) await call(c.env, email, { op: 'baseline', keyHash: hash, reading });
+    // Read before forwarding so earlier spend on this key is never debited.
+    // Fail closed: relaying without a baseline would leave every request made
+    // until the counter is readable again unmetered (a zero reading is valid).
+    const reading = await readCounter(c.env, backend, secret);
+    const stored = reading !== null && await call(c.env, email, { op: 'baseline', keyHash: hash, reading });
+    if (!stored) {
+      await call(c.env, email, { op: 'release', lease: admitted.lease! });
+      return unavailable();
+    }
   }
-  return { email, lease: admitted.lease! };
+  return { email, lease: admitted.lease!, backend };
+}
+
+/**
+ * Admit a keyed standard-inference request, or return the 429/503 to send.
+ * Returns null when allowances do not apply (see `meteredCaller`). Call after
+ * the provider credential is resolved and immediately before forwarding.
+ */
+export function admitStandard(c: Context<AppEnv>, auth: AuthResult, secret: string) {
+  return admit(c, auth, secret, 'openrouter', {});
+}
+
+/**
+ * Admit a keyed Sealed request against the same meters, or return the 429/503
+ * to send (Sealed error shape). Needs only the caller and their Tinfoil key,
+ * never the ciphertext body, which stays unread.
+ */
+export function admitSealed(c: Context<AppEnv>, auth: AuthResult, tinfoilSecret: string) {
+  return admit(c, auth, tinfoilSecret, 'tinfoil', { lane: 'sealed' });
 }
 
 function background(c: Context<AppEnv>, work: Promise<unknown>) {
   try { c.executionCtx.waitUntil(work); } catch { void work; }
 }
 
-/** ALLOWANCE_SETTLE_DELAY_MS exists for harnesses; production uses the default. */
-function settleDelay(env: Bindings): number {
+/**
+ * Per-backend default; ALLOWANCE_SETTLE_DELAY_MS overrides every backend and
+ * exists for harnesses (production leaves it unset).
+ */
+function settleDelay(env: Bindings, backend: MeteredBackend): number {
   const raw = env.ALLOWANCE_SETTLE_DELAY_MS?.trim(), parsed = Number(raw);
-  return raw && Number.isFinite(parsed) && parsed >= 0 ? parsed : SETTLE_DELAY_MS;
+  return raw && Number.isFinite(parsed) && parsed >= 0 ? parsed : SETTLE_DELAY_MS[backend];
 }
 
-async function settle(env: Bindings, lease: AllowanceLease, secret: string, delayMs: number) {
+async function settleReading(env: Bindings, email: string, backend: MeteredBackend, secret: string, reading: number | null) {
+  await call(env, email, { op: 'settle', now: Date.now(), keyHash: await keyHash(secret, backend), reading, perUsd: PER_USD[backend] });
+}
+
+async function settle(env: Bindings, lease: AllowanceLease, secret: string) {
   await call(env, lease.email, { op: 'release', lease: lease.lease });
+  const delayMs = settleDelay(env, lease.backend);
   if (delayMs > 0) await new Promise(resolve => setTimeout(resolve, delayMs));
-  const reading = await readCounter(secret);
-  await call(env, lease.email, { op: 'settle', now: Date.now(), keyHash: await keyHash(secret), reading });
+  await settleReading(env, lease.email, lease.backend, secret, await readCounter(env, lease.backend, secret));
 }
 
 /**
  * Settle after the response body finishes or is cancelled. The body is piped
- * through without being read or retained. `secret()` names the key that
- * actually served the request (a heal may have replaced it). Without a lease
- * the response is returned unchanged.
+ * through an identity stream without being read, parsed or retained (for
+ * Sealed it is ciphertext; headers, including `Content-Encoding: identity`,
+ * are copied unchanged). `secret()` names the key that actually served the
+ * request (a heal may have replaced it). Without a lease the response is
+ * returned unchanged.
  */
 export function settleOnCompletion(
   c: Context<AppEnv>, lease: AllowanceLease | null, response: Response, secret: () => string,
 ): Response {
   if (!lease) return response;
-  const run = () => settle(c.env, lease, secret(), settleDelay(c.env)).catch(() => {});
+  const run = () => settle(c.env, lease, secret()).catch(() => {});
   if (!response.body) { background(c, run()); return response; }
   const { readable, writable } = new TransformStream();
   background(c, response.body.pipeTo(writable).catch(() => {}).then(run));
@@ -337,7 +420,35 @@ export function settleOnCompletion(
 
 /** Settle a request that failed before a response existed (cost may still have accrued). */
 export function settleAfterFailure(c: Context<AppEnv>, lease: AllowanceLease | null, secret: string): void {
-  if (lease) background(c, settle(c.env, lease, secret, settleDelay(c.env)).catch(() => {}));
+  if (lease) background(c, settle(c.env, lease, secret).catch(() => {}));
+}
+
+/**
+ * Free a lease without reading a counter: for a request whose key was just
+ * settled and deleted by a heal (`settleBeforeDelete`), where a read would 404.
+ */
+export async function releaseLease(env: Bindings, lease: AllowanceLease | null): Promise<void> {
+  // Awaited, so a client retrying at once does not meet its own stale slot.
+  if (lease) await call(env, lease.email, { op: 'release', lease: lease.lease });
+}
+
+/**
+ * Debit a Tinfoil key's unsettled spend immediately before BayLeaf deletes it,
+ * because deletion erases the key from every billing view. No settle delay,
+ * never throws, and the whole operation (read and debit) is cut off after
+ * PRE_DELETE_READ_MS: a failure or stall loses that spend but must not hold up
+ * the delete. A no-op unless allowances are on. Spend posting after this read
+ * (a request still finishing on the old key) is lost.
+ */
+export async function settleBeforeDelete(email: string, tinfoilSecret: string, env: Bindings): Promise<void> {
+  if (!allowancesEnabled(env) || !env.ACCOUNT_ALLOWANCES) return;
+  const work = (async () => {
+    const reading = await readCounter(env, 'tinfoil', tinfoilSecret, PRE_DELETE_READ_MS);
+    if (reading !== null) await settleReading(env, email, 'tinfoil', tinfoilSecret, reading);
+  })().catch(() => { /* the delete proceeds regardless */ });
+  let timer = 0;
+  await Promise.race([work, new Promise<void>(resolve => { timer = setTimeout(resolve, PRE_DELETE_READ_MS) as unknown as number; })]);
+  clearTimeout(timer);
 }
 
 /** `/usage` meters. Read-only: no lease, baseline or write. Null when unknown. */

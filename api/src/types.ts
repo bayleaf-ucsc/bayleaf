@@ -56,7 +56,7 @@ export interface Bindings {
   SEALED_ENABLED: string;
   SEALED_RPD_LIMIT: string;
 
-  // Dollar allowances for keyed standard inference (issue #194, src/allowances.ts).
+  // Dollar allowances for keyed standard and Sealed inference (issue #194, src/allowances.ts).
   // Off unless exactly "true". The binding is optional so harnesses without it
   // keep today's behavior; enabled without it fails closed (503).
   ALLOWANCES_ENABLED?: string;

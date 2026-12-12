@@ -14,9 +14,9 @@
  * 2. **The admin key is strictly more dangerous.** Because secrets are
  *    re-readable, a leaked `TINFOIL_ADMIN_KEY` exposes every user's inference
  *    credential; a leaked OpenRouter provisioning key does not. Keep this
- *    credential out of any path that does not need to mint or read billing, and prefer a
- *    separate Worker for billing reconciliation so the request path cannot
- *    enumerate keys.
+ *    credential out of any path that does not need to mint or read billing.
+ *    The request path reads one key's billing to settle allowances (issue #194)
+ *    but must never enumerate keys.
  *
  * 3. **No provider-side model scoping.** `scope: {"models": [...]}` on create
  *    returns 200 and silently stores `scope: null` (verified 2026-07-29), so a
@@ -73,6 +73,39 @@ export async function getTinfoilUsage(
     return parsed.success ? parsed.data : null;
   } catch {
     // A provider failure is unknown usage, not zero. Never log billing bodies.
+    return null;
+  }
+}
+
+const lifetimeCostSchema = z.object({ cost: z.number().finite().nonnegative() });
+
+/**
+ * This key's lifetime spend in integer nanodollars, or null when unreadable
+ * (including 404 for a deleted key). The settlement cursor for keyed Sealed
+ * allowances (issue #194, part 2). Billing returns dollars with at most 8
+ * decimals, equal to Tinfoil's internal `cost_used_nanos` / 1e9 (measured
+ * 2026-12-11, `api/evidence/2026-12-11-tinfoil-billing-settlement.md`), so
+ * rounding recovers the exact integer. Metadata only: one key, never an
+ * enumeration (`GET /api/keys` would return every key's secret).
+ */
+export async function getTinfoilLifetimeNanos(key: string, env: Bindings, timeoutMs = 8000): Promise<number | null> {
+  if (!env.TINFOIL_ADMIN_KEY) return null;
+  try {
+    const response = await fetch(`${TINFOIL_ADMIN_API}/billing/usage/key?time=all`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${env.TINFOIL_ADMIN_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key }),
+      redirect: 'manual',
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      return null;
+    }
+    const parsed = lifetimeCostSchema.safeParse(await response.json());
+    return parsed.success ? Math.round(parsed.data.cost * 1e9) : null;
+  } catch {
+    // Unknown, not zero. Never log billing bodies or the key.
     return null;
   }
 }

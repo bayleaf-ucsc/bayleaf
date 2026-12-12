@@ -56,6 +56,7 @@ import { createTinfoilKey, deleteTinfoilKey } from './tinfoil';
 import { generateBayleafToken } from './utils/token';
 import { callerAuthority } from './sandboxCredentials';
 import { recordUserActivity } from './userActivity';
+import { settleBeforeDelete } from './allowances';
 
 /** Which upstream provider a credential belongs to. */
 export type BackendKind = 'openrouter' | 'tinfoil';
@@ -95,6 +96,11 @@ interface BackendSpec {
   } | null>;
   /** Destroy a credential: the just-minted one on a lost CAS race, or the superseded one after a heal. */
   destroy(secret: string, extra: Record<string, string>, env: Bindings): Promise<boolean>;
+  /**
+   * Debit a used credential's unsettled spend before it is destroyed, when the
+   * provider erases spend with the key. Bounded and never throws.
+   */
+  settleBeforeDestroy?(email: string, secret: string, env: Bindings): Promise<void>;
 }
 
 const BACKENDS: Record<BackendKind, BackendSpec> = {
@@ -133,6 +139,9 @@ const BACKENDS: Record<BackendKind, BackendSpec> = {
     async destroy(secret, _extra, env) {
       return deleteTinfoilKey(secret, env);
     },
+    // Deleting a Tinfoil key erases its spend from every billing view
+    // (measured 2026-12-11), so read and debit it first (issue #194).
+    settleBeforeDestroy: settleBeforeDelete,
   },
 };
 
@@ -218,6 +227,8 @@ async function swapBackendKey(
     // Best effort: an OpenRouter heal only reaches here once the key is
     // confirmed gone, and a failed Tinfoil delete leaves the prior orphan.
     if (expected !== null) {
+      // A just-minted key on a lost race (below) has no spend; a superseded one may.
+      await spec.settleBeforeDestroy?.(row.email, expected, env);
       const previous = Object.fromEntries(
         Object.keys(minted.extra).map((col) => [col, String(row[col as keyof UserKeyRow] ?? '')]),
       );

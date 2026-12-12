@@ -229,20 +229,22 @@
     //     source provenance against a pinned config repo, runtime measurement,
     //     and HPKE key binding. Revisit only when a mechanical consumer needs an
     //     accepted-measurement policy (issue #62).
-    //   - Dollar-denominated spend enforcement is NOT built. SEALED_RPD_LIMIT
-    //     bounds exposure by request count instead. See the cost accounting
-    //     section of api/AGENTS.md for the reconciliation design that supersedes
-    //     it.
+    //   - Dollar-denominated spend enforcement for keyed accounts is built
+    //     behind ALLOWANCES_ENABLED (issue #194, part 2). While that is off,
+    //     SEALED_RPD_LIMIT bounds exposure by request count. See the cost
+    //     accounting section of api/AGENTS.md.
     "SEALED_ENABLED": "true",
 
-    // Per-user daily request guardrail for keyed Sealed traffic. Campus Pass
+    // Per-user daily request guardrail for keyed Sealed traffic, used only while
+    // ALLOWANCES_ENABLED is off (the dollar meters replace it). Campus Pass
     // uses the shared CAMPUS_RPD_LIMIT instead. Tinfoil credentials themselves
     // are unlimited because provider max_tokens is a lifetime ceiling rather
     // than a resetting budget; BayLeaf owns the daily policy at the API layer.
     "SEALED_RPD_LIMIT": "500",
 
 
-    // Dollar allowances for keyed standard inference (issue #194, part 1).
+    // Dollar allowances for keyed standard and Sealed inference, one pool
+    // (issue #194, parts 1 and 2).
     // Off unless exactly "true". Values are uncalibrated placeholders. Before
     // enabling, read the rollout steps in the PR: SPENDING_LIMIT_* below stays
     // a daily OpenRouter cap until the meter is on, then becomes a weekly
