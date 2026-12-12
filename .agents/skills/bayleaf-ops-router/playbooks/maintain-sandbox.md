@@ -92,7 +92,10 @@ strict pin build in step 2.
    plugin checkout and writes the ignored `.sandbox-plugin-ref.json` consumed by
    the Worker. Never hand-maintain a second revision pin.
 3. Run `npm run test:sandbox-browser`, `npx tsc --noEmit`, and relevant plugin
-   checks. To verify real Git loading, set `OPENCODE_TEST_GIT_PLUGIN` to
+   checks. In a fresh checkout or worktree, first run `npm ci` and
+   `npm run build:sandbox-cli` in `api/`: the pretest hooks rebuild the CLI
+   assets but do not install `sandbox-cli`'s dependencies, and `tsc` needs the
+   generated `.sandbox-cli-assets.json`. To verify real Git loading, set `OPENCODE_TEST_GIT_PLUGIN` to
    `github:bayleaf-ucsc/opencode-sandbox#<full-sha>` and `OPENCODE_TEST_BINARY`
    to the pinned executable, then run `node scripts/harness-sandbox-plugin.mjs`.
 4. Confirm the BayLeaf Cloudflare account using `cloudflare-cf-tool`; deploy via
