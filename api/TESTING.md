@@ -69,8 +69,9 @@ After a deploy with the flag on, check with your own key (never the probe's):
 - `/dashboard` shows the "Your Inference Allowance" card with session and weekly
   meters for every keyed account; the Standard card shows OpenRouter spend
   labelled as a backstop, and the Sealed card hides its request stats.
-- One small standard request, then a few seconds later `/usage`: the session
-  opened (`started_at` set) and both meters rose by the request's price.
+- One small standard request, then `/usage`: the session opened at once
+  (`started_at` set), and about 90 s later (the deferred OpenRouter read) both
+  meters rose by the request's price, with no further request.
 - With a reset granted (`node scripts/grant-resets.mjs --email=... --expires-in=1d
   --by=... --apply`), the dashboard's "Allowance resets" card redeems it once
   meters are above $0. Redeeming with an `Authorization` header is refused.

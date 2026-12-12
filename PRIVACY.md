@@ -188,7 +188,10 @@ ITS-operated or ITS-supported one.
   Durable Object: the dollars used in the current 5-hour session and the current
   week, when the session started, short-lived markers for requests in progress,
   and, for each provider key, a SHA-256 hash of the key (never the key) with the
-  key's last lifetime spend reading. BayLeaf keeps no series of past windows: the
+  key's last lifetime spend reading. For about 90 seconds after a standard
+  request ends, while BayLeaf waits for OpenRouter to post its cost, the record
+  also notes your account email, that key hash and when to read it; that note is
+  deleted once read. BayLeaf keeps no series of past windows: the
   last recorded session and week stay until the next request overwrites them, or
   until the record is erased at account retirement, so there is no usage history
   at BayLeaf.

@@ -112,8 +112,8 @@ const AllowanceCard: FC<AllowanceView> = ({ meters, covers, concurrency }) => (
           : <>No session is open; your next request starts a 5-hour session. </>}</span>
         The week resets Monday 00:00 Pacific time
         (<time class="allowanceTime" id="allowanceWeekResets" datetime={meters.weekly.resets_at}>{meters.weekly.resets_at}</time>).
-        Costs post a few seconds after a response ends, so a meter can end over its limit by what requests
-        already running cost.
+        Costs post after a response ends (standard models about 90 seconds later, Sealed a few seconds
+        later), so a meter can end over its limit by what requests already running or just finished cost.
       </p>
     </> : (
       <p id="allowanceUnavailable">Your meters cannot be read right now. That does not mean your allowance is used up; reload to try again.</p>

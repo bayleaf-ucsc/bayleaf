@@ -71,7 +71,8 @@ the keys of open JSON objects (at most 160 characters each, possibly from echoed
 caller JSON) are held until their object closes; text is otherwise dropped as it
 is scanned. Nothing is cached, stored or logged. If a stream ends before its cost, the id is used to ask
 OpenRouter's `GET /generation` for the cost. Keyed requests are not scanned: their
-cost comes from the key's lifetime spend counter, read after the response ends.
+cost comes from the key's lifetime spend counter, read once about 90 seconds after
+the response ends (a Durable Object alarm; see "Dollar allowances and resets").
 This is in-flight processing of response bytes by BayLeaf's own code, which is
 why the no-standing-access posture is a posture and not an attested guarantee
 (see the root `AGENTS.md`).
@@ -281,7 +282,11 @@ With allowances on, each account has one `AccountAllowance` Durable Object
 (named by email): current session and week dollars and start times, in-flight
 lease ids (each expiring after 15 minutes), and a SHA-256 of each provider key
 with its last lifetime spend reading (at most eight per backend; superseded keys
-age out). No history and no content: a new session or week overwrites the old.
+age out). For about 90 seconds after a keyed OpenRouter request ends it also
+holds a pending read: the account email (to look up the current key in D1 when
+the alarm fires), the key's SHA-256, when to read and the admitting session and
+week, deleted once read. No history and no content: a new session or week
+overwrites the old.
 The object lasts as long as the account. The class is SQLite-backed, so Cloudflare
 keeps point-in-time recovery history of its storage for 30 days.
 
@@ -637,7 +642,7 @@ platform-log or provider retention schedules.
 | Sealed prompts and completions | Not stored, not logged, and not decryptable by BayLeaf (attested E2EE) | — |
 | Plaintext model-policy verdicts | Cloudflare `MODEL_STATUS` KV | 24 hours for positive and definite-negative; unknown is not stored |
 | Directory lookup counters (hashed account + date, count only) | Cloudflare `CAMPUS_RPD` KV | 36 hours |
-| Account allowance meters (current session and week dollars, lease ids, hashed provider-key spend readings) | Cloudflare Durable Object `AccountAllowance`, one per account | Life of the account; erased at account retirement; 30-day platform recovery history |
+| Account allowance meters (current session and week dollars, lease ids, hashed provider-key spend readings; for about 90 s after a standard request, a pending read naming the account email) | Cloudflare Durable Object `AccountAllowance`, one per account | Life of the account; erased at account retirement; 30-day platform recovery history |
 | Campus Pass allowance meters (current windows only, named by a weekly-rotating keyed hash of the address) | Cloudflare Durable Object `AccountAllowance`, one per address per week | Until an hour after the week ends; 30-day platform recovery history |
 | Allowance reset ledger (email, grantor label, operator-only reason, timestamps) | Cloudflare D1 `quota_resets` | Life of the account, deleted at account retirement; for an email with no account, deleted once expired unredeemed for more than 30 days |
 | User identity/activity and credentials (D1) | Cloudflare D1 | Daily eligibility after 18 calendar months of user inactivity, subject to known timestamps, exemptions/holds and resource dependencies; provider revocations retried |
