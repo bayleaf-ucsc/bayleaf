@@ -49,7 +49,8 @@ people's rows are recorded here; key counts only.
      request's settlement (03:41:05Z) debited exactly $0.00001887, the sum of the
      two earlier requests' `usage.cost` ($0.00001104 + $0.00000783). Totals are
      exact; meters trail by about a minute (one request in a burst). Recorded in
-     `api/AGENTS.md`; no code change.
+     `api/AGENTS.md`; no code change at the time. Superseded by the deferred
+     90 s read (see `api/AGENTS.md`, "Status").
    - **Keyed Sealed** via `scripts/harness-sealed.py` with keyed auth against
      production: 27/27 checks pass (encrypted completion, ciphertext-only relay,
      12 failure modes, streaming). About 15 s later both meters showed

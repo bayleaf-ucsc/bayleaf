@@ -258,12 +258,36 @@ deliberately lower $1/day keys excepted) and `CAMPUS_ALLOWANCE_SECRET` set.
 Keyed standard and Sealed settlement and `/usage` meters are production-verified;
 Campus Pass meters and the dashboard cards are not yet observed live. Evidence:
 `evidence/2026-12-12-allowances-rollout.md`. **OpenRouter's lifetime `usage`
-lags a completion by about 60 to 75 s** (measured at rollout), so the 2 s
-settlement read almost always finds no change and a request's cost is debited
-by the *next* settlement on that key: meters trail OpenRouter spend by about a
-minute and by the last request of a burst. Totals stay exact; the extra
-overshoot is about a minute of spend. A delay long enough to catch it does not
-fit `waitUntil`'s 30 s budget.
+lags a completion by about 60 to 75 s** (measured at rollout), longer than
+`waitUntil` can wait, so a keyed OpenRouter request is read **once, 90 s after
+its body ends, from a Durable Object alarm**: the `defer` op frees the slot and
+records a pending read (email, key SHA-256, due time, admitting windows; no
+secret, no content), and `alarm()` looks up the account's current key in D1,
+reads `/auth/key` once per key for everything due, and debits the key's change
+since its cursor to the windows of the first due entry applied to that read
+(attribution is per read, not per request). Reads for one key and admission ending
+within 10 s share one read. Meters therefore trail OpenRouter spend by about
+90 s, and a request's cost lands without a further request. The settlement
+cursor still matters: a cost that posts after its own read is debited by the
+key's next read, in that request's windows, and a failed read is not retried.
+A read that comes due after Monday 00:00 for a request admitted before it
+charges the old week if the account has not rolled yet (which the next
+admission then replaces), or drops the week's share if it has: it is never
+charged to the new week, so up to about 90 s of boundary spend escapes the
+weekly meter; its session is charged while still open. Because attribution is
+per read, a request admitted after Monday 00:00 whose cost posts before an
+earlier request's read is charged to that earlier request's windows and can miss
+the new week's meter too. A heal that replaced the key before the read leaves
+nothing to read (OpenRouter had lost the key); a heal's replacement key is
+baselined before the retry is forwarded (503 if it cannot be), so the deferred
+read never mistakes the retry's own cost for a baseline.
+Until the deferred read was deployed, the read ran 2 s after completion, so each cost landed at the
+key's *next* request. Keyed Sealed (4 s, `waitUntil`) and Campus Pass (cost
+read from the response) are unchanged. **Rollback hazard:** a Worker version
+from before the deferred read treats every alarm as a Campus Pass week's expiry
+and erases the object, so rolling back erases the meters of each account with a
+read pending (about the last 90 s of keyed standard use). That errs generous:
+those meters restart at $0 and their keys are re-baselined, never overcharged.
 
 `createKey()` still stamps `SPENDING_LIMIT_DOLLARS`/`SPENDING_LIMIT_RESET` on
 each OpenRouter key, and per-user or per-cohort caps are still set OR-side with

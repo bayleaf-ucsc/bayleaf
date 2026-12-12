@@ -99,7 +99,7 @@ export const UsageResponseSchema = z.object({
     resets_at: z.iso.datetime().nullable(),
     enforced: z.boolean().optional().describe('Present only when dollar allowances are enabled. False on a budget the meters replace (keyed Sealed requests), which then no longer limits or counts requests.'),
   })),
-  meters: AllowanceMetersSchema.nullable().optional().describe('BayLeaf-enforced dollar allowances for keyed standard and Sealed inference (one pool), present only when enabled; null when unavailable. Costs are settled after each response ends, so meters may trail by a few seconds and can exceed their limit.'),
+  meters: AllowanceMetersSchema.nullable().optional().describe('BayLeaf-enforced dollar allowances for keyed standard and Sealed inference (one pool), present only when enabled; null when unavailable. Costs are settled after each response ends: standard (OpenRouter) costs about 90 seconds later, once the provider has posted them, and Sealed costs a few seconds later, so meters trail spend and can exceed their limit.'),
   resets: z.object({
     available: z.number().int().nonnegative().describe('Unexpired, unredeemed allowance resets. 0 when none.'),
     next_expiry: z.iso.datetime().nullable().describe('When the soonest-expiring one expires; null when none.'),

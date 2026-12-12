@@ -2,8 +2,9 @@
 /**
  * Dollar allowances (issue #194, parts 1 to 3): real workerd, D1 and Durable
  * Object, synthetic accounts, a mock OpenRouter whose per-key lifetime `usage`
- * rises as each completion finishes (and whose responses carry `usage.cost`,
- * which Campus Pass is charged), and a mock Tinfoil (billing, key admin and an
+ * rises as each completion finishes, or later on demand to model its measured
+ * lag (and whose responses carry `usage.cost`, which Campus Pass is charged),
+ * and a mock Tinfoil (billing, key admin and an
  * enclave that answers opaque bytes) whose per-key lifetime cost does the same.
  * No credentials, no live traffic.
  */
@@ -29,6 +30,13 @@ const bundle = await build({ absWorkingDir: root, stdin: { resolveDir: root, con
       if (path === '/__harness-state') return Response.json({
         state: await this.state.storage.get('state') ?? null, alarm: await this.state.storage.getAlarm() });
       if (path === '/__harness-alarm') { await this.alarm(); return new Response('ok'); }
+      // What workerd would do when a set alarm comes due on the harness clock.
+      // What workerd does when a set alarm comes due on the harness clock: clear it, then run alarm().
+      if (path === '/__harness-due') {
+        const at = await this.state.storage.getAlarm();
+        if (at !== null && at <= Date.now()) { await this.state.storage.deleteAlarm(); await this.alarm(); }
+        return new Response('ok');
+      }
       return super.fetch(request);
     }
   }
@@ -70,6 +78,15 @@ const bundle = await build({ absWorkingDir: root, stdin: { resolveDir: root, con
       const ns = env.ACCOUNT_ALLOWANCES;
       return ns.get(ns.idFromName(name)).fetch('https://allowance/__harness-' + op);
     }
+    if (url.pathname === '/__harness-due-all') { // fire what is due on each listed account, in one request
+      const ns = env.ACCOUNT_ALLOWANCES;
+      for (const email of url.searchParams.getAll('email')) await (await ns.get(ns.idFromName(email)).fetch('https://allowance/__harness-due')).text();
+      return new Response('ok');
+    }
+    if (url.pathname === '/__harness-account') {
+      const ns = env.ACCOUNT_ALLOWANCES;
+      return ns.get(ns.idFromName(url.searchParams.get('email'))).fetch('https://allowance/__harness-' + url.searchParams.get('op'));
+    }
     if (url.pathname.startsWith('/sealed/v1/') && request.body) request = guardSealed(request);
     const mode = request.headers.get('X-Harness-Allowances');
     const effective = mode === 'off' ? { ...env, ALLOWANCES_ENABLED: 'false' }
@@ -105,6 +122,13 @@ const bundle = await build({ absWorkingDir: root, stdin: { resolveDir: root, con
 const usage = { 'owner-provider-key': 100, 'campus-pool-key': 0, 'sealed-or-key': 7 };  // historical spend that must never be debited
 let nextCost = 1, upstreamCalls = 0, counterReads = 0, mints = 0;
 let keyCapDenial = ''; // set: OpenRouter refuses with this key-cap message
+// Set: a completion's cost reaches the key's counter only at postLagged(), as
+// OpenRouter's did 56 to 75 s after completion in production.
+let lagOpenRouter = false; const lagged = [];
+// OpenRouter keys that answer inference with 401, management hashes that are gone (404), and what a mint returns.
+const rejectOR = new Set(), goneOR = new Set(); let mintAs = 'fresh-provider-key';
+const postLagged = () => { for (const [secret, cost] of lagged.splice(0)) usage[secret] = (usage[secret] ?? 0) + cost; };
+const charge = (secret, cost) => { if (lagOpenRouter) lagged.push([secret, cost]); else usage[secret] = (usage[secret] ?? 0) + cost; };
 const holds = [];
 const encoder = new TextEncoder();
 
@@ -173,7 +197,7 @@ const generations = {}; // id -> what the pool was billed, for GET /generation
 function completion(secret, stream, cost, path, terminal = 'response.completed') {
   upstreamCalls++;
   const id = `gen-${++generationSerial}`; generations[id] = cost;
-  if (!stream) { usage[secret] = (usage[secret] ?? 0) + cost;
+  if (!stream) { charge(secret, cost);
     return Response.json({ id, choices: [{ message: { content: FORGED }, logprobs: { cost: 50 } }],
       usage: { prompt_tokens: 1, cost, cost_details: { upstream_inference_cost: 7 } }, echo: { ...ECHO, cost: 50 } }); }
   let release; const held = new Promise(resolve => { release = resolve; });
@@ -187,7 +211,7 @@ function completion(secret, stream, cost, path, terminal = 'response.completed')
   return new Response(new ReadableStream({ async start(controller) {
     controller.enqueue(encoder.encode(`: OPENROUTER PROCESSING\n\ndata: ${JSON.stringify(first)}\n\n`));
     await held;
-    usage[secret] = (usage[secret] ?? 0) + cost;
+    charge(secret, cost);
     try { controller.enqueue(tail.slice(0, split)); controller.enqueue(tail.slice(split)); controller.close(); } catch { /* client cancelled */ }
   } }), { headers: { 'Content-Type': 'text/event-stream' } });
 }
@@ -231,8 +255,15 @@ const mf = new Miniflare(convertV4MiniflareOptions({ port: 0, workers: [{ name: 
     }
     if (url.pathname === '/api/v1/keys' && req.method === 'POST') {
       assert.equal(secret, 'synthetic-management-key'); mints++;
-      usage['fresh-provider-key'] = 42; // a minted key is baselined whatever it reads
-      return Response.json({ data: { hash: 'fresh-hash', name: (await req.json()).name }, key: 'fresh-provider-key' });
+      usage[mintAs] = 42; // a minted key is baselined whatever it reads
+      return Response.json({ data: { hash: mintAs + '-hash', name: (await req.json()).name }, key: mintAs });
+    }
+    if (url.pathname.startsWith('/api/v1/keys/')) { // management: presence check and delete during a heal
+      assert.equal(secret, 'synthetic-management-key');
+      const hash = url.pathname.slice('/api/v1/keys/'.length);
+      if (req.method === 'DELETE') return Response.json({ data: { success: true } });
+      return goneOR.has(hash) ? Response.json({ error: { message: 'not found' } }, { status: 404 })
+        : Response.json({ data: { hash, disabled: false } });
     }
     assert.ok(secret in usage, 'Inference uses a known provider key');
     if (url.pathname === '/api/alpha/decisions') {
@@ -243,6 +274,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({ port: 0, workers: [{ name: 
     assert.ok(['/api/v1/chat/completions', '/api/v1/responses', '/api/v1/completions'].includes(url.pathname), url.pathname);
     const body = await req.json();
     assert.equal(body.provider?.zdr, true);
+    if (rejectOR.has(secret)) return Response.json({ error: { code: 401, message: 'User not found.' } }, { status: 401 });
     // OpenRouter's refusal when a key's own cap is spent (see utils/backend.ts).
     if (keyCapDenial) { upstreamCalls++; return Response.json({ error: { code: 403, message: keyCapDenial,
       metadata: { limit_source: 'openrouter_key_limit' } } }, { status: 403 }); }
@@ -265,8 +297,13 @@ const chat = (key, extra = {}, headers) => request('/v1/chat/completions', { key
 const setClock = iso => request('/__harness-clock?at=' + Date.parse(iso));
 let usageCalls = 0; // each /usage also reads the counter for its legacy budgets entry
 const meters = async key => { usageCalls++; return (await (await request('/usage', { key })).json()).meters; };
-async function waitFor(predicate, label) {
-  for (let i = 0; i < 100; i++) { if (await predicate()) return; await sleep(30); }
+// Keyed OpenRouter reads run from the account's alarm, which workerd would
+// fire on the real clock; the harness fires whatever is due on its own clock.
+const ACCOUNTS = ['owner@example.test', 'fresh@example.test', 'sealed@example.test', 'nobill@example.test'];
+const account = (email, op) => request(`/__harness-account?email=${encodeURIComponent(email)}&op=${op}`);
+async function fireDue() { await (await request('/__harness-due-all?' + ACCOUNTS.map(e => 'email=' + encodeURIComponent(e)).join('&'))).text(); }
+async function waitFor(predicate, label, { due = true } = {}) {
+  for (let i = 0; i < 100; i++) { if (due) await fireDue(); if (await predicate()) return; await sleep(30); }
   assert.fail('Timed out waiting for ' + label);
 }
 const weeklyUsed = (key, used) => waitFor(async () => (await meters(key))?.weekly.used === used, `weekly used ${used}`);
@@ -477,6 +514,137 @@ try {
     assert.equal(mints, 1);
     await weeklyUsed('sk-bayleaf-fresh', 1);
     assert.equal(usage['fresh-provider-key'], 43);
+  });
+
+  // ── Deferred OpenRouter reads: the counter lags, one read 90 s later ──
+  const PROD = { 'X-Harness-Allowances': 'production-delay' };
+  const reads = () => counterReads - usageCalls;
+  const stored = async email => (await account(email, 'state')).json();
+  const pendingReads = (email, n) => waitFor(async () => Object.keys((await stored(email)).state.pending ?? {}).length === n, `${n} pending read(s)`);
+  async function due() { await fireDue(); await sleep(30); } // let any background settle finish
+
+  await check('a lagging OpenRouter counter: the cost lands from the read 90 s after completion, with no further request', async () => {
+    await pendingReads('owner@example.test', 0); // earlier checks' reads (delay 0) are done
+    await setClock('2027-03-15T12:30:00Z');
+    lagOpenRouter = true; nextCost = 0.125;
+    const before = (await meters(OWNER)).weekly.used, calls = upstreamCalls;
+    await ok(await chat(OWNER, {}, PROD));
+    await waitFor(async () => Object.keys((await stored('owner@example.test')).state.pending ?? {}).length === 1, 'a pending read');
+    const { state, alarm } = await stored('owner@example.test');
+    const [entry] = Object.values(state.pending);
+    assert.equal(entry.at, Date.parse('2027-03-15T12:31:30Z')); assert.equal(alarm, entry.at);
+    assert.deepEqual(entry.admitted, { week: '2027-03-15', sessionStart: Date.parse('2027-03-15T12:00:01Z') });
+    assert.ok(!JSON.stringify(state).includes('owner-provider-key'), 'no provider secret is stored');
+    assert.deepEqual(Object.keys(entry).sort(), ['admitted', 'at', 'email', 'first', 'keyHash']);
+    assert.equal(Object.keys(state.leases).length, 0, 'the slot freed when the body ended');
+    const r = reads();
+    await due(); assert.equal(reads(), r, 'nothing read before it is due');
+    await setClock('2027-03-15T12:31:15Z'); postLagged(); // the counter catches up 75 s after completion
+    await due(); assert.equal(reads(), r);
+    assert.equal((await meters(OWNER)).weekly.used, before, 'not debited before the read');
+    await setClock('2027-03-15T12:31:30Z');
+    await due();
+    assert.equal(reads(), r + 1, 'exactly one read');
+    assert.equal((await meters(OWNER)).weekly.used, before + 0.125);
+    assert.equal(upstreamCalls, calls + 1, 'no further request was needed');
+    const after = await stored('owner@example.test');
+    assert.deepEqual(after.state.pending, {}); assert.equal(after.alarm, null);
+  });
+
+  await check('a burst ending within 10 s shares one read; a cost posting after its read lands at the next request\'s read', async () => {
+    const before = (await meters(OWNER)).weekly.used;
+    nextCost = 0.0625;
+    await ok(await chat(OWNER, {}, PROD)); await pendingReads('owner@example.test', 1);
+    await setClock('2027-03-15T12:31:35Z');
+    await ok(await chat(OWNER, {}, PROD));
+    await waitFor(async () => Object.values((await stored('owner@example.test')).state.pending)[0]?.at === Date.parse('2027-03-15T12:33:05Z'), 'the merged read');
+    assert.equal(Object.keys((await stored('owner@example.test')).state.pending).length, 1);
+    assert.equal((await stored('owner@example.test')).alarm, Date.parse('2027-03-15T12:33:05Z'), 'the alarm follows the merged read');
+    postLagged();
+    await setClock('2027-03-15T12:33:05Z');
+    const r = reads();
+    await due();
+    assert.equal(reads(), r + 1);
+    assert.equal((await meters(OWNER)).weekly.used, before + 0.125);
+    // A straggler: this cost posts only after its own read.
+    nextCost = 0.25;
+    await ok(await chat(OWNER, {}, PROD)); await pendingReads('owner@example.test', 1);
+    await setClock('2027-03-15T12:34:35Z'); await due();
+    assert.equal((await meters(OWNER)).weekly.used, before + 0.125, 'its read found nothing yet');
+    postLagged();
+    nextCost = 0;
+    await ok(await chat(OWNER, {}, PROD)); await pendingReads('owner@example.test', 1);
+    await setClock('2027-03-15T12:36:05Z'); await due();
+    assert.equal((await meters(OWNER)).weekly.used, before + 0.375, 'the cursor caught it at the next read');
+    lagOpenRouter = false;
+  });
+
+  const FRESH = 'sk-bayleaf-fresh';
+  await check('a read due after Monday 00:00 with no request since lands in the request\'s own (ended) week', async () => {
+    await setClock('2027-03-22T06:59:00Z'); // Sunday 23:59 PDT
+    lagOpenRouter = true; nextCost = 0.25;
+    const before = (await stored('fresh@example.test')).state.week;
+    await ok(await chat(FRESH, {}, PROD));
+    await waitFor(async () => (await stored('fresh@example.test')).alarm !== null, 'the pending read');
+    postLagged();
+    await setClock('2027-03-22T07:00:30Z'); // Monday 00:00:30: the read comes due
+    await due();
+    const { state } = await stored('fresh@example.test');
+    assert.deepEqual(state.week, { id: before.id, usd: before.usd + 0.25 }, 'charged to the week it was admitted in');
+    const m = await meters(FRESH);
+    assert.equal(m.weekly.used, 0, 'the new week starts empty');
+    assert.equal(m.weekly.resets_at, '2027-03-29T07:00:00.000Z');
+    assert.deepEqual([m.session.used, m.session.started_at], [0.25, '2027-03-22T06:59:00.000Z'], 'the session outlives Monday and is charged');
+  });
+
+  await check('a read due after a request already rolled the week charges the session but never the new week', async () => {
+    await setClock('2027-03-29T06:59:00Z'); // Sunday 23:59 PDT, a new session
+    nextCost = 0.5;
+    await ok(await chat(FRESH, {}, PROD));
+    await waitFor(async () => Object.keys((await stored('fresh@example.test')).state.pending).length === 1, 'the first pending read');
+    postLagged();
+    await setClock('2027-03-29T07:00:10Z'); // Monday 00:00:10: this request rolls the account into the new week
+    nextCost = 0;
+    await ok(await chat(FRESH, {}, PROD));
+    await waitFor(async () => Object.keys((await stored('fresh@example.test')).state.pending).length === 2, 'two pending reads');
+    await setClock('2027-03-29T07:00:30Z'); await due();
+    assert.equal((await stored('fresh@example.test')).alarm, Date.parse('2027-03-29T07:01:40Z'), 'the alarm moves to the next read');
+    let m = await meters(FRESH);
+    assert.equal(m.weekly.used, 0, 'the earlier week\'s cost is not charged to the new week');
+    assert.equal(m.session.used, 0.5, 'its session, still open, is charged');
+    await setClock('2027-03-29T07:01:40Z'); await due();
+    m = await meters(FRESH);
+    assert.deepEqual([m.weekly.used, m.session.used], [0, 0.5], 'the later read finds nothing more (the cursor moved)');
+    assert.deepEqual((await stored('fresh@example.test')).state.pending, {});
+  });
+
+  await check('a key replaced before its read is not read: the pending read is dropped', async () => {
+    nextCost = 0.25;
+    await ok(await chat(FRESH, {}, PROD));
+    await pendingReads('fresh@example.test', 1);
+    postLagged();
+    usage['replacement-key'] = 9;
+    await db.prepare('UPDATE user_keys SET or_key_secret=? WHERE email=?').bind('replacement-key', 'fresh@example.test').run();
+    const r = reads(), before = (await meters(FRESH)).weekly.used;
+    await setClock('2027-03-29T07:03:10Z'); await due();
+    assert.equal(reads(), r, 'no read of a key the account no longer uses');
+    assert.deepEqual((await stored('fresh@example.test')).state.pending, {});
+    assert.equal((await meters(FRESH)).weekly.used, before);
+    await db.prepare('UPDATE user_keys SET or_key_secret=? WHERE email=?').bind('fresh-provider-key', 'fresh@example.test').run();
+  });
+
+  await check('a heal\'s replacement key is baselined before its retry, so the deferred read charges the retry', async () => {
+    rejectOR.add('fresh-provider-key'); goneOR.add('fresh-provider-key-hash'); mintAs = 'healed-provider-key';
+    const before = (await meters(FRESH)).weekly.used, mintsBefore = mints;
+    nextCost = 0.5;
+    await ok(await chat(FRESH, {}, PROD)); // 401, heal, retry on the new key
+    assert.equal(mints, mintsBefore + 1);
+    await pendingReads('fresh@example.test', 1);
+    postLagged(); // the retry's cost posts on the new key before its read
+    await setClock('2027-03-29T07:04:40Z'); await due();
+    assert.equal((await meters(FRESH)).weekly.used, before + 0.5, 'the new key\'s starting $42 is not debited, its retry is');
+    lagOpenRouter = false; mintAs = 'fresh-provider-key';
+    await setClock('2027-03-15T12:16:30Z'); // where Part 2 expects the clock
   });
 
   // ── Part 2: keyed Sealed draws on the same meters ────────────────
@@ -701,7 +869,7 @@ try {
     const res = await request('/campus-pass', { headers: { ...at(ip), ...headers } });
     assert.equal(res.status, 200); return res.json();
   };
-  const campusUsed = (ip, used) => waitFor(async () => (await campusReport(ip)).meters?.weekly.used === used, `${ip} weekly used ${used}`);
+  const campusUsed = (ip, used) => waitFor(async () => (await campusReport(ip)).meters?.weekly.used === used, `${ip} weekly used ${used}`, { due: false });
   const campusChat = (ip, extra = {}, headers = {}) => chat(undefined, extra, { ...at(ip), ...headers });
   const harnessCampus = (ip, op, t) => request(`/__harness-campus?ip=${encodeURIComponent(ip)}${op ? '&op=' + op : ''}${t ? '&t=' + Date.parse(t) : ''}`);
   const meterName = async (ip, t) => (await (await harnessCampus(ip, null, t)).json()).name;
@@ -981,7 +1149,7 @@ try {
     await ok(await chat(OWNER));
     await weeklyUsed(OWNER, 0.5);
     holds.shift()(); await sunday.text();
-    await sleep(150);
+    await waitFor(async () => (await meters(OWNER)).session.used === 2.5, 'the Sunday request settled');
     m = await meters(OWNER);
     // The admitting session is still open across Monday 00:00, so it is charged; the new week is not.
     assert.deepEqual([m.weekly.used, m.session.used], [0.5, 2.5], 'the new week is not charged the old week\'s request');

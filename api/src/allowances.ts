@@ -16,16 +16,21 @@
  * cursor) to the week and session the request was admitted in, never to a
  * later one. Both backends draw on the same meters:
  *
- * - OpenRouter: `GET /auth/key`, `data.usage`, in USD.
+ * - OpenRouter: `GET /auth/key`, `data.usage`, in USD. The counter lags a
+ *   completion by about 60 to 75 s (measured 2026-12-12), longer than a
+ *   Worker's `waitUntil` can wait, so the read is deferred: when the body
+ *   ends the account's object records a pending settlement and reads the
+ *   counter once, OPENROUTER_READ_MS later, from a Durable Object alarm
+ *   (`defer` op, `alarm()`).
  * - Tinfoil (Sealed): `POST /api/billing/usage/key?time=all`, read with the
  *   admin key for this one key, converted to integer nanodollars. The Sealed
  *   body is ciphertext and is never read; the counter is the only cost source.
  *   Tinfoil shows a cost 0.3 to 3 s after a response ends (measured
- *   2026-12-11), hence a longer settle delay.
+ *   2026-12-11), so its read waits 4 s within a `waitUntil`.
  *
  * The cursor makes
- * settlement self-correcting: a missed or late cost is picked up by the next
- * settlement for that key. A key with no cursor (existing keys at rollout, a
+ * settlement self-correcting: a missed or late cost (one that posts after its
+ * own request's read) is picked up by the next settlement for that key. A key with no cursor (existing keys at rollout, a
  * freshly minted or healed key) is baselined before forwarding, so historical
  * spend is never debited. If that baseline cannot be read and stored, the
  * request is refused (503) rather than relayed unmetered.
@@ -39,7 +44,10 @@
  * posts, so several finished requests can still be unposted at the delete.
  *
  * Data posture: the Durable Object stores dollars, window timestamps, lease ids
- * and a SHA-256 of each provider key with its last counter reading. Never
+ * and a SHA-256 of each provider key with its last counter reading, plus, for
+ * about OPENROUTER_READ_MS after an OpenRouter request ends, a pending
+ * settlement: the account email (to look up its current key in D1 at alarm
+ * time), the key's SHA-256, when to read, and the admitting windows. Never
  * request or response content, never a provider secret. Bodies are piped
  * through unread. App tokens and sandbox credentials draw from their owner's
  * account because every keyed caller resolves to the owner's `user_keys` row.
@@ -68,11 +76,23 @@ export const SESSION_MS = 5 * 60 * 60 * 1000;
 const LEASE_MS = 15 * 60 * 1000;
 /**
  * Wait before reading the counter after a response ends. OpenRouter's `usage`
- * may lag completion; how long is unqualified. Tinfoil billing lagged 0.3–3 s
- * in 8 of 8 measured requests. A reading that is still behind is harmless,
- * because the next settlement for the key picks up the rest.
+ * lagged completion by 56 to 75 s at rollout (2026-12-12), so its one read is
+ * a Durable Object alarm 90 s out. Tinfoil billing lagged 0.3–3 s in 8 of 8
+ * measured requests, within a `waitUntil`. A reading that is still behind is
+ * harmless, because the next settlement for the key picks up the rest.
  */
-const SETTLE_DELAY_MS = { openrouter: 2000, tinfoil: 4000 } as const;
+const OPENROUTER_READ_MS = 90_000;
+const TINFOIL_SETTLE_MS = 4000;
+/**
+ * Deferred OpenRouter reads for one key and admission that end within this
+ * span of the first share one read, at the latest one's due time: a burst
+ * costs a few reads, not one per request, and no read slips by more than this.
+ */
+const DEFER_MERGE_MS = 10_000;
+/** Beyond this many pending reads a new one is skipped; the cursor still catches its cost. */
+const PENDING_MAX = 64;
+/** Campus Pass: wait before asking `GET /generation` for a cut stream's cost. */
+const GENERATION_LOOKUP_MS = 2000;
 /** Settle-before-delete must not hold up a heal for long. */
 const PRE_DELETE_READ_MS = 3000;
 /** Per backend, so churn on one backend's keys cannot evict the other's live cursor. */
@@ -135,6 +155,21 @@ interface MeterState {
    * backend's own unit (USD for OpenRouter, integer nanodollars for Tinfoil).
    */
   cursors: Record<string, number>;
+  /**
+   * Deferred OpenRouter reads (accounts only). Once present it is kept, even
+   * empty: it marks an account object, whose alarm settles and never erases.
+   */
+  pending?: Record<string, PendingRead>;
+}
+
+/** One deferred counter read: no content, no secret. */
+interface PendingRead {
+  /** When to read (ms); `first`: when the first merged request ended plus the delay. */
+  at: number; first: number;
+  /** Whose `user_keys` row holds the key, looked up at alarm time. */
+  email: string;
+  keyHash: string;
+  admitted: Admitted;
 }
 
 interface Limits { session: number; weekly: number; concurrency: number }
@@ -147,6 +182,11 @@ type Op =
   | { op: 'admit'; now: number; keyHash: string | null; limits: Limits; expiresAt?: number }
   | { op: 'baseline'; keyHash: string; reading: number }
   | { op: 'release'; lease: string }
+  /**
+   * Free the slot and schedule one OpenRouter counter read `delayMs` from
+   * `now`, settled into the `admitted` windows by `alarm()`.
+   */
+  | { op: 'defer'; now: number; lease: string; email: string; keyHash: string; admitted: Admitted; delayMs: number }
   /**
    * `perUsd`: reading units per dollar (1 for OpenRouter, 1e9 for Tinfoil).
    * `admitted`: the windows the settling request was admitted in; absent for
@@ -212,9 +252,11 @@ function weekEnd(id: string): number {
 const round = (usd: number) => Math.round(usd * 1e8) / 1e8;
 
 /**
- * One instance per account email. Every operation is storage-only (no outside
- * fetch), so the input gate makes each one atomic. Time always comes from the
- * Worker, which lets harnesses advance it.
+ * One instance per account email. Every `fetch` operation is storage-only (no
+ * outside fetch), so the input gate makes each one atomic, and takes its time
+ * from the Worker, which lets harnesses advance it. `alarm()` is different: it
+ * reads D1 and OpenRouter, so other operations can run meanwhile, and it
+ * reloads state before writing; its time is the object's own clock.
  */
 export class AccountAllowance {
   constructor(private state: DurableObjectState, private env: Bindings) {}
@@ -313,29 +355,121 @@ export class AccountAllowance {
       if (!stored && body.admitted) return Response.json({ debit: 0 });
       const changed = !body.admitted && roll(s, now);
       const admitted = body.admitted ?? { week: s.week.id, sessionStart: s.session.start };
-      let debit = 0, moved = false;
-      if (reading !== null) {
-        const cursor = s.cursors[keyHash];
-        if (cursor === undefined) { this.setCursor(s, keyHash, reading); moved = true; }
-        else if (reading > cursor) {
-          // The cursor moves whatever is charged: spend is never debited twice.
-          this.setCursor(s, keyHash, reading); moved = true;
-          debit = charge(s, now, (reading - cursor) / (perUsd > 0 ? perUsd : 1), admitted);
-        }
-      }
+      const { debit, moved } = this.applyReading(s, now, keyHash, reading, perUsd, admitted);
       if (changed || moved || !stored) await this.state.storage.put('state', s);
       return Response.json({ debit });
+    }
+    if (body.op === 'defer') {
+      // As `release`, then remember the read. Nothing to defer once the
+      // object is gone (account retirement).
+      if (!stored) return Response.json({ ok: true });
+      delete s.leases[body.lease];
+      const pending = s.pending ??= {};
+      const at = body.now + Math.max(0, body.delayMs), { keyHash, admitted, email } = body;
+      const same = Object.entries(pending).find(([, p]) => p.keyHash === keyHash && p.email === email
+        && p.admitted.week === admitted.week && p.admitted.sessionStart === admitted.sessionStart && at - p.first <= DEFER_MERGE_MS);
+      if (same) same[1].at = Math.max(same[1].at, at);
+      else if (Object.keys(pending).length < PENDING_MAX) pending[crypto.randomUUID()] = { at, first: at, email, keyHash, admitted };
+      await this.state.storage.put('state', s);
+      await this.scheduleAlarm(s);
+      return Response.json({ ok: true });
     }
     return Response.json({ error: 'unknown op' }, { status: 400 });
   }
 
   /**
-   * Erase a Campus Pass week's meter after the week ends. Only Campus Pass
-   * admissions schedule an alarm; account meters persist.
+   * An account's alarm reads its due OpenRouter counters (`defer`); a Campus
+   * Pass week's alarm erases the meter after the week ends. Only account
+   * objects ever hold `pending`, and they keep it once set, so an account's
+   * meters are never erased here.
    */
   async alarm(): Promise<void> {
+    const s = await this.state.storage.get<MeterState>('state');
+    if (s?.pending) return this.settleDue(s, Date.now());
     await this.state.storage.deleteAlarm();
     await this.state.storage.deleteAll();
+  }
+
+  /**
+   * One read per key for every due pending settlement, then each is settled
+   * into the windows it was admitted in, as a `settle` op with an admission
+   * would be. The object is never rolled here, so the windows behave as for a
+   * late `settle`:
+   *
+   * - The admitting session is charged only while it is still the open one
+   *   and has not ended (a session that ended needs no further charge).
+   * - The admitting week is charged while it is still the stored week. If no
+   *   request has rolled the account into a new week yet, the cost lands in
+   *   the old week, which the next admission then replaces. If a request has
+   *   already rolled it, the week's share is dropped, never charged to the new
+   *   week. Either way a cost read after Monday 00:00 for a request admitted
+   *   before it does not count against the new week: up to about a read delay
+   *   of spend at the boundary escapes the weekly meter.
+   *
+   * Attribution is per counter read, not per request: a read charges the
+   * key's whole change since its cursor to the windows of the first due entry
+   * applied to it. So a request admitted after Monday 00:00 whose cost posts
+   * before an earlier request's read is charged to that earlier request's
+   * windows, and can miss the new week's meter as well.
+   *
+   * The cursor moves whatever is charged, so nothing is debited twice; spend
+   * posting after this read is picked up by the key's next settlement, in
+   * that request's windows. A read that fails is not retried: the next
+   * settlement for the key catches up.
+   */
+  private async settleDue(snapshot: MeterState, now: number): Promise<void> {
+    const due = Object.entries(snapshot.pending ?? {}).filter(([, p]) => p.at <= now).sort(([, a], [, b]) => a.at - b.at);
+    if (!due.length) return this.scheduleAlarm(snapshot);
+    const readings = new Map<string, number | null>();
+    for (const [, p] of due) if (!readings.has(p.keyHash)) readings.set(p.keyHash, await this.readDeferred(p.email, p.keyHash));
+    // Outside fetches let other operations in, so apply to a fresh copy.
+    const s = await this.state.storage.get<MeterState>('state');
+    if (!s?.pending) return;
+    for (const [id] of due) {
+      const p = s.pending[id];
+      if (!p || p.at > now) continue; // extended by a later merge: read it then
+      delete s.pending[id];
+      this.applyReading(s, now, p.keyHash, readings.get(p.keyHash) ?? null, PER_USD.openrouter, p.admitted);
+    }
+    await this.state.storage.put('state', s);
+    await this.scheduleAlarm(s);
+  }
+
+  /** The OpenRouter key an account uses now, read if it is still the one hashed; null otherwise. */
+  private async readDeferred(email: string, hash: string): Promise<number | null> {
+    try {
+      const row = await this.env.DB.prepare('SELECT or_key_secret FROM user_keys WHERE email = ?')
+        .bind(email).first<{ or_key_secret: string | null }>();
+      // A heal replaced the key (and OpenRouter had already lost it): nothing to read.
+      if (!row?.or_key_secret || await keyHash(row.or_key_secret, 'openrouter') !== hash) return null;
+      return await readCounter(this.env, 'openrouter', row.or_key_secret);
+    } catch { return null; }
+  }
+
+  /** Point the alarm at the earliest pending read, or clear it. Account objects only. */
+  private async scheduleAlarm(s: MeterState) {
+    const next = Math.min(...Object.values(s.pending ?? {}).map(p => p.at));
+    if (!Number.isFinite(next)) { await this.state.storage.deleteAlarm(); return; }
+    // Exactly the earliest read: a merge can move it later, and an alarm left
+    // by a `defer` during `settleDue` can point at a read already done.
+    if (await this.state.storage.getAlarm() !== next) await this.state.storage.setAlarm(next);
+  }
+
+  /**
+   * Debit a counter reading's change since the key's cursor to `admitted`'s
+   * windows (`charge`). The cursor moves whatever is charged: spend is never
+   * debited twice. A key without a cursor is baselined.
+   */
+  private applyReading(s: MeterState, now: number, keyHash: string, reading: number | null, perUsd: number, admitted: Admitted) {
+    let debit = 0, moved = false;
+    if (reading === null) return { debit, moved };
+    const cursor = s.cursors[keyHash];
+    if (cursor === undefined) { this.setCursor(s, keyHash, reading); moved = true; }
+    else if (reading > cursor) {
+      this.setCursor(s, keyHash, reading); moved = true;
+      debit = charge(s, now, (reading - cursor) / (perUsd > 0 ? perUsd : 1), admitted);
+    }
+    return { debit, moved };
   }
 
   /**
@@ -462,6 +596,18 @@ async function admit(
 }
 
 /**
+ * Baseline a key that replaced the admitted one mid-request (an OpenRouter
+ * heal), before the retry is forwarded: otherwise the first read of the new
+ * key would take the retry's own cost as its baseline. False when the reading
+ * cannot be read or stored; the caller must not forward then (fail closed, as
+ * at admission). A key that already has a cursor keeps it.
+ */
+export async function baselineReplacement(env: Bindings, lease: AllowanceLease, secret: string): Promise<boolean> {
+  const reading = await readCounter(env, lease.backend, secret);
+  return reading !== null && !!await call(env, lease.email, { op: 'baseline', keyHash: await keyHash(secret, lease.backend), reading });
+}
+
+/**
  * Admit a keyed standard-inference request, or return the 429/503 to send.
  * Returns null when allowances do not apply (see `meteredCaller`). Call after
  * the provider credential is resolved and immediately before forwarding.
@@ -484,12 +630,12 @@ function background(c: Context<AppEnv>, work: Promise<unknown>) {
 }
 
 /**
- * Per-backend default; ALLOWANCE_SETTLE_DELAY_MS overrides every backend and
+ * `fallback` unless ALLOWANCE_SETTLE_DELAY_MS overrides every delay, which
  * exists for harnesses (production leaves it unset).
  */
-function settleDelay(env: Bindings, backend: MeteredBackend): number {
+function settleDelay(env: Bindings, fallback: number): number {
   const raw = env.ALLOWANCE_SETTLE_DELAY_MS?.trim(), parsed = Number(raw);
-  return raw && Number.isFinite(parsed) && parsed >= 0 ? parsed : SETTLE_DELAY_MS[backend];
+  return raw && Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
 }
 
 async function settleReading(
@@ -499,8 +645,16 @@ async function settleReading(
 }
 
 async function settle(env: Bindings, lease: AllowanceLease, secret: string) {
+  if (lease.backend === 'openrouter') {
+    // Free the slot and leave the read to the account's alarm (see `alarm()`).
+    // If the object cannot be reached, the lease expires and the next
+    // settlement on the key catches up.
+    await call(env, lease.email, { op: 'defer', now: Date.now(), lease: lease.lease, email: lease.email,
+      keyHash: await keyHash(secret, 'openrouter'), admitted: lease.admitted, delayMs: settleDelay(env, OPENROUTER_READ_MS) });
+    return;
+  }
   await call(env, lease.email, { op: 'release', lease: lease.lease });
-  const delayMs = settleDelay(env, lease.backend);
+  const delayMs = settleDelay(env, TINFOIL_SETTLE_MS);
   if (delayMs > 0) await new Promise(resolve => setTimeout(resolve, delayMs));
   await settleReading(env, lease.email, lease.backend, secret, await readCounter(env, lease.backend, secret), lease.admitted);
 }
@@ -880,7 +1034,7 @@ export function settleCampusOpenRouter(
     if (lookup) {
       // Free the slot now; the lookup waits on OpenRouter, not on the client.
       await call(c.env, lease.meter, { op: 'release', lease: lease.lease });
-      const delayMs = settleDelay(c.env, 'openrouter');
+      const delayMs = settleDelay(c.env, GENERATION_LOOKUP_MS);
       for (let attempt = 0; attempt < 2 && cost === null; attempt++) {
         if (delayMs > 0) await new Promise(resolve => setTimeout(resolve, delayMs));
         cost = await generationCost(c.env, poolKey, id!);
