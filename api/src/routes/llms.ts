@@ -1003,9 +1003,20 @@ ${bt}~/.tinfoil/user_cache_secret${bt}.
 That secret matters: BayLeaf holds the Tinfoil credential your requests use, and without a
 secret only you know, a credential holder could test whether a guessed prompt prefix is in
 your prompt cache. No BayLeaf-supplied configuration sets one. Never use a cache secret BayLeaf
-supplies, and if you write your own EHBP client, put a random ${bt}user_cache_secret${bt} in
-each sealed request body. Encryption protects content, not delivery: BayLeaf can still
-replay, truncate, or withhold an exchange and sees sizes, timing and the model used.
+supplies. If you write your own EHBP client, generate one random ${bt}user_cache_secret${bt} per
+user and send that stable value in every sealed request body, which isolates your cache
+and keeps cache hits (Tinfoil's SDKs persist one by default; see
+[Tinfoil's prompt-caching guide](https://docs.tinfoil.sh/sdk/prompt-caching)). Encryption
+protects content, not delivery: BayLeaf can still replay, truncate, or withhold an exchange
+and sees sizes, timing and the model used.
+
+BayLeaf relays Tinfoil's ${bt}X-Tinfoil-Usage-Metrics${bt} header to every caller as reported,
+including ${bt}cached_prompt_tokens${bt}, ${bt}uncached_prompt_tokens${bt} and ${bt}cost_usd${bt}. On
+Campus Pass, other campus users share that one Tinfoil key too: every Campus Pass request
+without a ${bt}user_cache_secret${bt} shares one prompt cache, so ${bt}cached_prompt_tokens${bt} can
+reveal that another caller recently sent the same prompt prefix. To avoid cross-user cache
+hits, send a stable, private secret of your own for each user (a new one per request
+disables caching), or vary the start of your prompts; a unique ending does not help.
 
 For other OpenAI-compatible clients, BayLeaf also provides an experimental local proxy.
 It binds only to localhost, verifies the enclave before opening its listener, and fails

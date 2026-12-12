@@ -680,9 +680,12 @@ Costs are per request, because the pool key's counter cannot attribute:
 - Sealed: `cost_usd` from `X-Tinfoil-Usage-Metrics`, never the body. A stream
   (usage in a dropped trailer) or an unpriced response is charged
   `SEALED_STREAM_ESTIMATE_USD` and counted in the week's `estimated_usd`.
-- On Campus Pass only, and whatever the flag, `cached_prompt_tokens` and
-  `uncached_prompt_tokens` are stripped from the relayed usage header
-  (`fv/evidence/2026-11-29-tinfoil-state-audit.md`, recommendation 3).
+- The usage header is relayed unchanged to every caller, Campus Pass included
+  (cached/uncached prompt tokens, `cost_usd`). A 2026-12 strip of the cache
+  counts on Campus Pass (`fv/evidence/2026-11-29-tinfoil-state-audit.md`,
+  recommendation 3) was reversed: relay true costs and cache counts unchanged,
+  and document the shared pool key and prompt cache instead of making the
+  system less legible.
 
 `vertex:`/`bedrock:` report no per-request cost, so their Campus Pass traffic
 stays on `CAMPUS_RPD_LIMIT`. The POST `/v1/*` catch-all now counts Campus Pass

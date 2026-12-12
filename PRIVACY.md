@@ -205,10 +205,17 @@ ITS-operated or ITS-supported one.
   scans it for its `usage.cost` field (and the generation id, to look the cost up
   if a stream is cut short), keeping only that number and id; for Sealed it reads
   `cost_usd` from Tinfoil's plaintext usage header, never the encrypted body, and
-  charges a fixed estimate when a successful response shows no cost (as with streams). On Campus Pass only,
-  BayLeaf also removes Tinfoil's cached and uncached prompt-token counts from that header before
-  relaying it, because callers sharing one key could otherwise use them to test
-  guesses about each other's prompts. None of this stores or logs prompt or
+  charges a fixed estimate when a successful response shows no cost (as with streams). BayLeaf
+  forwards Tinfoil's cost and token counts to everyone unchanged, Campus Pass
+  included. Because Campus Pass users share one Tinfoil key, they also share
+  Tinfoil's short-term prompt cache (which speeds up prompts that start the same
+  way), unless their app separates it with a cache secret (`user_cache_secret`)
+  of its own for each person. Tinfoil's own software makes one per computer by
+  default, which separates one person on their own computer, but an app that
+  serves many people needs a different secret for each of them. Without one, the
+  count of cached tokens can show that another campus user recently sent the
+  same opening text. To avoid this, use an app that gives you your own cache
+  secret, or vary the start of your prompts. None of this stores or logs prompt or
   completion content: zero data retention and the API's no-standing-access posture
   are unchanged.
 - **Allowance resets (API):** when an operator grants you an allowance reset,
@@ -534,6 +541,13 @@ is public in this repository ([commit history](https://github.com/bayleaf-ucsc/b
 
 ### Changelog
 
+- **2026-12-12:** BayLeaf no longer removes Tinfoil's cached and uncached
+  prompt-token counts from Campus Pass Sealed usage headers; everyone using
+  Sealed now gets the header as Tinfoil reports it, with its cost. The notice now
+  says plainly that the Campus Pass Tinfoil key and its prompt cache are shared,
+  and how to avoid sharing cached prompt beginnings with other people (issue
+  [#194](https://github.com/bayleaf-ucsc/bayleaf/issues/194)). No change to what
+  BayLeaf stores. This change was recorded here and not announced by email.
 - **2026-12-11:** added API allowance meters and allowance resets (issue
   [#194](https://github.com/bayleaf-ucsc/bayleaf/issues/194)): what the per-account
   and Campus Pass meters store, how long they last, the per-request cost reading

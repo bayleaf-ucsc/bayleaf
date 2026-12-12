@@ -438,7 +438,7 @@ sealedRoutes.openAPIRegistry.registerPath({
           schema: { type: 'string', pattern: EHBP_RESPONSE_NONCE_PATTERN.source },
         },
         'X-Tinfoil-Usage-Metrics': {
-          description: 'Non-streaming token usage metadata when available. Streaming usage arrives in an upstream trailer that Cloudflare Workers cannot expose.',
+          description: 'Non-streaming usage metadata, relayed to every caller exactly as Tinfoil reports it: token counts including `cached_prompt_tokens` and `uncached_prompt_tokens`, the model, and `cost_usd` when priced. Streaming usage arrives in an upstream trailer that Cloudflare Workers cannot expose. Campus Pass callers share one Tinfoil key and prompt cache, so `cached_prompt_tokens` can reflect another caller\'s matching prompt prefix unless the client sends a stable, private `user_cache_secret` of its own for each user in the sealed body (Tinfoil SDKs send one per machine by default) or varies the start of its prompts.',
           schema: { type: 'string' },
         },
         'X-Bayleaf-Sealed-Relay': {
@@ -759,12 +759,12 @@ sealedRoutes.post('/v1/*', async (c) => {
   // ── 10. Require the EHBP nonce on success. This is the relay's protocol
   // check; the client authenticates the response ciphertext.
   const responseNonce = upstream.headers.get(EHBP_RESPONSE_NONCE)?.trim().toLowerCase();
-  const rawUsage = upstream.headers.get(USAGE_METRICS);
+  const usage = upstream.headers.get(USAGE_METRICS);
   if (upstream.ok && (!responseNonce || !EHBP_RESPONSE_NONCE_PATTERN.test(responseNonce))) {
     void upstream.body?.cancel().catch(() => {});
     settleAfterFailure(c, lease, serverKey);
     // The enclave answered, so the pool key may have been billed.
-    releaseCampus(c, campusLease, campusSealedCost(c.env, true, rawUsage));
+    releaseCampus(c, campusLease, campusSealedCost(c.env, true, usage));
     return sealedError(
       `Sealed upstream returned a success without a valid ${EHBP_RESPONSE_NONCE}. Refusing to relay a possibly unencrypted response.`,
       502,
@@ -778,14 +778,14 @@ sealedRoutes.post('/v1/*', async (c) => {
   // covers streaming and non-streaming alike. Campus Pass shares one key, so
   // there its `cost_usd` is the request's cost (step 12).
   //
-  // On Campus Pass, and whatever the allowance flag, the cached and uncached
-  // prompt-token counts are removed before relaying. Campus Pass callers
-  // share one Tinfoil credential, so callers without a `user_cache_secret`
-  // share a prefix-cache namespace, and the exact cached count would confirm
-  // another caller's guessed prompt prefix (fv/evidence/2026-11-29-tinfoil-
-  // state-audit.md, recommendation 3). Keyed callers keep them as a cache
-  // diagnostic. Timing still leaks; this is no defense against BayLeaf itself.
-  const usage = rawUsage && auth.isCampusMode ? withoutCacheCounts(rawUsage) : rawUsage;
+  // The header goes to every caller exactly as Tinfoil sent it, Campus Pass
+  // included: BayLeaf passes on its true costs, and cached and uncached
+  // prompt-token counts are a useful diagnostic. Campus Pass callers share
+  // one Tinfoil credential and so one prompt-cache namespace unless their
+  // client sends its own `user_cache_secret` (see the header comment); a
+  // client that wants no cross-user cache hits sends a stable one per user, or
+  // varies the start of its prompts. Hiding the counts would not close the
+  // timing signal anyway.
 
   // ── 11b. Relay the response bytes unchanged.
   //
@@ -823,19 +823,9 @@ sealedRoutes.post('/v1/*', async (c) => {
   // header's `cost_usd`, or a marked estimate when a stream hides it. Without
   // a lease (allowances off) the response is as before.
   const relayed = new Response(upstream.body, { status: upstream.status, headers: responseHeaders });
-  if (campusLease) return settleCampusSealed(c, campusLease, relayed, campusSealedCost(c.env, upstream.ok, rawUsage));
+  if (campusLease) return settleCampusSealed(c, campusLease, relayed, campusSealedCost(c.env, upstream.ok, usage));
   return settleOnCompletion(c, lease, relayed, () => serverKey);
 });
-
-/** Usage-header fields never relayed to Campus Pass callers (step 11). */
-const CACHE_COUNT_FIELDS = new Set(['cached_prompt_tokens', 'uncached_prompt_tokens']);
-
-/** The `key=value,...` usage header without its cache counts. */
-function withoutCacheCounts(header: string): string {
-  return header.split(',')
-    .filter(part => !CACHE_COUNT_FIELDS.has(part.split('=', 1)[0].trim().toLowerCase()))
-    .join(',');
-}
 
 /**
  * Explicit 405 for non-POST on the ciphertext route, so a misconfigured client
