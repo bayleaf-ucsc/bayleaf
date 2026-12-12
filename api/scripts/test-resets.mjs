@@ -260,5 +260,25 @@ try {
     await worker.scheduled({ cron: '0 * * * *', scheduledTime: new Date('2027-04-02T09:00:00Z') });
   });
 
+  await check('the sweep deletes resets of emails without an account 30 days after they expire, and only those', async () => {
+    await grant('orphan-recent', 'nobody@example.test', '2027-04-01T00:00:00Z'); // never signed in
+    for (const email of [OWNER, 'race@example.test'])
+      assert.ok(await db.prepare('SELECT 1 FROM users WHERE email = ?').bind(email).first(), email + ' has an account');
+    assert.equal(await db.prepare("SELECT 1 FROM users WHERE email IN ('other@example.test','nobody@example.test')").first(), null);
+    const ids = async () => (await db.prepare('SELECT id FROM quota_resets ORDER BY id').all()).results.map(r => r.id);
+    // 'other' (no account) expired 2027-03-12 00:00Z: 30 days later is 2027-04-11 00:00Z.
+    await worker.scheduled({ cron: '17 8 * * *', scheduledTime: new Date('2027-04-10T08:17:00Z') });
+    assert.ok((await ids()).includes('other'), 'not yet 30 days after expiry');
+    await worker.scheduled({ cron: '17 8 * * *', scheduledTime: new Date('2027-04-11T08:17:00Z') });
+    const left = await ids();
+    assert.ok(!left.includes('other'), 'deleted 30 days after expiry');
+    assert.ok(left.includes('orphan-recent'), 'marked expired, kept until its own 30 days pass');
+    for (const id of ['later', 'lapsed', 'swept', 'sooner', 'used', 'r1', 'r2'])
+      assert.ok(left.includes(id), 'an account keeps its ledger until retirement: ' + id);
+    await worker.scheduled({ cron: '17 8 * * *', scheduledTime: new Date('2027-05-02T08:17:00Z') });
+    assert.ok(!(await ids()).includes('orphan-recent'));
+    assert.equal((await ids()).length, 7);
+  });
+
   console.log('All allowance reset checks passed; synthetic accounts and meters, no live traffic.');
 } finally { await mf.dispose(); }

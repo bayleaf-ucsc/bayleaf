@@ -262,8 +262,10 @@ retries the erase until it is confirmed, like a provider key. Anyone with deploy
 access could recompute that id for a guessed email, as for the object itself. An
 account re-created at the same email before the erase completes loses its meter
 readings, which only errs in the person's favor. Resets granted to an email that
-never signs in are not reached by account retirement (there is no account); they
-stay expired in the ledger until an operator removes them.
+has no account (it never signed in) are not reached by account retirement, so the
+daily sweep deletes them once they have expired unredeemed for more than 30 days.
+Rows of existing accounts are kept until retirement. A redeemed reset always
+belongs to an account, so this rule never deletes one.
 
 ### Inbox retirement hardening (deployed 2026-10-21 UTC)
 

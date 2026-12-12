@@ -18,7 +18,8 @@
  * The daily cron marks unredeemed resets past their expiry; every read also
  * checks `expires_at`, so a reset stops counting the moment it expires. Rows
  * are kept as the audit log (granted, redeemed, expired) while the account
- * exists, and deleted with it (`userRetention.ts`). `reason` and `granted_by`
+ * exists, and deleted with it (`userRetention.ts`). Resets of an email with no
+ * account (never signed in) are deleted 30 days after they expire unredeemed. `reason` and `granted_by`
  * are operator-only: nothing here returns them.
  *
  * Timestamps are UTC epoch seconds, like the rest of D1.
@@ -31,6 +32,8 @@ const ACTIVE = 'redeemed_at IS NULL AND expired_at IS NULL AND expires_at > ?';
 const LISTED = 20;
 /** A claim blocks another redemption by the same person for this long. */
 const CLAIM_GAP_S = 30;
+/** Expired resets of an email with no account are deleted this long after expiry. */
+const ORPHAN_RETENTION_S = 30 * 86400;
 
 const iso = (seconds: number) => new Date(seconds * 1000).toISOString();
 const seconds = (ms: number) => Math.floor(ms / 1000);
@@ -93,10 +96,20 @@ export async function redeemReset(env: Bindings, email: string, now = Date.now()
   return { status: result ? 'empty' : 'unavailable' };
 }
 
-/** Daily: mark unredeemed resets past their expiry. Returns a count only. */
+/**
+ * Daily: mark unredeemed resets past their expiry, then delete expired,
+ * unredeemed resets of emails with no account (granted but never signed in)
+ * once they expired more than ORPHAN_RETENTION_S ago. An account's rows stay
+ * as its audit log until account retirement deletes them. Returns counts only.
+ */
 export async function expireQuotaResets(env: Bindings, now = Date.now()) {
   const at = seconds(now);
-  const result = await env.DB.prepare(`UPDATE quota_resets SET expired_at = ?
-    WHERE redeemed_at IS NULL AND expired_at IS NULL AND expires_at <= ?`).bind(at, at).run();
-  return { expired: result.meta.changes ?? 0 };
+  const [marked, removed] = await env.DB.batch([
+    env.DB.prepare(`UPDATE quota_resets SET expired_at = ?
+      WHERE redeemed_at IS NULL AND expired_at IS NULL AND expires_at <= ?`).bind(at, at),
+    env.DB.prepare(`DELETE FROM quota_resets
+      WHERE redeemed_at IS NULL AND expired_at IS NOT NULL AND expires_at <= ?
+        AND NOT EXISTS (SELECT 1 FROM users u WHERE u.email = quota_resets.email)`).bind(at - ORPHAN_RETENTION_S),
+  ]);
+  return { expired: marked.meta.changes ?? 0, deletedWithoutAccount: removed.meta.changes ?? 0 };
 }

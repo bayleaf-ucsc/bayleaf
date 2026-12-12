@@ -626,7 +626,8 @@ when the object is unavailable. `/usage` adds `resets: { available, next_expiry 
 (app tokens with `usage.read` see it); the dashboard shows counts and dates. Never
 return `reason` or `granted_by` to the person. The 08:17 UTC cron marks expired
 rows first and independently of the other daily cleanups; reads also check
-`expires_at`. Account retirement deletes the rows and erases the meter object
+`expires_at`. The same sweep deletes expired, unredeemed resets of emails with no
+`users` row once they expired more than 30 days ago. Account retirement deletes the rows and erases the meter object
 through the identity-free outbox (`allowance_object`, see `RETENTION.md`). Keyed
 settlement charges only the session and week a request was admitted in, so a
 request in flight at redemption lands on the emptied week, never a new session.
