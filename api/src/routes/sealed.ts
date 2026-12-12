@@ -657,15 +657,17 @@ sealedRoutes.post('/v1/*', async (c) => {
       503,
     );
   }
-  const serverKey = cred.secret;
-
   // ── 6b. Keyed accounts with dollar allowances on: admit against the meters
   // shared with standard inference (issue #194). Admission reads only the
   // caller and their Tinfoil key's billing counter, never the body. It follows
   // step 6 because the settlement cursor belongs to the key. Null when not
   // metered, so the flag off leaves this lane exactly as before.
-  const lease = await admitSealed(c, auth, serverKey);
+  const lease = await admitSealed(c, auth, cred);
   if (lease instanceof Response) return lease;
+  // Admission heals a key Tinfoil billing no longer knows before baselining
+  // it, so the request goes out on whatever key admission settled on.
+  const serverKey = lease?.secret ?? cred.secret;
+  const credRow = lease ? lease.row : cred.row;
   // Campus Pass: its network address's meters, shared with Campus Pass
   // standard inference. Admission needs only the address, never the body.
   const campusLease = await admitCampus(c, auth, 'sealed');
@@ -740,13 +742,13 @@ sealedRoutes.post('/v1/*', async (c) => {
   // paths Sealed clients actually use (AGENTS.md: only BayLeaf-fixed upstream
   // paths may heal). Any other rejection is relayed unchanged. The host stays
   // caller-chosen: the router enclave is selected per request by attestation.
-  if ((upstream.status === 401 || upstream.status === 403) && cred.row && SEALED_HEAL_PATHS.has(path)) {
+  if ((upstream.status === 401 || upstream.status === 403) && credRow && SEALED_HEAL_PATHS.has(path)) {
     // The heal settles the old key before deleting it (provision.ts), so this
     // lease only needs freeing: a counter read now would find the key gone.
     // Freed even if the heal throws, so a failed mint cannot hold a slot.
     void upstream.body?.cancel().catch(() => {});
     try {
-      await healBackendKey(cred.row, 'tinfoil', cred.secret, c.env);
+      await healBackendKey(credRow, 'tinfoil', serverKey, c.env);
     } finally {
       await releaseLease(c.env, lease);
     }

@@ -80,15 +80,16 @@ export async function getTinfoilUsage(
 const lifetimeCostSchema = z.object({ cost: z.number().finite().nonnegative() });
 
 /**
- * This key's lifetime spend in integer nanodollars, or null when unreadable
- * (including 404 for a deleted key). The settlement cursor for keyed Sealed
+ * This key's lifetime spend in integer nanodollars, `'absent'` when billing
+ * answers 404 (as it does for a deleted key), or null when unreadable for any
+ * other reason. The settlement cursor for keyed Sealed
  * allowances (issue #194, part 2). Billing returns dollars with at most 8
  * decimals, equal to Tinfoil's internal `cost_used_nanos` / 1e9 (measured
  * 2026-12-11, `api/evidence/2026-12-11-tinfoil-billing-settlement.md`), so
  * rounding recovers the exact integer. Metadata only: one key, never an
  * enumeration (`GET /api/keys` would return every key's secret).
  */
-export async function getTinfoilLifetimeNanos(key: string, env: Bindings, timeoutMs = 8000): Promise<number | null> {
+export async function getTinfoilLifetimeNanos(key: string, env: Bindings, timeoutMs = 8000): Promise<number | 'absent' | null> {
   if (!env.TINFOIL_ADMIN_KEY) return null;
   try {
     const response = await fetch(`${TINFOIL_ADMIN_API}/billing/usage/key?time=all`, {
@@ -100,7 +101,7 @@ export async function getTinfoilLifetimeNanos(key: string, env: Bindings, timeou
     });
     if (!response.ok) {
       await response.body?.cancel();
-      return null;
+      return response.status === 404 ? 'absent' : null;
     }
     const parsed = lifetimeCostSchema.safeParse(await response.json());
     return parsed.success ? Math.round(parsed.data.cost * 1e9) : null;

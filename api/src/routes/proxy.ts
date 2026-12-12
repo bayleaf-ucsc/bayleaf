@@ -227,9 +227,11 @@ export async function sendMetered(
     // Pool credentials are never healed (no row), so cred.secret served it.
     return settleCampusOpenRouter(c, campus, response, cred.secret);
   }
-  const lease = await admitStandard(c, auth, cred.secret);
+  const lease = await admitStandard(c, auth, cred);
   if (lease instanceof Response) return lease;
-  let used = cred.secret;
+  // Admission may have healed a key OpenRouter no longer had.
+  const handle = lease ? { ...cred, secret: lease.secret, row: lease.row } : cred;
+  let used = handle.secret;
   const tracked = async (secret: string) => {
     // A heal's replacement key is baselined before its retry, as at admission.
     if (lease && secret !== used && !await baselineReplacement(c.env, lease, secret)) return c.json({ error: { code: 503,
@@ -239,7 +241,7 @@ export async function sendMetered(
   };
   let response: Response;
   try {
-    response = heal ? await sendWithHeal(cred, c.env, tracked) : await tracked(cred.secret);
+    response = heal ? await sendWithHeal(handle, c.env, tracked) : await tracked(handle.secret);
   } catch (error) {
     settleAfterFailure(c, lease, used);
     throw error;

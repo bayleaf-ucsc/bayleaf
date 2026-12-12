@@ -35,7 +35,8 @@
  * own request's read) is picked up by the next settlement for that key. A key with no cursor (existing keys at rollout, a
  * freshly minted or healed key) is baselined before forwarding, so historical
  * spend is never debited. If that baseline cannot be read and stored, the
- * request is refused (503) rather than relayed unmetered.
+ * request is refused (503) rather than relayed unmetered; a key the provider
+ * reports missing is healed first, then its replacement baselined.
  *
  * Deleting a Tinfoil key erases its spend from every billing view, so BayLeaf
  * settles a Tinfoil key immediately before any delete it performs itself
@@ -49,8 +50,11 @@
  * and a SHA-256 of each provider key with its last counter reading, plus, for
  * about OPENROUTER_READ_MS after an OpenRouter request ends, a pending
  * settlement: the account email (to look up its current key in D1 at alarm
- * time), the key's SHA-256, when to read, and the admitting windows. Never
- * request or response content, never a provider secret. Bodies are piped
+ * time), the key's SHA-256, when to read, and the admitting windows (kept up
+ * to READ_DEADLINE_MS longer while a failing read is retried). It also records
+ * the account generation the meters belong to, the flag-off epoch they
+ * acknowledged, and reset receipts (random claim ids). Never request or
+ * response content, never a provider secret. Bodies are piped
  * through unread. App tokens and sandbox credentials draw from their owner's
  * account because every keyed caller resolves to the owner's `user_keys` row.
  *
@@ -67,11 +71,12 @@
  */
 
 import type { Context } from 'hono';
-import type { AppEnv, Bindings } from './types';
+import type { AppEnv, Bindings, UserKeyRow } from './types';
 import type { AuthResult } from './utils/auth';
 import { OPENROUTER_API } from './constants';
 import { getTinfoilLifetimeNanos } from './tinfoil';
 import { bucketKey } from './utils/ip';
+import { healBackendKey } from './provision';
 
 export const SESSION_MS = 5 * 60 * 60 * 1000;
 /** A lost settlement cannot hold a concurrency slot longer than this. */
@@ -93,6 +98,24 @@ const TINFOIL_SETTLE_MS = 4000;
 const DEFER_MERGE_MS = 10_000;
 /** Beyond this many pending reads a new one is skipped; the cursor still catches its cost. */
 const PENDING_MAX = 64;
+/**
+ * A deferred read that fails is tried again READ_RETRY_MS later, doubling each
+ * time, until READ_DEADLINE_MS after it first came due; then it is dropped and
+ * counted as failed (the key's next settlement still catches the cost).
+ */
+const READ_RETRY_MS = 30_000;
+const READ_DEADLINE_MS = 30 * 60 * 1000;
+/** A deferred read that runs this long after it was due counts as overdue. */
+const OVERDUE_MS = 60_000;
+/** Reset receipts outlive the daily reconciliation of interrupted claims. */
+const RECEIPT_KEEP_MS = 35 * 24 * 60 * 60 * 1000;
+const RECEIPTS_KEPT = 64;
+/** Keys minted to replace a key found missing at baseline, remembered so such a key is never healed that way again. */
+const HEALED_KEPT = 4;
+/** How long an isolate trusts its copy of the flag-off epoch. */
+const EPOCH_CACHE_MS = 10_000;
+/** How often an isolate with the flag off refreshes the flag-off epoch. */
+const OFF_MARK_MS = 10_000;
 /** Campus Pass: wait before asking `GET /generation` for a cut stream's cost. */
 const GENERATION_LOOKUP_MS = 2000;
 /** Settle-before-delete must not hold up a heal for long. */
@@ -162,6 +185,20 @@ interface MeterState {
    * empty: it marks an account object, whose alarm settles and never erases.
    */
   pending?: Record<string, PendingRead>;
+  /**
+   * The account generation (`user_keys.account_generation`) these meters
+   * belong to, absent on meters stored before it was recorded (adopted by the
+   * next admission). An account retired and created again at the same email is
+   * a new generation: it neither inherits these meters nor loses its own to
+   * the old account's erasure.
+   */
+  generation?: string;
+  /** The flag-off epoch (`allowance_epoch`) these cursors postdate; 0 when absent. */
+  epoch?: number;
+  /** Reset receipts by redemption claim id: applied, or voided (refused, or reconciled as never applied). */
+  receipts?: Record<string, { at: number; applied: boolean }>;
+  /** Keys minted to replace a key found missing at baseline (`admit`); never healed that way again. */
+  healed?: string[];
 }
 
 /** One deferred counter read: no content, no secret. */
@@ -172,39 +209,57 @@ interface PendingRead {
   email: string;
   keyHash: string;
   admitted: Admitted;
+  /** The admitting account generation; a re-created account at the same email is never charged. */
+  generation?: string;
+  /** Failed reads so far, and when to stop retrying (absent on reads recorded before retries). */
+  tries?: number; deadline?: number;
 }
 
 interface Limits { session: number; weekly: number; concurrency: number }
 
+/**
+ * `generation`, on every account operation: the caller's account generation.
+ * One that differs from the stored meters' never reads or changes them; only
+ * an admission replaces them with fresh ones.
+ */
 type Op =
   /**
    * `keyHash` null: no counter to baseline (Campus Pass, charged per request).
    * `expiresAt`: delete the whole object then (a Campus Pass week's meter).
+   * `epoch`: the flag-off epoch the Worker read (`allowanceEpoch`).
    */
-  | { op: 'admit'; now: number; keyHash: string | null; limits: Limits; expiresAt?: number }
-  | { op: 'baseline'; keyHash: string; reading: number }
-  | { op: 'release'; lease: string }
+  | { op: 'admit'; now: number; keyHash: string | null; limits: Limits; expiresAt?: number; generation?: string; epoch?: number }
+  | { op: 'baseline'; keyHash: string; reading: number; generation?: string }
+  /** Remember a key minted to replace one found missing at baseline. */
+  | { op: 'healed'; keyHash: string; generation?: string }
+  | { op: 'release'; lease: string; generation?: string }
   /**
    * Free the slot and schedule one OpenRouter counter read `delayMs` from
    * `now`, settled into the `admitted` windows by `alarm()`.
    */
-  | { op: 'defer'; now: number; lease: string; email: string; keyHash: string; admitted: Admitted; delayMs: number }
+  | { op: 'defer'; now: number; lease: string; email: string; keyHash: string; admitted: Admitted; delayMs: number; generation?: string }
   /**
    * `perUsd`: reading units per dollar (1 for OpenRouter, 1e9 for Tinfoil).
    * `admitted`: the windows the settling request was admitted in; absent for
    * a heal's settle-before-delete, which charges the current windows.
    */
-  | { op: 'settle'; now: number; keyHash: string; reading: number | null; perUsd: number; admitted?: Admitted }
+  | { op: 'settle'; now: number; keyHash: string; reading: number | null; perUsd: number; admitted?: Admitted; generation?: string }
   /**
    * Charge a known per-request cost (Campus Pass) to the windows the request
    * was admitted in (`week`, `sessionStart`); `estimated` marks a fixed estimate.
    */
   | { op: 'debit'; now: number; usd: number; estimated: boolean; week: string; sessionStart: number | null }
-  | { op: 'inspect'; now: number }
-  /** Empty both meters (a redeemed allowance reset); refused when both are already $0. */
-  | { op: 'reset'; now: number }
-  /** Erase the whole object (account retirement). */
-  | { op: 'wipe' };
+  | { op: 'inspect'; now: number; generation?: string }
+  /**
+   * Empty both meters (a redeemed allowance reset); refused when both are
+   * already $0. `receipt`, the redemption's claim id, makes it idempotent: a
+   * receipt applies at most once, and never after it was voided.
+   */
+  | { op: 'reset'; now: number; receipt?: string; generation?: string }
+  /** Settle an interrupted redemption: report its receipt applied, or void it so it can never apply. */
+  | { op: 'void'; now: number; receipt: string; generation?: string }
+  /** Erase the whole object (account retirement), unless it now belongs to a later generation. */
+  | { op: 'wipe'; generation?: string | null };
 
 /** The week and session (start, or null) a request was admitted in. */
 interface Admitted { week: string; sessionStart: number | null }
@@ -255,10 +310,12 @@ const round = (usd: number) => Math.round(usd * 1e8) / 1e8;
 
 /**
  * One instance per account email. Every `fetch` operation is storage-only (no
- * outside fetch), so the input gate makes each one atomic, and takes its time
- * from the Worker, which lets harnesses advance it. `alarm()` is different: it
- * reads D1 and OpenRouter, so other operations can run meanwhile, and it
- * reloads state before writing; its time is the object's own clock.
+ * outside fetch) until its state is committed, so the input gate makes each
+ * one atomic, and takes its time from the Worker, which lets harnesses advance
+ * it; a few then add to the anonymous settlement counts in D1. `alarm()` is
+ * different: it reads D1 and OpenRouter, so other operations can run
+ * meanwhile, and it reloads state before writing; its time is the object's own
+ * clock.
  */
 export class AccountAllowance {
   constructor(private state: DurableObjectState, private env: Bindings) {}
@@ -267,53 +324,58 @@ export class AccountAllowance {
     let body: Op;
     try { body = await req.json() as Op; } catch { return Response.json({ error: 'bad request' }, { status: 400 }); }
     const stored = await this.state.storage.get<MeterState>('state');
+    const generation = 'generation' in body ? body.generation || undefined : undefined;
+    // Meters of another account generation (retired, then created again at
+    // the same email) are never read or changed for this one; only its
+    // admission replaces them.
+    const stale = !!(stored?.generation && generation && stored.generation !== generation);
     if (body.op === 'inspect') {
       // Read-only: the rolled view is computed, never written back.
-      const s = stored ? structuredClone(stored) : emptyState(body.now);
+      const s = stored && !stale ? structuredClone(stored) : emptyState(body.now);
       roll(s, body.now);
       return Response.json({ session: s.session, week: s.week, in_flight: Object.keys(s.leases).length });
     }
     if (body.op === 'wipe') {
+      // Only the retired generation's meters, or meters stored before
+      // generations were recorded: a later account at the same email keeps its own.
+      if (stored?.generation && stored.generation !== body.generation) return Response.json({ ok: true, fenced: true });
       await this.state.storage.deleteAlarm();
       await this.state.storage.deleteAll();
       return Response.json({ ok: true });
     }
+    if (body.op === 'admit') return this.admit(body, stale ? undefined : stored, generation,
+      stale ? Object.keys(stored!.pending ?? {}).length : 0);
+    if (stale) return Response.json(body.op === 'reset' ? { empty: true } : body.op === 'void' ? { voided: true }
+      : body.op === 'settle' || body.op === 'debit' ? { debit: 0 } : { ok: true });
     const s = stored ?? emptyState('now' in body ? body.now : 0);
-    if (body.op === 'reset') {
+    if (body.op === 'reset' || body.op === 'void') {
+      const { now, receipt } = body;
+      const known = receipt ? s.receipts?.[receipt] : undefined;
+      if (known?.applied) {
+        const view = structuredClone(s);
+        roll(view, now);
+        return Response.json({ session: view.session, week: view.week });
+      }
+      if (known || body.op === 'void') {
+        // A voided receipt never applies; voiding an unknown one fences off
+        // a reset still on its way, so the reconciler's answer is final.
+        if (!known) { this.recordReceipt(s, receipt!, now, false); await this.commit(s); }
+        return Response.json({ voided: true });
+      }
       // Roll first, so a session or week that already ended cannot make a
-      // reset look useful. Both meters at $0: nothing to empty, nothing written.
-      roll(s, body.now);
+      // reset look useful. Both meters at $0: nothing to empty, nothing
+      // written; the redemption releases its claim (or, if it cannot, the
+      // reconciler voids the receipt).
+      roll(s, now);
       if (s.session.usd === 0 && s.week.usd === 0) return Response.json({ empty: true });
       // Leases and cursors stay: requests in flight keep their slots, and each
       // key's settlement still debits only spend after its last reading. Such
       // a request is charged to this week (its admitting session is gone).
       s.session = { start: null, usd: 0 };
       s.week = { id: s.week.id, usd: 0 };
-      await this.state.storage.put('state', s);
+      if (receipt) this.recordReceipt(s, receipt, now, true);
+      await this.commit(s);
       return Response.json({ session: s.session, week: s.week });
-    }
-    if (body.op === 'admit') {
-      const { now, limits } = body;
-      const changed = roll(s, now) || !stored;
-      let rejection: Rejection | null = null;
-      if (s.week.usd >= limits.weekly) rejection = { meter: 'weekly', resets_at: weekEnd(s.week.id) };
-      else if (s.session.start !== null && s.session.usd >= limits.session)
-        rejection = { meter: 'session', resets_at: s.session.start + SESSION_MS };
-      else if (Object.keys(s.leases).length >= limits.concurrency) rejection = { meter: 'concurrency' };
-      // Set once, before the object's first write, so no stored state can
-      // outlive its expiry; `alarm()` erases it.
-      if (!stored && body.expiresAt !== undefined) await this.state.storage.setAlarm(body.expiresAt);
-      if (rejection) {
-        // An exhausted client retrying in a loop should not cost a write per 429.
-        if (changed) await this.state.storage.put('state', s);
-        return Response.json({ rejection });
-      }
-      s.session.start ??= now;
-      const lease = crypto.randomUUID();
-      s.leases[lease] = now + LEASE_MS;
-      await this.state.storage.put('state', s);
-      return Response.json({ lease, needsBaseline: body.keyHash !== null && !(body.keyHash in s.cursors),
-        week: s.week.id, sessionStart: s.session.start });
     }
     if (body.op === 'debit') {
       // Only the windows the request was admitted in are charged. The object
@@ -324,22 +386,29 @@ export class AccountAllowance {
       if (!stored || s.week.id !== week) return Response.json({ debit: 0 });
       const debit = charge(s, now, Number.isFinite(usd) && usd > 0 ? usd : 0, { week, sessionStart });
       if (estimated) s.week.estimated_usd = round((s.week.estimated_usd ?? 0) + debit);
-      await this.state.storage.put('state', s);
+      await this.commit(s);
       return Response.json({ debit });
     }
     if (body.op === 'baseline') {
       // First reading wins; a concurrent request's later baseline must not move it.
       if (!(body.keyHash in s.cursors)) {
         this.setCursor(s, body.keyHash, body.reading);
-        await this.state.storage.put('state', s);
+        // The provider knows this key now: a later loss of it may be healed again.
+        if (s.healed?.includes(body.keyHash)) s.healed = s.healed.filter(h => h !== body.keyHash);
+        await this.commit(s);
       }
+      return Response.json({ ok: true });
+    }
+    if (body.op === 'healed') {
+      s.healed = [...(s.healed ?? []).filter(h => h !== body.keyHash), body.keyHash].slice(-HEALED_KEPT);
+      await this.commit(s);
       return Response.json({ ok: true });
     }
     if (body.op === 'release') {
       // The concurrency slot frees when the body ends, not after the counter read.
       if (body.lease in s.leases) {
         delete s.leases[body.lease];
-        await this.state.storage.put('state', s);
+        await this.commit(s);
       }
       return Response.json({ ok: true });
     }
@@ -358,25 +427,102 @@ export class AccountAllowance {
       const changed = !body.admitted && roll(s, now);
       const admitted = body.admitted ?? { week: s.week.id, sessionStart: s.session.start };
       const { debit, moved } = this.applyReading(s, now, keyHash, reading, perUsd, admitted);
-      if (changed || moved || !stored) await this.state.storage.put('state', s);
+      if (changed || moved || !stored) await this.commit(s);
       return Response.json({ debit });
     }
     if (body.op === 'defer') {
       // As `release`, then remember the read. Nothing to defer once the
       // object is gone (account retirement).
-      if (!stored) return Response.json({ ok: true });
+      if (!stored) { await this.count(body.now, { skipped: 1 }); return Response.json({ ok: true }); }
       delete s.leases[body.lease];
       const pending = s.pending ??= {};
       const at = body.now + Math.max(0, body.delayMs), { keyHash, admitted, email } = body;
-      const same = Object.entries(pending).find(([, p]) => p.keyHash === keyHash && p.email === email
-        && p.admitted.week === admitted.week && p.admitted.sessionStart === admitted.sessionStart && at - p.first <= DEFER_MERGE_MS);
+      const same = Object.entries(pending).find(([, p]) => p.keyHash === keyHash && p.email === email && !p.tries
+        && p.admitted.week === admitted.week && p.admitted.sessionStart === admitted.sessionStart && at >= p.first && at - p.first <= DEFER_MERGE_MS);
+      let skipped = 0;
       if (same) same[1].at = Math.max(same[1].at, at);
-      else if (Object.keys(pending).length < PENDING_MAX) pending[crypto.randomUUID()] = { at, first: at, email, keyHash, admitted };
-      await this.state.storage.put('state', s);
-      await this.scheduleAlarm(s);
+      else if (Object.keys(pending).length < PENDING_MAX)
+        pending[crypto.randomUUID()] = { at, first: at, email, keyHash, admitted, generation, tries: 0, deadline: at + READ_DEADLINE_MS };
+      else skipped = 1;
+      await this.commit(s);
+      await this.count(body.now, { skipped });
       return Response.json({ ok: true });
     }
     return Response.json({ error: 'unknown op' }, { status: 400 });
+  }
+
+  private async admit(body: Extract<Op, { op: 'admit' }>, stored: MeterState | undefined, generation: string | undefined, dropped: number) {
+    const { now, limits } = body;
+    const s = stored ?? emptyState(now);
+    let changed = roll(s, now) || !stored, skipped = dropped;
+    if (generation && s.generation !== generation) { s.generation = generation; changed = true; }
+    // Reset receipts expire RECEIPT_KEEP_MS after they were recorded.
+    for (const [id, r] of Object.entries(s.receipts ?? {})) if (r.at <= now - RECEIPT_KEEP_MS) { delete s.receipts![id]; changed = true; }
+    // An account object carries `pending` from its first admission, so its
+    // alarm settles and never erases it (Campus Pass objects have no key).
+    if (body.keyHash !== null && !s.pending) { s.pending = {}; changed = true; }
+    // Metering was off at some point since these cursors were read: what the
+    // keys spent meanwhile was never admitted, so every key takes a fresh
+    // starting point (a baseline) instead of charging it, and reads still
+    // pending would charge it too.
+    if (body.epoch !== undefined && body.epoch > (s.epoch ?? 0)) {
+      skipped += Object.keys(s.pending ?? {}).length;
+      s.cursors = {};
+      if (s.pending) s.pending = {};
+      s.epoch = body.epoch;
+      changed = true;
+    }
+    let rejection: Rejection | null = null;
+    if (s.week.usd >= limits.weekly) rejection = { meter: 'weekly', resets_at: weekEnd(s.week.id) };
+    else if (s.session.start !== null && s.session.usd >= limits.session)
+      rejection = { meter: 'session', resets_at: s.session.start + SESSION_MS };
+    else if (Object.keys(s.leases).length >= limits.concurrency) rejection = { meter: 'concurrency' };
+    // Set once, before the object's first write, so no stored state can
+    // outlive its expiry; `alarm()` erases it.
+    if (!stored && body.expiresAt !== undefined) await this.state.storage.setAlarm(body.expiresAt);
+    if (rejection) {
+      // An exhausted client retrying in a loop should not cost a write per 429.
+      if (changed) await this.commit(s);
+      await this.count(now, { skipped });
+      return Response.json({ rejection });
+    }
+    s.session.start ??= now;
+    const lease = crypto.randomUUID();
+    s.leases[lease] = now + LEASE_MS;
+    await this.commit(s);
+    await this.count(now, { skipped });
+    const keyHash = body.keyHash;
+    return Response.json({ lease, needsBaseline: keyHash !== null && !(keyHash in s.cursors),
+      healed: keyHash !== null && !!s.healed?.includes(keyHash), week: s.week.id, sessionStart: s.session.start });
+  }
+
+  /**
+   * Store the state and, for an account object, point the alarm at its
+   * earliest pending read, in one atomic write: with no `await` between them
+   * the runtime commits both together, so a pending read is never stored
+   * without the alarm that settles it. Every write rearms it, so any later
+   * operation also repairs an alarm that went missing.
+   */
+  private commit(s: MeterState): Promise<unknown> {
+    const storage = this.state.storage;
+    const writes: Promise<unknown>[] = [storage.put('state', s)];
+    if (s.pending) {
+      const next = Math.min(...Object.values(s.pending).map(p => p.at));
+      writes.push(Number.isFinite(next) ? storage.setAlarm(next) : storage.deleteAlarm());
+    }
+    return Promise.all(writes);
+  }
+
+  /** Add to the anonymous daily settlement counts (no account, key or request named). */
+  private count(now: number, counts: SettlementCounts) {
+    return countSettlements(this.env, now, counts);
+  }
+
+  private recordReceipt(s: MeterState, receipt: string, now: number, applied: boolean) {
+    const receipts = s.receipts ??= {};
+    receipts[receipt] = { at: now, applied };
+    const kept = Object.entries(receipts).filter(([, r]) => r.at > now - RECEIPT_KEEP_MS).sort(([, a], [, b]) => a.at - b.at);
+    s.receipts = Object.fromEntries(kept.slice(-RECEIPTS_KEPT));
   }
 
   /**
@@ -416,40 +562,75 @@ export class AccountAllowance {
    *
    * The cursor moves whatever is charged, so nothing is debited twice; spend
    * posting after this read is picked up by the key's next settlement, in
-   * that request's windows. A read that fails is not retried: the next
-   * settlement for the key catches up.
+   * that request's windows. A read that fails is retried with backoff until
+   * READ_DEADLINE_MS after it first came due, then dropped (the key's next
+   * settlement catches up). A read with nothing to read (the key was replaced,
+   * the account retired or re-created) is dropped at once. With metering off,
+   * or off since the reads were recorded, they are dropped unread (see `admit`).
+   * Each outcome other than a plain read is counted (`countSettlements`).
    */
   private async settleDue(snapshot: MeterState, now: number): Promise<void> {
     const due = Object.entries(snapshot.pending ?? {}).filter(([, p]) => p.at <= now).sort(([, a], [, b]) => a.at - b.at);
-    if (!due.length) return this.scheduleAlarm(snapshot);
-    const readings = new Map<string, number | null>();
-    for (const [, p] of due) if (!readings.has(p.keyHash)) readings.set(p.keyHash, await this.readDeferred(p.email, p.keyHash));
+    if (!due.length) { await this.schedule(snapshot); return; }
+    const enabled = allowancesEnabled(this.env);
+    const epoch = enabled ? await allowanceEpoch(this.env) : null;
+    const readings = new Map<string, number | 'gone' | 'failed'>();
+    // Reads made only to be dropped (metering was off since) are skipped.
+    if (epoch !== null && epoch <= (snapshot.epoch ?? 0)) for (const [, p] of due) if (!readings.has(p.keyHash)) readings.set(p.keyHash, await this.readDeferred(p));
     // Outside fetches let other operations in, so apply to a fresh copy.
     const s = await this.state.storage.get<MeterState>('state');
     if (!s?.pending) return;
+    const counts = { overdue: 0, retried: 0, skipped: 0, failed: 0 };
+    if (!enabled || (epoch !== null && epoch > (s.epoch ?? 0))) {
+      counts.skipped = Object.keys(s.pending).length;
+      s.pending = {};
+      s.cursors = {};
+      if (enabled) s.epoch = epoch!;
+      await this.commit(s);
+      if (!enabled) await noteAllowancesOff(this.env, now);
+      await this.count(now, counts);
+      return;
+    }
     for (const [id] of due) {
       const p = s.pending[id];
       if (!p || p.at > now) continue; // extended by a later merge: read it then
-      delete s.pending[id];
-      this.applyReading(s, now, p.keyHash, readings.get(p.keyHash) ?? null, PER_USD.openrouter, p.admitted);
+      if (!p.tries && now - p.at > OVERDUE_MS) counts.overdue++;
+      const reading = readings.get(p.keyHash) ?? 'failed'; // no epoch: as a failed read
+      if (typeof reading === 'number') {
+        delete s.pending[id];
+        this.applyReading(s, now, p.keyHash, reading, PER_USD.openrouter, p.admitted);
+      } else if (reading === 'gone') {
+        delete s.pending[id];
+        counts.skipped++;
+      } else {
+        const tries = (p.tries ?? 0) + 1, next = now + READ_RETRY_MS * 2 ** (tries - 1);
+        if (next <= (p.deadline ?? p.first + READ_DEADLINE_MS)) { p.tries = tries; p.at = next; counts.retried++; }
+        else { delete s.pending[id]; counts.failed++; }
+      }
     }
-    await this.state.storage.put('state', s);
-    await this.scheduleAlarm(s);
+    await this.commit(s);
+    await this.count(now, counts);
   }
 
-  /** The OpenRouter key an account uses now, read if it is still the one hashed; null otherwise. */
-  private async readDeferred(email: string, hash: string): Promise<number | null> {
+  /**
+   * The OpenRouter key an account uses now, read if it is still the one
+   * hashed for the same account generation. `gone`: nothing to read (a heal
+   * replaced the key, OpenRouter rejects it, or the account is retired or
+   * re-created); `failed`: try again later.
+   */
+  private async readDeferred(p: PendingRead): Promise<number | 'gone' | 'failed'> {
     try {
-      const row = await this.env.DB.prepare('SELECT or_key_secret FROM user_keys WHERE email = ?')
-        .bind(email).first<{ or_key_secret: string | null }>();
-      // A heal replaced the key (and OpenRouter had already lost it): nothing to read.
-      if (!row?.or_key_secret || await keyHash(row.or_key_secret, 'openrouter') !== hash) return null;
-      return await readCounter(this.env, 'openrouter', row.or_key_secret);
-    } catch { return null; }
+      const row = await this.env.DB.prepare('SELECT or_key_secret, account_generation FROM user_keys WHERE email = ?')
+        .bind(p.email).first<{ or_key_secret: string | null; account_generation: string | null }>();
+      if (!row?.or_key_secret || (p.generation && row.account_generation !== p.generation)) return 'gone';
+      if (await keyHash(row.or_key_secret, 'openrouter') !== p.keyHash) return 'gone';
+      const reading = await readCounterResult(this.env, 'openrouter', row.or_key_secret);
+      return typeof reading === 'number' ? reading : reading === 'absent' ? 'gone' : 'failed';
+    } catch { return 'failed'; }
   }
 
   /** Point the alarm at the earliest pending read, or clear it. Account objects only. */
-  private async scheduleAlarm(s: MeterState) {
+  private async schedule(s: MeterState) {
     const next = Math.min(...Object.values(s.pending ?? {}).map(p => p.at));
     if (!Number.isFinite(next)) { await this.state.storage.deleteAlarm(); return; }
     // Exactly the earliest read: a merge can move it later, and an alarm left
@@ -485,6 +666,71 @@ export class AccountAllowance {
     const tinfoil = keyHash.startsWith(TINFOIL_CURSOR);
     const peers = Object.keys(s.cursors).filter(h => h.startsWith(TINFOIL_CURSOR) === tinfoil);
     for (const old of peers.slice(0, Math.max(0, peers.length - CURSORS_KEPT))) delete s.cursors[old];
+  }
+}
+
+// ── Settlement counts and the flag-off epoch ───────────────────────
+
+type SettlementCounts = Partial<Record<'overdue' | 'retried' | 'skipped' | 'failed', number>>;
+
+/**
+ * Add to the anonymous daily counts operators read in `allowance_settlements`
+ * (UTC day, outcome, count; no email, key hash or request). Best effort: a
+ * failed write loses a count, never a charge.
+ */
+async function countSettlements(env: Bindings, now: number, counts: SettlementCounts) {
+  const rows = Object.entries(counts).filter(([, n]) => n && n > 0);
+  if (!rows.length) return;
+  const day = new Date(now).toISOString().slice(0, 10);
+  try {
+    await env.DB.batch(rows.map(([outcome, n]) => env.DB.prepare(`INSERT INTO allowance_settlements (day, outcome, n)
+      VALUES (?, ?, ?) ON CONFLICT (day, outcome) DO UPDATE SET n = n + excluded.n`).bind(day, outcome, n)));
+  } catch { /* counts are diagnostics */ }
+}
+
+/** Daily: the counts' last 90 days, and nothing older. */
+export async function pruneSettlementCounts(env: Bindings, now = Date.now()) {
+  const oldest = new Date(now - 90 * 86400_000).toISOString().slice(0, 10);
+  const result = await env.DB.prepare('DELETE FROM allowance_settlements WHERE day < ?').bind(oldest).run();
+  return result.meta.changes ?? 0;
+}
+
+// The flag-off epoch: the latest time a Worker saw ALLOWANCES_ENABLED off,
+// kept in D1 (`allowance_epoch`, one row). With the flag off, keyed requests
+// still spend on their provider keys, unadmitted. When the flag is back on,
+// an account whose meters acknowledged an older epoch drops its cursors and
+// pending reads and baselines afresh (`admit`), so it is never charged for
+// the flag-off interval. Each isolate refreshes the value at most every
+// OFF_MARK_MS while off (and the hourly cron does too), and trusts its copy
+// for EPOCH_CACHE_MS while on. The rule needs this Worker version or later
+// running with the flag off; an older version writes no epoch.
+
+let epochCache: { value: number; at: number } | null = null;
+let offMarkedAt: number | null = null;
+
+/** The flag-off epoch (0 when metering was never seen off), or null when D1 cannot say. */
+export async function allowanceEpoch(env: Bindings): Promise<number | null> {
+  const now = Date.now();
+  if (epochCache && now >= epochCache.at && now - epochCache.at < EPOCH_CACHE_MS) return epochCache.value;
+  try {
+    const row = await env.DB.prepare('SELECT disabled_seen_at FROM allowance_epoch WHERE id = 1').first<{ disabled_seen_at: number }>();
+    epochCache = { value: row?.disabled_seen_at ?? 0, at: now };
+    return epochCache.value;
+  } catch { return null; }
+}
+
+/** Record that metering is off now; a no-op with the flag on. Never throws. */
+export async function noteAllowancesOff(env: Bindings, now = Date.now()): Promise<void> {
+  if (allowancesEnabled(env)) return;
+  if (offMarkedAt !== null && now >= offMarkedAt && now - offMarkedAt < OFF_MARK_MS) return;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      await env.DB.prepare(`INSERT INTO allowance_epoch (id, disabled_seen_at) VALUES (1, ?)
+        ON CONFLICT (id) DO UPDATE SET disabled_seen_at = max(disabled_seen_at, excluded.disabled_seen_at)`).bind(now).run();
+      offMarkedAt = now;
+      if (epochCache) epochCache = { value: Math.max(epochCache.value, now), at: epochCache.at };
+      return;
+    } catch { /* retried once, then by the next request or the hourly cron */ }
   }
 }
 
@@ -524,17 +770,27 @@ async function keyHash(secret: string, backend: MeteredBackend): Promise<string>
 /** Reading units per dollar: OpenRouter reports USD, Tinfoil is read as nanodollars. */
 const PER_USD: Record<MeteredBackend, number> = { openrouter: 1, tinfoil: 1e9 };
 
-/** The key's lifetime spend, or null when unreadable. Metadata only. */
-async function readCounter(env: Bindings, backend: MeteredBackend, secret: string, timeoutMs = 8000): Promise<number | null> {
+/**
+ * The key's lifetime spend; `'absent'` when the provider says the key does not
+ * exist (OpenRouter's `/auth/key` answers 401, Tinfoil billing 404), which is
+ * evidence for a heal, not proof; null when unreadable. Metadata only.
+ */
+async function readCounterResult(env: Bindings, backend: MeteredBackend, secret: string, timeoutMs = 8000): Promise<number | 'absent' | null> {
   if (backend === 'tinfoil') return getTinfoilLifetimeNanos(secret, env, timeoutMs);
   try {
     const res = await fetch(`${OPENROUTER_API}/auth/key`, {
       headers: { Authorization: `Bearer ${secret}` }, redirect: 'manual', signal: AbortSignal.timeout(timeoutMs),
     });
-    if (!res.ok) { await res.body?.cancel(); return null; }
+    if (!res.ok) { await res.body?.cancel(); return res.status === 401 ? 'absent' : null; }
     const usage = (await res.json() as { data?: { usage?: unknown } }).data?.usage;
     return typeof usage === 'number' && Number.isFinite(usage) && usage >= 0 ? usage : null;
   } catch { return null; }
+}
+
+/** The key's lifetime spend, or null when unreadable for any reason. */
+async function readCounter(env: Bindings, backend: MeteredBackend, secret: string, timeoutMs = 8000): Promise<number | null> {
+  const reading = await readCounterResult(env, backend, secret, timeoutMs);
+  return typeof reading === 'number' ? reading : null;
 }
 
 const usd = (value: number) => `$${value.toFixed(2)}`;
@@ -557,8 +813,15 @@ function rejectionResponse(
     429, { ...headers, 'Retry-After': String(Math.max(1, Math.ceil((rejection.resets_at - now) / 1000))) });
 }
 
-/** An admitted request's handle for settlement, with the windows it was admitted in. */
-export interface AllowanceLease { email: string; lease: string; backend: MeteredBackend; admitted: Admitted }
+/**
+ * An admitted request's handle for settlement, with the windows it was
+ * admitted in. `secret` and `row`: the credential to forward with, which a
+ * heal at admission may have replaced.
+ */
+export interface AllowanceLease {
+  email: string; generation?: string; lease: string; backend: MeteredBackend; admitted: Admitted;
+  secret: string; row: UserKeyRow | null;
+}
 
 /**
  * Whether this caller's inference draws on the account meters. Campus Pass
@@ -571,30 +834,55 @@ export function meteredCaller(env: Bindings, auth: AuthResult): boolean {
 }
 
 async function admit(
-  c: Context<AppEnv>, auth: AuthResult, secret: string, backend: MeteredBackend, lane: object,
+  c: Context<AppEnv>, auth: AuthResult, cred: { secret: string; row: UserKeyRow | null }, backend: MeteredBackend, lane: object,
 ): Promise<AllowanceLease | Response | null> {
-  if (!meteredCaller(c.env, auth)) return null;
+  if (!meteredCaller(c.env, auth)) {
+    // Keyed spend that is never admitted: remember that metering was off.
+    if (!allowancesEnabled(c.env) && !auth.isCampusMode && auth.userKeyRow) background(c, noteAllowancesOff(c.env));
+    return null;
+  }
   const limits = parseLimits(c.env);
   const unavailable = () => c.json({ error: { code: 503,
     message: 'Usage allowances are temporarily unavailable. This is a BayLeaf-side problem; please retry shortly.', ...lane } }, 503);
   if (!limits || !c.env.ACCOUNT_ALLOWANCES) return unavailable();
-  const email = auth.userKeyRow!.email, hash = await keyHash(secret, backend), now = Date.now();
-  const admitted = await call<{ lease?: string; needsBaseline?: boolean; rejection?: Rejection;
-    week?: string; sessionStart?: number | null }>(c.env, email, { op: 'admit', now, keyHash: hash, limits });
+  const epoch = await allowanceEpoch(c.env);
+  if (epoch === null) return unavailable();
+  const email = auth.userKeyRow!.email, generation = auth.userKeyRow!.account_generation || undefined, now = Date.now();
+  let { secret, row } = cred, hash = await keyHash(secret, backend);
+  const admitted = await call<{ lease?: string; needsBaseline?: boolean; healed?: boolean; rejection?: Rejection;
+    week?: string; sessionStart?: number | null }>(c.env, email, { op: 'admit', now, keyHash: hash, limits, generation, epoch });
   if (!admitted) return unavailable();
   if (admitted.rejection) return rejectionResponse(c, auth, admitted.rejection, limits, now, lane);
   if (admitted.needsBaseline) {
     // Read before forwarding so earlier spend on this key is never debited.
     // Fail closed: relaying without a baseline would leave every request made
     // until the counter is readable again unmetered (a zero reading is valid).
-    const reading = await readCounter(c.env, backend, secret);
-    const stored = reading !== null && await call(c.env, email, { op: 'baseline', keyHash: hash, reading });
+    let reading = await readCounterResult(c.env, backend, secret);
+    // A key the provider no longer has (deleted upstream before its first
+    // metered use) is healed here, before any baseline: otherwise every
+    // request would fail closed before reaching the rejection that heals it.
+    // `healBackendKey` confirms an OpenRouter key's absence with the
+    // management API; a Tinfoil billing 404 is the same evidence a relay 401
+    // is. A key minted by such a heal is never healed this way again, so a
+    // provider that reports fresh keys as missing cannot churn keys.
+    if (reading === 'absent' && row && !admitted.healed) {
+      const healed = await healBackendKey(row, backend, secret, c.env);
+      if (healed) {
+        ({ secret, row } = healed);
+        hash = await keyHash(secret, backend);
+        await call(c.env, email, { op: 'healed', keyHash: hash, generation });
+        // The replacement is baselined like any key: fail closed if unreadable.
+        reading = await readCounterResult(c.env, backend, secret);
+      }
+    }
+    const stored = typeof reading === 'number' && await call(c.env, email, { op: 'baseline', keyHash: hash, reading, generation });
     if (!stored) {
-      await call(c.env, email, { op: 'release', lease: admitted.lease! });
+      await call(c.env, email, { op: 'release', lease: admitted.lease!, generation });
       return unavailable();
     }
   }
-  return { email, lease: admitted.lease!, backend, admitted: { week: admitted.week!, sessionStart: admitted.sessionStart ?? null } };
+  return { email, generation, lease: admitted.lease!, backend, secret, row,
+    admitted: { week: admitted.week!, sessionStart: admitted.sessionStart ?? null } };
 }
 
 /**
@@ -606,7 +894,8 @@ async function admit(
  */
 export async function baselineReplacement(env: Bindings, lease: AllowanceLease, secret: string): Promise<boolean> {
   const reading = await readCounter(env, lease.backend, secret);
-  return reading !== null && !!await call(env, lease.email, { op: 'baseline', keyHash: await keyHash(secret, lease.backend), reading });
+  return reading !== null && !!await call(env, lease.email,
+    { op: 'baseline', keyHash: await keyHash(secret, lease.backend), reading, generation: lease.generation });
 }
 
 /**
@@ -614,8 +903,8 @@ export async function baselineReplacement(env: Bindings, lease: AllowanceLease, 
  * Returns null when allowances do not apply (see `meteredCaller`). Call after
  * the provider credential is resolved and immediately before forwarding.
  */
-export function admitStandard(c: Context<AppEnv>, auth: AuthResult, secret: string) {
-  return admit(c, auth, secret, 'openrouter', {});
+export function admitStandard(c: Context<AppEnv>, auth: AuthResult, cred: { secret: string; row: UserKeyRow | null }) {
+  return admit(c, auth, cred, 'openrouter', {});
 }
 
 /**
@@ -623,8 +912,8 @@ export function admitStandard(c: Context<AppEnv>, auth: AuthResult, secret: stri
  * to send (Sealed error shape). Needs only the caller and their Tinfoil key,
  * never the ciphertext body, which stays unread.
  */
-export function admitSealed(c: Context<AppEnv>, auth: AuthResult, tinfoilSecret: string) {
-  return admit(c, auth, tinfoilSecret, 'tinfoil', { lane: 'sealed' });
+export function admitSealed(c: Context<AppEnv>, auth: AuthResult, cred: { secret: string; row: UserKeyRow | null }) {
+  return admit(c, auth, cred, 'tinfoil', { lane: 'sealed' });
 }
 
 function background(c: Context<AppEnv>, work: Promise<unknown>) {
@@ -641,24 +930,27 @@ function settleDelay(env: Bindings, fallback: number): number {
 }
 
 async function settleReading(
-  env: Bindings, email: string, backend: MeteredBackend, secret: string, reading: number | null, admitted?: Admitted,
+  env: Bindings, email: string, generation: string | undefined, backend: MeteredBackend, secret: string, reading: number | null, admitted?: Admitted,
 ) {
-  await call(env, email, { op: 'settle', now: Date.now(), keyHash: await keyHash(secret, backend), reading, perUsd: PER_USD[backend], admitted });
+  await call(env, email, { op: 'settle', now: Date.now(), keyHash: await keyHash(secret, backend), reading, perUsd: PER_USD[backend], admitted, generation });
 }
 
 async function settle(env: Bindings, lease: AllowanceLease, secret: string) {
   if (lease.backend === 'openrouter') {
     // Free the slot and leave the read to the account's alarm (see `alarm()`).
-    // If the object cannot be reached, the lease expires and the next
-    // settlement on the key catches up.
-    await call(env, lease.email, { op: 'defer', now: Date.now(), lease: lease.lease, email: lease.email,
-      keyHash: await keyHash(secret, 'openrouter'), admitted: lease.admitted, delayMs: settleDelay(env, OPENROUTER_READ_MS) });
+    // Tried twice (merging makes a repeat harmless). If the object still
+    // cannot be reached, the lease expires, the next settlement on the key
+    // catches up, and the read is counted as skipped.
+    const op: Op = { op: 'defer', now: Date.now(), lease: lease.lease, email: lease.email, generation: lease.generation,
+      keyHash: await keyHash(secret, 'openrouter'), admitted: lease.admitted, delayMs: settleDelay(env, OPENROUTER_READ_MS) };
+    for (let attempt = 0; attempt < 2; attempt++) if (await call(env, lease.email, op)) return;
+    await countSettlements(env, Date.now(), { skipped: 1 });
     return;
   }
-  await call(env, lease.email, { op: 'release', lease: lease.lease });
+  await call(env, lease.email, { op: 'release', lease: lease.lease, generation: lease.generation });
   const delayMs = settleDelay(env, TINFOIL_SETTLE_MS);
   if (delayMs > 0) await new Promise(resolve => setTimeout(resolve, delayMs));
-  await settleReading(env, lease.email, lease.backend, secret, await readCounter(env, lease.backend, secret), lease.admitted);
+  await settleReading(env, lease.email, lease.generation, lease.backend, secret, await readCounter(env, lease.backend, secret), lease.admitted);
 }
 
 /**
@@ -691,7 +983,7 @@ export function settleAfterFailure(c: Context<AppEnv>, lease: AllowanceLease | n
  */
 export async function releaseLease(env: Bindings, lease: AllowanceLease | null): Promise<void> {
   // Awaited, so a client retrying at once does not meet its own stale slot.
-  if (lease) await call(env, lease.email, { op: 'release', lease: lease.lease });
+  if (lease) await call(env, lease.email, { op: 'release', lease: lease.lease, generation: lease.generation });
 }
 
 /**
@@ -702,38 +994,60 @@ export async function releaseLease(env: Bindings, lease: AllowanceLease | null):
  * the delete. A no-op unless allowances are on. Spend posting after this read
  * (a request still finishing on the old key) is lost.
  */
-export async function settleBeforeDelete(email: string, tinfoilSecret: string, env: Bindings): Promise<void> {
+export async function settleBeforeDelete(
+  email: string, tinfoilSecret: string, env: Bindings, generation?: string,
+): Promise<void> {
   if (!allowancesEnabled(env) || !env.ACCOUNT_ALLOWANCES) return;
   const work = (async () => {
     const reading = await readCounter(env, 'tinfoil', tinfoilSecret, PRE_DELETE_READ_MS);
-    if (reading !== null) await settleReading(env, email, 'tinfoil', tinfoilSecret, reading);
+    if (reading !== null) await settleReading(env, email, generation || undefined, 'tinfoil', tinfoilSecret, reading);
   })().catch(() => { /* the delete proceeds regardless */ });
   let timer = 0;
   await Promise.race([work, new Promise<void>(resolve => { timer = setTimeout(resolve, PRE_DELETE_READ_MS) as unknown as number; })]);
   clearTimeout(timer);
 }
 
-/** `/usage` meters. Read-only: no lease, baseline or write. Null when unknown. */
-export async function inspectMeters(env: Bindings, email: string) {
+/**
+ * `/usage` meters. Read-only: no lease, baseline or write. Null when unknown.
+ * `generation`: the account's; another generation's stored meters read as empty.
+ */
+export async function inspectMeters(env: Bindings, email: string, generation?: string) {
   const limits = parseLimits(env);
   if (!limits || !env.ACCOUNT_ALLOWANCES) return null;
-  const s = await call<Inspected>(env, email, { op: 'inspect', now: Date.now() });
+  const s = await call<Inspected>(env, email, { op: 'inspect', now: Date.now(), generation: generation || undefined });
   return s && meterView(s, limits);
 }
 
 type Inspected = { session: MeterState['session']; week: MeterState['week'] };
 
 /**
- * Empty both of an account's meters for a redeemed allowance reset (see
- * `resets.ts`). `empty`: both were already $0, and nothing changed. Null when
- * the meters are unavailable; the reset may or may not have applied.
+ * What became of an allowance reset's receipt: `applied` (the meters were
+ * emptied by it, now or earlier), `empty` (both were already $0, nothing
+ * changed, and the receipt can never apply), `voided` (it never applied and
+ * never will), `unconfigured` (the meters are off or misconfigured: nothing
+ * was sent). Null when the object could not be reached or its reply was lost:
+ * the receipt may or may not have applied, and `voidReset` settles which.
  */
-export async function resetMeters(env: Bindings, email: string) {
+export type ResetOutcome = { status: 'applied'; meters: MeterView } | { status: 'empty' | 'voided' | 'unconfigured' } | null;
+
+async function receiptOp(env: Bindings, email: string, op: Op & { op: 'reset' | 'void' }): Promise<ResetOutcome> {
   const limits = parseLimits(env);
-  if (!limits || !env.ACCOUNT_ALLOWANCES) return null;
-  const s = await call<Inspected | { empty: true }>(env, email, { op: 'reset', now: Date.now() });
+  if (!limits || !env.ACCOUNT_ALLOWANCES) return { status: 'unconfigured' };
+  const s = await call<Inspected | { empty: true } | { voided: true }>(env, email, op);
   if (!s) return null;
-  return 'empty' in s ? { empty: true as const } : { empty: false as const, meters: meterView(s, limits) };
+  if ('empty' in s) return { status: 'empty' };
+  if ('voided' in s) return { status: 'voided' };
+  return { status: 'applied', meters: meterView(s, limits) };
+}
+
+/** Empty both of an account's meters for a redeemed allowance reset, at most once per claim (see `resets.ts`). */
+export function resetMeters(env: Bindings, email: string, generation: string | undefined, receipt: string) {
+  return receiptOp(env, email, { op: 'reset', now: Date.now(), receipt, generation: generation || undefined });
+}
+
+/** Settle an interrupted redemption: `applied` if its reset reached the meters, otherwise `voided` for good. */
+export function voidReset(env: Bindings, email: string, generation: string | undefined, receipt: string) {
+  return receiptOp(env, email, { op: 'void', now: Date.now(), receipt, generation: generation || undefined });
 }
 
 /**
@@ -744,13 +1058,19 @@ export function allowanceObjectId(env: Bindings, email: string): string | null {
   return env.ACCOUNT_ALLOWANCES?.idFromName(email).toString() ?? null;
 }
 
-/** Erase a meter object by its opaque id (account retirement). True once confirmed. */
-export async function wipeAllowanceObject(env: Bindings, id: string): Promise<boolean> {
+/**
+ * Erase a meter object by its opaque id (account retirement), if it still
+ * belongs to `generation`, the retired account's (null: an outbox row from
+ * before generations were recorded, which erases only meters that predate
+ * them too). True once confirmed, or once the object is known to belong to a
+ * later account at the same email, which keeps it.
+ */
+export async function wipeAllowanceObject(env: Bindings, id: string, generation: string | null): Promise<boolean> {
   try {
     const ns = env.ACCOUNT_ALLOWANCES;
     if (!ns) return false;
     const res = await ns.get(ns.idFromString(id)).fetch('https://allowance/', {
-      method: 'POST', body: JSON.stringify({ op: 'wipe' } satisfies Op), signal: AbortSignal.timeout(8000) });
+      method: 'POST', body: JSON.stringify({ op: 'wipe', generation } satisfies Op), signal: AbortSignal.timeout(8000) });
     await res.body?.cancel();
     return res.ok;
   } catch { return false; }

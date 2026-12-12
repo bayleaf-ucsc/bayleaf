@@ -100,7 +100,7 @@ interface BackendSpec {
    * Debit a used credential's unsettled spend before it is destroyed, when the
    * provider erases spend with the key. Bounded and never throws.
    */
-  settleBeforeDestroy?(email: string, secret: string, env: Bindings): Promise<void>;
+  settleBeforeDestroy?(email: string, secret: string, env: Bindings, generation?: string): Promise<void>;
 }
 
 const BACKENDS: Record<BackendKind, BackendSpec> = {
@@ -228,7 +228,7 @@ async function swapBackendKey(
     // confirmed gone, and a failed Tinfoil delete leaves the prior orphan.
     if (expected !== null) {
       // A just-minted key on a lost race (below) has no spend; a superseded one may.
-      await spec.settleBeforeDestroy?.(row.email, expected, env);
+      await spec.settleBeforeDestroy?.(row.email, expected, env, row.account_generation);
       const previous = Object.fromEntries(
         Object.keys(minted.extra).map((col) => [col, String(row[col as keyof UserKeyRow] ?? '')]),
       );

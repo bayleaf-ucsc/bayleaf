@@ -158,6 +158,7 @@ try {
   const outbox=await query('SELECT * FROM user_retention_outbox WHERE allowance_object=?',expiredMeter);
   assert.ok(outbox,'a failed meter erase is retried from the outbox, by opaque object id');
   assert.match(outbox.allowance_object,/^[0-9a-f]{64}$/);
+  assert.equal(outbox.allowance_generation,'generation-expired','the erase is fenced to the retired account generation');
   assert.equal(outbox.or_key_hash,null,'confirmed provider removal scrubbed immediately');
   assert.equal(outbox.tinfoil_key,'tk_old-tinfoil');
   assert.ok((await meter(expired,'read')).keys.includes('state'),'meter survives a failed erase');

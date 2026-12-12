@@ -20,7 +20,7 @@ const api = 'http://localhost:8790';
 const model = 'test/open-model';
 const bundle = await build({ absWorkingDir: root, stdin: { resolveDir: root, contents: `
   import app from './src/index.ts';
-  import { weekWindow, campusMeterName, AccountAllowance as MeterObject } from './src/allowances.ts';
+  import { weekWindow, campusMeterName, allowanceObjectId, wipeAllowanceObject, AccountAllowance as MeterObject } from './src/allowances.ts';
   export { PreviewConnections } from './src/index.ts';
   // Harness views of one meter object: its stored state and alarm, and a way to
   // fire the alarm now (workerd fires it on the real clock, years away here).
@@ -30,6 +30,8 @@ const bundle = await build({ absWorkingDir: root, stdin: { resolveDir: root, con
       if (path === '/__harness-state') return Response.json({
         state: await this.state.storage.get('state') ?? null, alarm: await this.state.storage.getAlarm() });
       if (path === '/__harness-alarm') { await this.alarm(); return new Response('ok'); }
+      // A lost alarm: pending reads stored, nothing scheduled to settle them.
+      if (path === '/__harness-strand') { await this.state.storage.deleteAlarm(); return new Response('ok'); }
       // What workerd would do when a set alarm comes due on the harness clock.
       // What workerd does when a set alarm comes due on the harness clock: clear it, then run alarm().
       if (path === '/__harness-due') {
@@ -83,6 +85,10 @@ const bundle = await build({ absWorkingDir: root, stdin: { resolveDir: root, con
       for (const email of url.searchParams.getAll('email')) await (await ns.get(ns.idFromName(email)).fetch('https://allowance/__harness-due')).text();
       return new Response('ok');
     }
+    if (url.pathname === '/__harness-wipe') { // account retirement's erase, fenced by generation
+      const email = url.searchParams.get('email'), generation = url.searchParams.get('generation');
+      return Response.json({ ok: await wipeAllowanceObject(env, allowanceObjectId(env, email), generation) });
+    }
     if (url.pathname === '/__harness-account') {
       const ns = env.ACCOUNT_ALLOWANCES;
       return ns.get(ns.idFromName(url.searchParams.get('email'))).fetch('https://allowance/__harness-' + url.searchParams.get('op'));
@@ -119,7 +125,8 @@ const bundle = await build({ absWorkingDir: root, stdin: { resolveDir: root, con
 ` }, bundle: true, write: false, format: 'esm', platform: 'browser', target: 'es2022', external: ['cloudflare:workers'], loader: { '.py': 'text', '.md': 'text' } });
 
 // Mock OpenRouter: lifetime usage per provider secret, charged when a body ends.
-const usage = { 'owner-provider-key': 100, 'campus-pool-key': 0, 'sealed-or-key': 7 };  // historical spend that must never be debited
+const usage = { 'owner-provider-key': 100, 'campus-pool-key': 0, 'sealed-or-key': 7,  // historical spend that must never be debited
+  'retry-key': 10, 'strand-key': 0, 'gone-or-key': 3, 'epoch-key': 1, 'gen-key': 0 };
 let nextCost = 1, upstreamCalls = 0, counterReads = 0, mints = 0;
 let keyCapDenial = ''; // set: OpenRouter refuses with this key-cap message
 // Set: a completion's cost reaches the key's counter only at postLagged(), as
@@ -127,6 +134,8 @@ let keyCapDenial = ''; // set: OpenRouter refuses with this key-cap message
 let lagOpenRouter = false; const lagged = [];
 // OpenRouter keys that answer inference with 401, management hashes that are gone (404), and what a mint returns.
 const rejectOR = new Set(), goneOR = new Set(); let mintAs = 'fresh-provider-key';
+const failCounter = new Set(); // OpenRouter keys whose /auth/key read fails (500)
+let mintedUnbilled = false; // set: Tinfoil billing answers 404 for keys minted meanwhile
 const postLagged = () => { for (const [secret, cost] of lagged.splice(0)) usage[secret] = (usage[secret] ?? 0) + cost; };
 const charge = (secret, cost) => { if (lagOpenRouter) lagged.push([secret, cost]); else usage[secret] = (usage[secret] ?? 0) + cost; };
 const holds = [];
@@ -134,8 +143,9 @@ const encoder = new TextEncoder();
 
 // Mock Tinfoil: lifetime cost per key in integer nanodollars, charged when a
 // ciphertext body ends; a deleted key vanishes from billing (as measured).
-const tinfoilNanos = { 'tk_sealed': 50e9, 'campus-sealed-key': 0, 'tk_nobill': 7e9 }; // historical spend that must never be debited
+const tinfoilNanos = { 'tk_sealed': 50e9, 'campus-sealed-key': 0, 'tk_nobill': 7e9, 'tk_gone': 4e9, 'tk_churn': 2e9 }; // historical spend that must never be debited
 const deletedTinfoil = new Set(), rejectTinfoil = new Set(), failBilling = new Set(), tinfoilEvents = [];
+const unbilled = new Set(); // minted keys billing does not know yet, though inference accepts them
 let nextSealedNanos = 0, tinfoilMints = 0, billingReads = 0, sealedUpstream = 0, lastCiphertext = null, lastSealedAuth = null;
 const NONCE = 'cd'.repeat(32), CIPHERTEXT = new Uint8Array([0, 0, 0, 5, 1, 2, 3, 4, 5, 0x1f, 0x8b]);
 async function tinfoil(req, url) {
@@ -150,6 +160,7 @@ async function tinfoil(req, url) {
     }
     if (url.pathname === '/api/keys' && req.method === 'POST') {
       const key = `tk_minted-${++tinfoilMints}`; tinfoilNanos[key] = 0;
+      if (mintedUnbilled) { deletedTinfoil.add(key); unbilled.add(key); }
       return Response.json({ key, name: (await req.json()).name });
     }
     if (url.pathname.startsWith('/api/keys/') && req.method === 'DELETE') {
@@ -163,7 +174,7 @@ async function tinfoil(req, url) {
   const secret = req.headers.get('Authorization')?.replace('Bearer ', '');
   lastSealedAuth = secret; sealedUpstream++;
   lastCiphertext = new Uint8Array(await req.arrayBuffer()); // the mock enclave may read; the relay may not
-  if (!(secret in tinfoilNanos) || deletedTinfoil.has(secret) || rejectTinfoil.has(secret)) return new Response('unauthorized', { status: 401 });
+  if (!(secret in tinfoilNanos) || (deletedTinfoil.has(secret) && !unbilled.has(secret)) || rejectTinfoil.has(secret)) return new Response('unauthorized', { status: 401 });
   const cost = nextSealedNanos, accept = req.headers.get('Accept') ?? '';
   if (accept.includes('fail')) return new Response('enclave error', { status: 500 });
   if (accept.includes('redirect')) return new Response(null, { status: 302, headers: { Location: 'https://example.test/' } });
@@ -243,6 +254,8 @@ const mf = new Miniflare(convertV4MiniflareOptions({ port: 0, workers: [{ name: 
     const secret = req.headers.get('Authorization')?.replace('Bearer ', '');
     if (url.pathname === '/api/v1/auth/key') {
       counterReads++;
+      if (failCounter.has(secret)) return new Response('unavailable', { status: 500 });
+      if (rejectOR.has(secret)) return Response.json({ error: { code: 401, message: 'User not found.' } }, { status: 401 });
       return Response.json({ data: { usage: usage[secret] ?? 0, limit: 5, limit_remaining: 5, usage_daily: 0, limit_reset: 'daily' } });
     }
     if (url.pathname === '/api/v1/key') return Response.json({ data: { limit: null, limit_remaining: null } }); // /campus-pass
@@ -299,7 +312,8 @@ let usageCalls = 0; // each /usage also reads the counter for its legacy budgets
 const meters = async key => { usageCalls++; return (await (await request('/usage', { key })).json()).meters; };
 // Keyed OpenRouter reads run from the account's alarm, which workerd would
 // fire on the real clock; the harness fires whatever is due on its own clock.
-const ACCOUNTS = ['owner@example.test', 'fresh@example.test', 'sealed@example.test', 'nobill@example.test'];
+const ACCOUNTS = ['owner@example.test', 'fresh@example.test', 'sealed@example.test', 'nobill@example.test',
+  'retry@example.test', 'strand@example.test', 'gone@example.test', 'epoch@example.test', 'gen@example.test'];
 const account = (email, op) => request(`/__harness-account?email=${encodeURIComponent(email)}&op=${op}`);
 async function fireDue() { await (await request('/__harness-due-all?' + ACCOUNTS.map(e => 'email=' + encodeURIComponent(e)).join('&'))).text(); }
 async function waitFor(predicate, label, { due = true } = {}) {
@@ -312,7 +326,12 @@ async function rejected(res, pattern) {
   assert.equal(res.status, 429, await res.clone().text());
   const { error } = await res.json(); assert.match(error.message, pattern); return { error, res };
 }
-async function check(label, run) { await run(); console.log('PASS ' + label); }
+// KEEP_GOING=1 reports every check instead of stopping at the first failure
+// (later checks may then fail for knock-on reasons); the exit status still fails.
+async function check(label, run) {
+  try { await run(); console.log('PASS ' + label); }
+  catch (error) { if (!process.env.KEEP_GOING) throw error; process.exitCode = 1; console.log('FAIL ' + label + ': ' + String(error.message).split('\n')[0]); }
+}
 const OWNER = 'sk-bayleaf-owner';
 
 try {
@@ -347,6 +366,12 @@ try {
       .bind('sealed@example.test', 'sk-bayleaf-sealed', 'sealed-or-key', 'sealed-or-hash', 'tk_sealed', 'Synthetic sealed_example.test'),
     db.prepare('INSERT INTO user_keys(email,bayleaf_token,tinfoil_key,tinfoil_key_name) VALUES (?,?,?,?)')
       .bind('nobill@example.test', 'sk-bayleaf-nobill', 'tk_nobill', 'Synthetic nobill_example.test'),
+    ...['retry', 'strand', 'gone', 'epoch', 'gen'].map(name => db.prepare(
+      'INSERT INTO user_keys(email,bayleaf_token,or_key_secret,or_key_hash,account_generation) VALUES (?,?,?,?,?)')
+      .bind(`${name}@example.test`, `sk-bayleaf-${name}`, name === 'gone' ? 'gone-or-key' : `${name}-key`, `${name}-or-hash`,
+        name === 'gen' ? 'generation-one-000001' : '')),
+    ...['gone', 'churn'].map(name => db.prepare('INSERT INTO user_keys(email,bayleaf_token,tinfoil_key,tinfoil_key_name) VALUES (?,?,?,?)')
+      .bind(`t${name}@example.test`, `sk-bayleaf-t${name}`, `tk_${name}`, `Synthetic t${name}_example.test`)),
   ]);
   await setClock('2027-03-10T20:00:00Z'); // Wednesday noon Pacific
 
@@ -476,14 +501,14 @@ try {
 
   await check('concurrency limit refuses a third request in flight and frees slots on completion', async () => {
     nextCost = 0;
-    const a = await chat(OWNER, HOLD), b = await chat(OWNER, HOLD);
+    const a = await chat(OWNER, HOLD), aBody = a.text(), b = await chat(OWNER, HOLD), bBody = b.text();
     assert.equal(a.status, 200); assert.equal(b.status, 200);
     const calls = upstreamCalls;
     await rejected(await chat(OWNER), /^Your API account’s limit of 2 inference requests at once is reached/);
     assert.equal(upstreamCalls, calls);
-    holds.shift()(); await a.text();
+    holds.shift()(); await aBody;
     await waitFor(async () => { const r = await chat(OWNER); await r.text(); return r.status === 200; }, 'a slot to free');
-    holds.shift()(); await b.text();
+    holds.shift()(); await bBody;
   });
 
   await check('a cancelled stream frees its slot', async () => {
@@ -492,10 +517,10 @@ try {
       await r.text(); return false; }, 'free slots');
     const cancelled = await request('/__harness-cancel', { key: OWNER, json: { model, messages: [{ role: 'user', content: 'synthetic' }], ...HOLD } });
     assert.equal(await cancelled.text(), '200');
-    const b = await hold(); assert.equal(b.status, 200);
+    const b = await hold(), bBody = b.text(); assert.equal(b.status, 200);
     // Both slots would be taken if the cancelled stream still held one.
     await waitFor(async () => { const r = await chat(OWNER); await r.text(); return r.status === 200; }, 'the cancelled slot');
-    holds.splice(0).forEach(release => release()); await b.text();
+    holds.splice(0).forEach(release => release()); await bBody;
   });
 
   await check('expired leases cannot lock an account after a lost settlement', async () => {
@@ -535,7 +560,8 @@ try {
     assert.equal(entry.at, Date.parse('2027-03-15T12:31:30Z')); assert.equal(alarm, entry.at);
     assert.deepEqual(entry.admitted, { week: '2027-03-15', sessionStart: Date.parse('2027-03-15T12:00:01Z') });
     assert.ok(!JSON.stringify(state).includes('owner-provider-key'), 'no provider secret is stored');
-    assert.deepEqual(Object.keys(entry).sort(), ['admitted', 'at', 'email', 'first', 'keyHash']);
+    assert.deepEqual(Object.keys(entry).sort(), ['admitted', 'at', 'deadline', 'email', 'first', 'keyHash', 'tries']);
+    assert.equal(entry.deadline, entry.at + 30 * 60_000, 'a failing read is retried for at most 30 minutes');
     assert.equal(Object.keys(state.leases).length, 0, 'the slot freed when the body ended');
     const r = reads();
     await due(); assert.equal(reads(), r, 'nothing read before it is due');
@@ -807,10 +833,11 @@ try {
     assert.equal(lastSealedAuth, tinfoil_key);
     await weeklyUsed(SEALED, 0.8125);
     nextSealedNanos = 0;
-    const x = await sealed(SEALED, { accept: 'text/event-stream; hold' }), y = await sealed(SEALED, { accept: 'text/event-stream; hold' });
+    const x = await sealed(SEALED, { accept: 'text/event-stream; hold' }), xBody = x.arrayBuffer();
+    const y = await sealed(SEALED, { accept: 'text/event-stream; hold' }), yBody = y.arrayBuffer();
     assert.equal(x.status, 200); assert.equal(y.status, 200);
     while (holds.length) holds.shift()();
-    await x.arrayBuffer(); await y.arrayBuffer();
+    await xBody; await yBody;
   });
 
   await check('a heal whose settlement read fails (Tinfoil already lost the key) still replaces the key', async () => {
@@ -1188,9 +1215,143 @@ try {
     } finally { keyCapDenial = ''; }
   });
 
+  // ── Crash safety: retried and counted reads, rearmed alarms, healing before
+  // baseline, the flag-off epoch and account generations ─────────────────
+  const settlementCounts = async () => Object.fromEntries((await db.prepare(
+    'SELECT outcome, SUM(n) AS n FROM allowance_settlements GROUP BY outcome').all()).results.map(r => [r.outcome, r.n]));
+  const RETRY = 'sk-bayleaf-retry', STRAND = 'sk-bayleaf-strand', GONE = 'sk-bayleaf-gone', EPOCH = 'sk-bayleaf-epoch', GEN = 'sk-bayleaf-gen';
+
+  await check('a deferred read that fails is retried until it lands, and counted, never dropped', async () => {
+    await setClock('2027-05-05T19:00:00Z'); // Wednesday noon PDT
+    nextCost = 0.5;
+    await ok(await chat(RETRY, {}, PROD)); // baselines the historical $10, then costs $0.50
+    await pendingReads('retry@example.test', 1);
+    const counts = await settlementCounts();
+    failCounter.add('retry-key');
+    await setClock('2027-05-05T19:01:30Z'); await due();
+    const { state, alarm } = await stored('retry@example.test');
+    const [entry] = Object.values(state.pending);
+    assert.ok(entry, 'the failed read is kept');
+    assert.deepEqual([entry.tries, entry.at, alarm], [1, Date.parse('2027-05-05T19:02:00Z'), Date.parse('2027-05-05T19:02:00Z')]);
+    assert.equal((await meters(RETRY)).weekly.used, 0);
+    assert.equal((await settlementCounts()).retried, (counts.retried ?? 0) + 1);
+    failCounter.delete('retry-key');
+    await setClock('2027-05-05T19:02:00Z'); await due();
+    assert.equal((await meters(RETRY)).weekly.used, 0.5, 'the retry charged it without another request');
+    assert.deepEqual((await stored('retry@example.test')).state.pending, {});
+  });
+
+  await check('a read that keeps failing gives up at its 30-minute deadline, counted as failed; the next read catches its cost', async () => {
+    nextCost = 0.25;
+    await ok(await chat(RETRY, {}, PROD)); await pendingReads('retry@example.test', 1); // due 19:03:30
+    const counts = await settlementCounts();
+    failCounter.add('retry-key');
+    let attempts = 0;
+    for (; attempts < 12; attempts++) {
+      const { state, alarm } = await stored('retry@example.test');
+      if (!Object.keys(state.pending).length) break;
+      await request('/__harness-clock?at=' + alarm); await due();
+    }
+    // 19:03:30, then 30 s, 1, 2, 4 and 8 min later; the next (16 min) would pass 19:33:30.
+    assert.equal(attempts, 6);
+    const after = await settlementCounts();
+    assert.deepEqual([after.retried - (counts.retried ?? 0), (after.failed ?? 0) - (counts.failed ?? 0)], [5, 1]);
+    assert.equal((await meters(RETRY)).weekly.used, 0.5);
+    failCounter.delete('retry-key');
+    nextCost = 0;
+    await ok(await chat(RETRY, {}, PROD)); await pendingReads('retry@example.test', 1);
+    await setClock('2027-05-05T19:20:30Z'); await due();
+    assert.equal((await meters(RETRY)).weekly.used, 0.75, 'the next read on the key caught the dropped cost');
+    const counted = await db.prepare('SELECT * FROM allowance_settlements').all();
+    assert.ok(counted.results.every(r => Object.keys(r).sort().join() === 'day,n,outcome'), 'counts name no account, key or request');
+  });
+
+  await check('a pending read whose alarm was lost is rearmed by the account\'s next write and lands, counted overdue', async () => {
+    await setClock('2027-05-05T20:00:00Z');
+    nextCost = 0.5;
+    await ok(await chat(STRAND, {}, PROD)); await pendingReads('strand@example.test', 1);
+    await (await account('strand@example.test', 'strand')).text();
+    assert.equal((await stored('strand@example.test')).alarm, null);
+    await setClock('2027-05-05T20:05:00Z'); await due();
+    assert.equal((await meters(STRAND)).weekly.used, 0, 'nothing settles it without an alarm');
+    const counts = await settlementCounts();
+    nextCost = 0;
+    const held = await chat(STRAND, HOLD), heldBody = held.text(); // its admission is the account's next write
+    assert.equal(held.status, 200);
+    assert.equal((await stored('strand@example.test')).alarm, Date.parse('2027-05-05T20:01:30Z'), 'rearmed at the stranded read');
+    await due();
+    assert.equal((await meters(STRAND)).weekly.used, 0.5);
+    assert.equal((await settlementCounts()).overdue, (counts.overdue ?? 0) + 1);
+    holds.shift()(); await heldBody;
+  });
+
+  await check('an OpenRouter key deleted upstream before its first metered use is healed before baselining', async () => {
+    rejectOR.add('gone-or-key');
+    const mintsBefore = mints;
+    let res = await chat(GONE); // the management API still lists it: no heal, fail closed
+    assert.equal(res.status, 503, await res.clone().text()); await res.text();
+    assert.equal(mints, mintsBefore);
+    goneOR.add('gone-or-hash'); mintAs = 'gone-replacement-key'; nextCost = 0.5;
+    await ok(await chat(GONE)); // confirmed gone: healed, the replacement baselined, then forwarded
+    assert.equal(mints, mintsBefore + 1);
+    await weeklyUsed(GONE, 0.5); // not the replacement's starting $42
+    const row = await db.prepare('SELECT or_key_secret FROM user_keys WHERE email=?').bind('gone@example.test').first();
+    assert.equal(row.or_key_secret, 'gone-replacement-key');
+    mintAs = 'fresh-provider-key';
+  });
+
+  await check('a Tinfoil key deleted upstream before its first metered use is healed before baselining; a replacement billing does not know fails closed without churning', async () => {
+    deletedTinfoil.add('tk_gone');
+    const mintsBefore = tinfoilMints; nextSealedNanos = 0.25e9;
+    await relayed(await sealed('sk-bayleaf-tgone'));
+    assert.equal(tinfoilMints, mintsBefore + 1);
+    assert.match(lastSealedAuth, /^tk_minted-/);
+    await weeklyUsed('sk-bayleaf-tgone', 0.25);
+    deletedTinfoil.add('tk_churn'); mintedUnbilled = true;
+    const churn = tinfoilMints;
+    for (let i = 0; i < 3; i++) {
+      const res = await sealed('sk-bayleaf-tchurn');
+      assert.equal(res.status, 503, await res.clone().text()); await res.text();
+    }
+    assert.equal(tinfoilMints, churn + 1, 'one heal, then fail closed without minting again');
+    mintedUnbilled = false; for (const key of unbilled) deletedTinfoil.delete(key); unbilled.clear();
+    await relayed(await sealed('sk-bayleaf-tchurn')); // billing knows the replacement now: baselined and relayed
+    assert.equal(tinfoilMints, churn + 1);
+  });
+
+  await check('after allowances go off and back on, the first reading is a fresh starting point: flag-off spend is never charged', async () => {
+    await setClock('2027-05-05T21:00:00Z');
+    nextCost = 0.5;
+    await ok(await chat(EPOCH)); await weeklyUsed(EPOCH, 0.5);
+    nextCost = 2;
+    await ok(await chat(EPOCH, {}, { 'X-Harness-Allowances': 'off' })); // unmetered: $2 on the key
+    await waitFor(async () => (await db.prepare('SELECT disabled_seen_at AS t FROM allowance_epoch').first())?.t === Date.parse('2027-05-05T21:00:00Z'),
+      'the flag-off epoch', { due: false });
+    await setClock('2027-05-05T21:10:00Z');
+    nextCost = 0.25;
+    await ok(await chat(EPOCH)); await weeklyUsed(EPOCH, 0.75);
+    await sleep(100);
+    assert.equal((await meters(EPOCH)).weekly.used, 0.75, 'the $2 spent while metering was off is not charged');
+  });
+
+  await check('meters belong to an account generation: a re-created account neither inherits them nor loses its own to the old erase', async () => {
+    nextCost = 0.5;
+    await ok(await chat(GEN)); await weeklyUsed(GEN, 0.5);
+    // Retired, then created again at the same email before the erase ran.
+    await db.prepare('UPDATE user_keys SET account_generation=? WHERE email=?').bind('generation-two-000002', 'gen@example.test').run();
+    assert.equal((await meters(GEN)).weekly.used, 0, 'the new account reads no old meters');
+    nextCost = 0.25;
+    await ok(await chat(GEN)); await weeklyUsed(GEN, 0.25);
+    const wipe = async generation => (await request(`/__harness-wipe?email=gen%40example.test&generation=${generation}`)).json();
+    assert.deepEqual(await wipe('generation-one-000001'), { ok: true });
+    assert.equal((await meters(GEN)).weekly.used, 0.25, 'the old account\'s erase spares the new account\'s meters');
+    assert.deepEqual(await wipe('generation-two-000002'), { ok: true });
+    assert.equal((await meters(GEN)).weekly.used, 0, 'its own erase empties them');
+  });
+
   await check('the Sealed relay never read a request body before relaying it', async () => {
     assert.deepEqual(await (await request('/__harness-guard')).json(), { earlyReads: 0 });
   });
 
-  console.log(`All allowance checks passed; ${upstreamCalls} synthetic inference requests, ${sealedUpstream} synthetic Sealed relays, ${counterReads + billingReads} counter reads, no live traffic.`);
+  if (!process.exitCode) console.log(`All allowance checks passed; ${upstreamCalls} synthetic inference requests, ${sealedUpstream} synthetic Sealed relays, ${counterReads + billingReads} counter reads, no live traffic.`);
 } finally { while (holds.length) holds.shift()(); await mf.dispose(); }

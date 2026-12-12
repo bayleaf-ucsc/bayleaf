@@ -191,7 +191,14 @@ ITS-operated or ITS-supported one.
   key's last lifetime spend reading. For about 90 seconds after a standard
   request ends, while BayLeaf waits for OpenRouter to post its cost, the record
   also notes your account email, that key hash and when to read it; that note is
-  deleted once read. BayLeaf keeps no series of past windows: the
+  deleted once read, or after at most about 30 more minutes if OpenRouter cannot
+  be read meanwhile. It also keeps an opaque id for your account (the same
+  random id BayLeaf's database holds, so a later account at the same email never
+  shares the record), and, for about 35 days after you redeem an allowance
+  reset, a random id for that redemption so it can never apply twice.
+  BayLeaf counts, per day, how many such cost readings ran late, were retried,
+  were skipped or failed, with no email, key or request attached, and keeps
+  those counts for 90 days. BayLeaf keeps no series of past windows: the
   last recorded session and week stay until the next request overwrites them, or
   until the record is erased at account retirement, so there is no usage history
   at BayLeaf.

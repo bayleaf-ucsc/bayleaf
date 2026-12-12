@@ -22,12 +22,15 @@ const bundle = await build({ absWorkingDir: root, stdin: { resolveDir: root, con
   import app from './src/index.ts';
   import worker from './src/index.ts';
   import { AccountAllowance as MeterObject } from './src/allowances.ts';
+  import * as resets from './src/resets.ts';
   export { PreviewConnections } from './src/index.ts';
   export class AccountAllowance extends MeterObject {
     async fetch(request) {
       const path = new URL(request.url).pathname;
       if (path === '/__harness-state') return Response.json(await this.state.storage.get('state') ?? null);
       if (path === '/__harness-seed') { await this.state.storage.put('state', await request.json()); return new Response('ok'); }
+      // An ordinary operation, such as a reset arriving late under an old claim.
+      if (path === '/__harness-op') return super.fetch(new Request('https://allowance/', { method: 'POST', body: await request.text() }));
       return super.fetch(request);
     }
   }
@@ -43,6 +46,7 @@ const bundle = await build({ absWorkingDir: root, stdin: { resolveDir: root, con
         request = new Request(request, { headers });
       }
       if (url.pathname === '/__harness-clock') { frozen = Number(url.searchParams.get('at')); return new Response('ok'); }
+      if (url.pathname === '/__harness-reconcile') return Response.json(await resets.reconcileResetClaims?.(env, Date.now()) ?? null);
       if (url.pathname === '/__harness-meter') {
         const ns = env.ACCOUNT_ALLOWANCES, op = url.searchParams.get('op');
         return ns.get(ns.idFromName(url.searchParams.get('email'))).fetch('https://allowance/__harness-' + op,
@@ -62,6 +66,12 @@ const bundle = await build({ absWorkingDir: root, stdin: { resolveDir: root, con
             bound => ({ first: async () => { await bound.first(); throw new Error('D1 timeout after commit'); } })) }
         : mode === 'undofail' ? { ...env, ACCOUNT_ALLOWANCES: undefined, DB: faulty('UPDATE quota_resets SET redeemed_at = NULL',
             () => ({ run: async () => { throw new Error('D1 unavailable'); } })) }
+        // The meters apply a reset, but its reply is lost on the way back.
+        : mode === 'lostreply' ? { ...env, ACCOUNT_ALLOWANCES: { idFromName: name => env.ACCOUNT_ALLOWANCES.idFromName(name),
+            get: id => ({ fetch: async (url, init) => {
+              const res = await env.ACCOUNT_ALLOWANCES.get(id).fetch(url, init);
+              return JSON.parse(init.body).op === 'reset' ? new Response('lost', { status: 502 }) : res;
+            } }) } }
         : env;
       return app.fetch(request, effective, ctx);
     },
@@ -114,6 +124,9 @@ const redeem = ({ cookie = OWNER_COOKIE, headers = REDEEM, key } = {}) =>
 const setClock = iso => request('/__harness-clock?at=' + Date.parse(iso));
 const at = iso => Date.parse(iso) / 1000;
 const meterState = async email => (await request(`/__harness-meter?op=state&email=${encodeURIComponent(email)}`, { method: 'POST' })).json();
+const meterOp = async (email, op) => (await request(`/__harness-meter?op=op&email=${encodeURIComponent(email)}`,
+  { method: 'POST', body: JSON.stringify(op) })).json();
+const withoutReceipts = ({ receipts, ...state }) => state;
 const seedMeter = (email, state) => request(`/__harness-meter?op=seed&email=${encodeURIComponent(email)}`, { method: 'POST', body: JSON.stringify(state) });
 const usage = async (key, headers) => (await request('/usage', { key, headers })).json();
 async function grant(id, email, expires, { redeemed = null, expired = null } = {}) {
@@ -127,7 +140,12 @@ async function expectError(res, status, error) {
   assert.equal(res.status, status, await res.clone().text());
   if (error) assert.equal((await res.json()).error, error); else await res.text();
 }
-async function check(label, run) { await run(); console.log('PASS ' + label); }
+// KEEP_GOING=1 reports every check instead of stopping at the first failure
+// (later checks may then fail for knock-on reasons); the exit status still fails.
+async function check(label, run) {
+  try { await run(); console.log('PASS ' + label); }
+  catch (error) { if (!process.env.KEEP_GOING) throw error; process.exitCode = 1; console.log('FAIL ' + label + ': ' + String(error.message).split('\n')[0]); }
+}
 // Wednesday noon Pacific; the session opened at 10:00 Pacific and holds $2, the week $4.
 const SPENT = { session: { start: Date.parse('2027-03-10T18:00:00Z'), usd: 2 }, week: { id: '2027-03-08', usd: 4 },
   leases: { 'in-flight': Date.parse('2027-03-10T20:10:00Z') }, cursors: { 'key-hash': 12.5 } };
@@ -195,7 +213,12 @@ try {
     assert.equal((await row('sooner')).redeemed_at, at('2027-03-10T20:00:00Z'));
     assert.equal((await row('later')).redeemed_at, null);
     assert.equal((await row('lapsed')).redeemed_at, null, 'an expired reset is never redeemed');
-    assert.deepEqual(await meterState(OWNER), { ...SPENT, session: { start: null, usd: 0 }, week: { id: '2027-03-08', usd: 0 } });
+    const state = await meterState(OWNER);
+    assert.deepEqual(withoutReceipts(state), { ...SPENT, session: { start: null, usd: 0 }, week: { id: '2027-03-08', usd: 0 } });
+    const { claim_id, applied_at } = await row('sooner');
+    assert.deepEqual(Object.keys(state.receipts), [claim_id], 'the reset is receipted under its claim id');
+    assert.equal(state.receipts[claim_id].applied, true);
+    assert.equal(applied_at, at('2027-03-10T20:00:00Z'), 'and marked applied');
     const m = (await usage(OWNER_KEY)).meters;
     assert.deepEqual([m.session.used, m.weekly.used], [0, 0]);
   });
@@ -245,6 +268,74 @@ try {
     assert.equal(body.error, 'reset_state_unknown');
     assert.doesNotMatch(body.message, /not used|kept/);
     assert.notEqual((await row('stuck')).redeemed_at, null, 'state and message agree: the claim stands');
+  });
+
+  await check('a failed claim\'s compensation releases only its own claim, never another made the same second', async () => {
+    const PAIR = 'pair@example.test';
+    await grant('p1', PAIR, '2027-03-25T07:00:00Z'); await grant('p2', PAIR, '2027-03-26T07:00:00Z');
+    await seedMeter(PAIR, SPENT);
+    await setClock('2027-03-10T20:02:00Z');
+    const first = await redeem({ cookie: jwt(PAIR) });
+    assert.equal(first.status, 200, await first.clone().text()); await first.text();
+    // The same second: the gap refuses this claim, then D1 reports an error.
+    await expectError(await request('/dashboard/resets/redeem', { method: 'POST', cookie: jwt(PAIR),
+      headers: { ...REDEEM, 'X-Harness-Allowances': 'claimthrow' } }), 503, 'allowances_unavailable');
+    assert.equal((await row('p1')).redeemed_at, at('2027-03-10T20:02:00Z'), 'the first claim stands');
+    assert.notEqual((await row('p1')).applied_at, null);
+    assert.equal((await row('p2')).redeemed_at, null);
+  });
+
+  await check('an unconfirmed claim younger than reconciliation blocks another redemption, even past the 30-second gap', async () => {
+    const WAIT = 'wait@example.test';
+    await grant('w1', WAIT, '2027-03-25T07:00:00Z', { redeemed: at('2027-03-10T20:01:15Z') });
+    await grant('w2', WAIT, '2027-03-26T07:00:00Z');
+    await db.prepare("UPDATE quota_resets SET claim_id = 'claim-wait' WHERE id = 'w1'").run();
+    await seedMeter(WAIT, SPENT);
+    await expectError(await redeem({ cookie: jwt(WAIT) }), 409, 'redemption_in_progress'); // 45 s later
+    assert.equal((await row('w2')).redeemed_at, null, 'the later reset is not spent while the sooner is unsettled');
+  });
+
+  await check('a reset whose reply was lost is confirmed at the meters: redeemed, not handed back', async () => {
+    const LOSTREPLY = 'lostreply@example.test';
+    await grant('lr', LOSTREPLY, '2027-03-25T07:00:00Z');
+    await seedMeter(LOSTREPLY, SPENT);
+    const res = await request('/dashboard/resets/redeem', { method: 'POST', cookie: jwt(LOSTREPLY),
+      headers: { ...REDEEM, 'X-Harness-Allowances': 'lostreply' } });
+    assert.equal(res.status, 200, await res.clone().text());
+    assert.deepEqual([(await res.json()).meters.weekly.used], [0]);
+    assert.notEqual((await row('lr')).applied_at, null, 'the reset was used, and the ledger says so');
+  });
+
+  await check('a claim interrupted before reaching the meters is released by reconciliation, and its reset can never apply later', async () => {
+    const LOST = 'lost@example.test';
+    await grant('lost', LOST, '2027-03-25T07:00:00Z', { redeemed: at('2027-03-10T20:00:00Z') });
+    await db.prepare("UPDATE quota_resets SET claim_id = 'claim-lost' WHERE id = 'lost'").run();
+    await seedMeter(LOST, SPENT);
+    // Also released: the unconfirmed 'stuck' claim above, whose reset comes
+    // back as its message promised. 'used', redeemed by a Worker from before
+    // claim ids, was already marked applied when its owner next redeemed.
+    assert.deepEqual(await (await request('/__harness-reconcile')).json(), { applied: 0, released: 2, pending: 0 });
+    assert.deepEqual([(await row('lost')).redeemed_at, (await row('lost')).claim_id], [null, null], 'the reset is back');
+    assert.equal((await row('stuck')).redeemed_at, null);
+    assert.equal((await row('used')).applied_at, at('2027-03-09T00:00:00Z'));
+    assert.deepEqual(await meterOp(LOST, { op: 'reset', now: Date.now(), receipt: 'claim-lost' }), { voided: true });
+    assert.deepEqual(withoutReceipts(await meterState(LOST)), SPENT, 'a reset arriving late under the released claim changes nothing');
+  });
+
+  await check('a claim interrupted after its reset applied is marked applied by reconciliation, and a repeat applies nothing', async () => {
+    const DONE = 'done@example.test';
+    await grant('done', DONE, '2027-03-25T07:00:00Z', { redeemed: at('2027-03-10T20:00:00Z') });
+    await db.prepare("UPDATE quota_resets SET claim_id = 'claim-done' WHERE id = 'done'").run();
+    await seedMeter(DONE, SPENT);
+    const applied = await meterOp(DONE, { op: 'reset', now: Date.now(), receipt: 'claim-done' }); // then the Worker stopped
+    assert.equal(applied.week.usd, 0);
+    assert.deepEqual(await (await request('/__harness-reconcile')).json(), { applied: 1, released: 0, pending: 0 });
+    assert.deepEqual([(await row('done')).redeemed_at, (await row('done')).applied_at],
+      [at('2027-03-10T20:00:00Z'), at('2027-03-10T20:00:00Z')], 'still spent, now marked applied');
+    const state = await meterState(DONE);
+    await seedMeter(DONE, { ...state, week: { ...state.week, usd: 1 } }); // spend since
+    await meterOp(DONE, { op: 'reset', now: Date.now(), receipt: 'claim-done' });
+    assert.equal((await meterState(DONE)).week.usd, 1, 'the same receipt never empties the meters twice');
   });
 
   await check('the dashboard card shows counts and dates, never reasons, and only to someone holding a reset', async () => {
@@ -320,7 +411,7 @@ try {
     for (const id of ['sooner', 'used']) assert.equal(rows[id].expired_at, null, 'redeemed rows stay redeemed: ' + id);
     assert.equal(rows.swept.expired_at, at('2027-03-09T08:17:00Z'), 'already-marked rows keep their date');
     assert.deepEqual([rows.r1, rows.r2].map(r => r.redeemed_at === null ? r.expired_at : 'redeemed').sort(), [swept, 'redeemed']);
-    assert.equal(Object.keys(rows).length, 9, 'the ledger keeps every row');
+    assert.equal(Object.keys(rows).length, 16, 'the ledger keeps every row');
     // The hourly cron leaves resets alone.
     await worker.scheduled({ cron: '0 * * * *', scheduledTime: new Date('2027-04-02T09:00:00Z') });
   });
@@ -342,8 +433,8 @@ try {
       assert.ok(left.includes(id), 'an account keeps its ledger until retirement: ' + id);
     await worker.scheduled({ cron: '17 8 * * *', scheduledTime: new Date('2027-05-02T08:17:00Z') });
     assert.ok(!(await ids()).includes('orphan-recent'));
-    assert.equal((await ids()).length, 8);
+    assert.equal((await ids()).length, 14); // 'lost' (released, unredeemed, no account) is gone; 'wait' signed in, so it keeps its rows
   });
 
-  console.log('All allowance reset checks passed; synthetic accounts and meters, no live traffic.');
+  if (!process.exitCode) console.log('All allowance reset checks passed; synthetic accounts and meters, no live traffic.');
 } finally { await mf.dispose(); }

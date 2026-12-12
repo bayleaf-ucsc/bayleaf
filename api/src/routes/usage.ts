@@ -55,7 +55,7 @@ usageRoutes.openapi(createRoute({ method:'get', path:'/', tags:['LLM'], operatio
     // Keyed Sealed requests draw on the meters and no longer count toward the
     // daily request limit. Kept, not dropped, for clients that read the entry.
     for (const budget of budgets) if (budget.provider==='sealed') budget.enforced=false;
-    const [meters,resets] = await Promise.all([inspectMeters(c.env,row.email),resetSummary(c.env,row.email)]);
+    const [meters,resets] = await Promise.all([inspectMeters(c.env,row.email,row.account_generation),resetSummary(c.env,row.email)]);
     return c.json({observed_at:date.toISOString(),budgets,meters,resets});
   }
   return c.json({observed_at:date.toISOString(),budgets});
