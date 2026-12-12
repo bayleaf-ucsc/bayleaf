@@ -312,9 +312,6 @@ daily sweep deletes them once they have expired unredeemed for more than 30 days
 Rows of existing accounts are kept until retirement. A redeemed reset always
 belongs to an account, so this rule never deletes one.
 
-TODO (open with the operator): decide the retention rule for resets granted to
-emails that never sign in. Until then, the behavior above is the rule.
-
 ### Inbox retirement hardening (deployed 2026-10-21 UTC)
 
 Migration `0019_inbox_retirement.sql` adds a separate permanent retirement ledger:
@@ -639,7 +636,7 @@ platform-log or provider retention schedules.
 | Directory lookup counters (hashed account + date, count only) | Cloudflare `CAMPUS_RPD` KV | 36 hours |
 | Account allowance meters (current session and week dollars, lease ids, hashed provider-key spend readings) | Cloudflare Durable Object `AccountAllowance`, one per account | Life of the account; erased at account retirement; 30-day platform recovery history |
 | Campus Pass allowance meters (current windows only, named by a weekly-rotating keyed hash of the address) | Cloudflare Durable Object `AccountAllowance`, one per address per week | Until an hour after the week ends; 30-day platform recovery history |
-| Allowance reset ledger (email, grantor label, operator-only reason, timestamps) | Cloudflare D1 `quota_resets` | Life of the account, deleted at account retirement; never-signed-in emails not reached (see above) |
+| Allowance reset ledger (email, grantor label, operator-only reason, timestamps) | Cloudflare D1 `quota_resets` | Life of the account, deleted at account retirement; for an email with no account, deleted once expired unredeemed for more than 30 days |
 | User identity/activity and credentials (D1) | Cloudflare D1 | Daily eligibility after 18 calendar months of user inactivity, subject to known timestamps, exemptions/holds and resource dependencies; provider revocations retried |
 | Sandbox content | Daytona | 30 days after last activity (from 2026-11-14; 90 before) |
 | API session state | Client cookie | 24 hours |

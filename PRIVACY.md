@@ -377,7 +377,8 @@ version-controlled alongside the code that enforces them:
   is unavailable. Account retirement also deletes the account's allowance-reset
   records and erases its allowance meter record (retried until confirmed); while an
   account exists, its reset records are kept as an audit log. Resets granted to an
-  email that never signs in are not reached by account retirement. Campus Pass
+  email that has no account (it never signed in) are deleted once they have
+  expired unredeemed for more than 30 days. Campus Pass
   meters are erased an hour after each week ends. Cloudflare keeps recovery
   history for up to **30 days** after either kind of meter is erased, and for
   deleted reset records. Permanent preview-name reservations remain to prevent origin
@@ -525,6 +526,17 @@ Material changes to this notice are announced via the BayLeaf source repository
 and (for changes that meaningfully affect existing data) by email to affected
 users. The full revision history of this notice and of the retention policies
 is public in this repository ([commit history](https://github.com/bayleaf-ucsc/bayleaf/commits/main/PRIVACY.md)).
+
+### Changelog
+
+- **2026-12-11:** added API allowance meters and allowance resets (issue
+  [#194](https://github.com/bayleaf-ucsc/bayleaf/issues/194)): what the per-account
+  and Campus Pass meters store, how long they last, the per-request cost reading
+  and cache-count removal on Campus Pass, and the reset ledger and its retention
+  (kept while the account exists; for an email with no account, deleted 30 days
+  after the reset expires unredeemed).
+  No change to how prompts and completions are handled. This change was recorded
+  here and not announced by email.
 
 Questions about your data, this notice, or BayLeaf's privacy posture are best
 routed through [SUPPORT.md](SUPPORT.md): file a public GitHub issue if it is a
