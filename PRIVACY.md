@@ -209,11 +209,13 @@ ITS-operated or ITS-supported one.
   forwards Tinfoil's cost and token counts to everyone unchanged, Campus Pass
   included. Because Campus Pass users share one Tinfoil key, they also share
   Tinfoil's short-term prompt cache (which speeds up prompts that start the same
-  way), unless their app separates it with its own cache secret
-  (`user_cache_secret`; Tinfoil's own software does this by default). Without
-  one, the count of cached tokens can show that another campus user recently
-  sent the same opening text. To avoid this, use an app that sets a cache secret
-  or vary the start of your prompts. None of this stores or logs prompt or
+  way), unless their app separates it with a cache secret (`user_cache_secret`)
+  of its own for each person. Tinfoil's own software makes one per computer by
+  default, which separates one person on their own computer, but an app that
+  serves many people needs a different secret for each of them. Without one, the
+  count of cached tokens can show that another campus user recently sent the
+  same opening text. To avoid this, use an app that gives you your own cache
+  secret, or vary the start of your prompts. None of this stores or logs prompt or
   completion content: zero data retention and the API's no-standing-access posture
   are unchanged.
 - **Allowance resets (API):** when an operator grants you an allowance reset,

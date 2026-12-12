@@ -405,8 +405,8 @@ Either way:
   users share one pool key and, without their own `user_cache_secret`, its
   prompt cache, so a cached count can confirm a guessed prompt prefix from
   another user. BayLeaf relays full cost and cache diagnostics unchanged rather
-  than obscuring the shared cache; clients that want no cross-user cache hits send their own secret or make
-  their prompts unique.
+  than obscuring the shared cache; clients that want no cross-user cache hits send a stable, private secret
+  for each user, or vary the start of their prompts.
 - **Key revocation:** Immediate via D1 `revoked` flag, checked on every request.
 - **No general per-key RPM limit.** Keyed traffic is controlled by dollar
   allowances or spending caps, the in-flight limit when allowances are on, and

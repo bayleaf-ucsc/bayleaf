@@ -150,7 +150,8 @@ share one Tinfoil key, and so one prompt-cache namespace unless their client sen
 own `user_cache_secret` ([Tinfoil: prompt caching](https://docs.tinfoil.sh/sdk/prompt-caching)).
 Without one, a cached count can confirm another caller's guessed prompt prefix
 (`fv/evidence/2026-11-29-tinfoil-state-audit.md`). Clients that want to avoid
-cross-user cache hits send their own secret or make their prompts unique.
+cross-user cache hits send a stable, private secret for each user, or vary the start of
+their prompts.
 
 Sealed also introduces the confidential-inference provider (currently
 Tinfoil) as a **metadata processor**: it receives a per-user API key, token

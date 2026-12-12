@@ -1015,7 +1015,8 @@ including ${bt}cached_prompt_tokens${bt}, ${bt}uncached_prompt_tokens${bt} and $
 Campus Pass, other campus users share that one Tinfoil key too: every Campus Pass request
 without a ${bt}user_cache_secret${bt} shares one prompt cache, so ${bt}cached_prompt_tokens${bt} can
 reveal that another caller recently sent the same prompt prefix. To avoid cross-user cache
-hits, send your own secret or make your prompts unique.
+hits, send a stable, private secret of your own for each user (a new one per request
+disables caching), or vary the start of your prompts; a unique ending does not help.
 
 For other OpenAI-compatible clients, BayLeaf also provides an experimental local proxy.
 It binds only to localhost, verifies the enclave before opening its listener, and fails

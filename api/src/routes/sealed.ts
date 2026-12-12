@@ -438,7 +438,7 @@ sealedRoutes.openAPIRegistry.registerPath({
           schema: { type: 'string', pattern: EHBP_RESPONSE_NONCE_PATTERN.source },
         },
         'X-Tinfoil-Usage-Metrics': {
-          description: 'Non-streaming usage metadata, relayed to every caller exactly as Tinfoil reports it: token counts including `cached_prompt_tokens` and `uncached_prompt_tokens`, the model, and `cost_usd` when priced. Streaming usage arrives in an upstream trailer that Cloudflare Workers cannot expose. Campus Pass callers share one Tinfoil key and prompt cache, so `cached_prompt_tokens` can reflect another caller\'s matching prompt prefix unless the client sends its own `user_cache_secret` in the sealed body (Tinfoil SDKs do by default) or makes its prompts unique.',
+          description: 'Non-streaming usage metadata, relayed to every caller exactly as Tinfoil reports it: token counts including `cached_prompt_tokens` and `uncached_prompt_tokens`, the model, and `cost_usd` when priced. Streaming usage arrives in an upstream trailer that Cloudflare Workers cannot expose. Campus Pass callers share one Tinfoil key and prompt cache, so `cached_prompt_tokens` can reflect another caller\'s matching prompt prefix unless the client sends a stable, private `user_cache_secret` of its own for each user in the sealed body (Tinfoil SDKs send one per machine by default) or varies the start of its prompts.',
           schema: { type: 'string' },
         },
         'X-Bayleaf-Sealed-Relay': {
@@ -783,8 +783,9 @@ sealedRoutes.post('/v1/*', async (c) => {
   // prompt-token counts are a useful diagnostic. Campus Pass callers share
   // one Tinfoil credential and so one prompt-cache namespace unless their
   // client sends its own `user_cache_secret` (see the header comment); a
-  // client that wants no cross-user cache hits sets one, or makes its prompts
-  // unique. Hiding the counts would not close the timing signal anyway.
+  // client that wants no cross-user cache hits sends a stable one per user, or
+  // varies the start of its prompts. Hiding the counts would not close the
+  // timing signal anyway.
 
   // ── 11b. Relay the response bytes unchanged.
   //
