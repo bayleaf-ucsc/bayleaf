@@ -148,7 +148,7 @@ const TREE: Group = {
       } else {
         lines.push(`campus network: ${j.campus_network ? 'yes' : 'no'}`, `campus pass: ${j.enabled ? 'enabled' : 'disabled'}`);
         if (j.campus_network) lines.push(...meterLines(j));
-        if (metered && j.estimated_usd) lines.push(`estimated this week: $${j.estimated_usd.toFixed(2)} (Sealed requests whose cost BayLeaf cannot see (streams, or responses without a reported cost), charged a fixed amount each)`);
+        if (metered && j.estimated_usd) lines.push(`estimated this week: $${j.estimated_usd.toFixed(2)} (requests whose cost BayLeaf cannot see, such as Sealed streams, charged a cautious estimate by size or duration)`);
         if (j.quota) lines.push(`quota: ${j.quota.remaining} of ${j.quota.limit} requests left, resets ${j.quota.resets_at}${metered ? ' (now limits only vertex: and bedrock: models)' : ''}`);
         lines.push('sandbox and inbox commands need a personal key.');
       }

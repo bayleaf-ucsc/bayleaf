@@ -788,10 +788,15 @@ Costs are per request, because the pool key's counter cannot attribute:
   request plus response bytes times `CAMPUS_ESTIMATE_USD_PER_MB` (default $1.50)
   and minutes from sending to the body's end times
   `CAMPUS_ESTIMATE_USD_PER_MINUTE` (default $0.03), both derived from the
-  costliest model either lane offers. Request bytes are the forwarded JSON for
-  OpenRouter and the declared `Content-Length` for Sealed (0 without one; the
-  ciphertext body is never touched); response bytes are counted as they pass,
-  never parsed. Invalid rates fail closed (503) on both lanes. These are not the
+  costliest model either lane offers, capped at `CAMPUS_ESTIMATE_MAX_USD`
+  (default $2) per request. The per-MB rate overstates streamed events and
+  base64 media by an order of magnitude or more; the cap bounds that. Request
+  bytes are the forwarded JSON for OpenRouter; for Sealed, the declared
+  `Content-Length` (body untouched) or, for a chunked upload, a byte count taken
+  as the relay's fetch pulls each chunk through `countedRequestBody`, which
+  never reads ahead, parses or keeps one. Response bytes are counted as they
+  pass, never parsed. A request with no response at all is charged nothing.
+  Invalid rates fail closed (503) on both lanes and `/campus-pass` reports no meters. These are not the
   session or weekly knobs, which stay uncalibrated.
 - The usage header is relayed unchanged to every caller, Campus Pass included
   (cached/uncached prompt tokens, `cost_usd`). A 2026-12 strip of the cache

@@ -125,6 +125,7 @@ Then configure `OIDC_ISSUER` and related vars in `wrangler.jsonc`, and set `OIDC
 | `CAMPUS_WEEKLY_USD` | Campus Pass weekly allowance per network address (defaults to the account value) | `25` |
 | `CAMPUS_ESTIMATE_USD_PER_MB` | Campus Pass cautious estimate for a successful response of unknown cost: dollars per MB of request and response; the larger of this and the next is charged, counted as `estimated_usd` | `1.5` |
 | `CAMPUS_ESTIMATE_USD_PER_MINUTE` | The same estimate's dollars per minute from sending the request to the end of the response | `0.03` |
+| `CAMPUS_ESTIMATE_MAX_USD` | The most one such estimate charges, about the costliest request the catalog allows | `2` |
 | `CAMPUS_RPD_LIMIT` | Per-address daily request limit for Campus Pass inference while allowances are off; with them on, only `vertex:`/`bedrock:` (resets midnight UTC) | `100` |
 | `DIRECTORY_RPD_LIMIT` | Per-account daily campus directory lookups (unaffected by allowances) | `200` |
 | `KEY_NAME_TEMPLATE` | Template for key names (`$email` replaced) | `BayLeaf API for $email` |

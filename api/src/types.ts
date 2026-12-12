@@ -71,6 +71,7 @@ export interface Bindings {
   CAMPUS_WEEKLY_USD?: string;
   CAMPUS_ESTIMATE_USD_PER_MB?: string; // Campus Pass cautious estimate for an unknown cost, by request and response bytes
   CAMPUS_ESTIMATE_USD_PER_MINUTE?: string; // ... and by duration; the larger is charged
+  CAMPUS_ESTIMATE_MAX_USD?: string; // ... capped at this per request
   CAMPUS_ALLOWANCE_SECRET?: string; // Worker secret: keys the weekly salt for address meter names
 
   // HF artifact gateway (issue #121). Fail closed unless exactly "true".

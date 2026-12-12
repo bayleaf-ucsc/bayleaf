@@ -225,8 +225,8 @@ export async function sendMetered(
     try {
       response = heal ? await sendWithHeal(cred, c.env, send) : await send(cred.secret);
     } catch (error) {
-      // No response: the provider may still have billed the request.
-      releaseCampus(c, campus, { estimate: { ...request, responseBytes: 0 } });
+      // No response at all: nothing is charged, as on the Sealed lane.
+      releaseCampus(c, campus);
       throw error;
     }
     // Pool credentials are never healed (no row), so cred.secret served it.

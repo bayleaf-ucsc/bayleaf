@@ -153,7 +153,7 @@ import { resolveBackendCredential } from '../utils/backend';
 import { healBackendKey } from '../provision';
 import { campusAllowanceMessage, checkAndIncrement, parseLimit } from '../utils/campusRpd';
 import {
-  admitCampus, admitSealed, allowancesEnabled, campusSealedCost, declaredBytes, meteredCaller, releaseCampus, releaseLease,
+  admitCampus, admitSealed, allowancesEnabled, campusSealedCost, countedRequestBody, meteredCaller, releaseCampus, releaseLease,
   settleAfterFailure, settleCampusSealed, settleOnCompletion,
 } from '../allowances';
 import {
@@ -698,14 +698,19 @@ sealedRoutes.post('/v1/*', async (c) => {
   // `c.req.json()`, `.text()`, `.arrayBuffer()`, or `.clone()`. The bytes are
   // never materialized in Worker memory as a value we could log.
   // Campus Pass: what an unknown cost is estimated from, by size and time.
-  // The size is the declared Content-Length header; the body is not touched.
-  const exchange = { requestBytes: declaredBytes(c.req.raw.headers), sentAt: Date.now() };
+  // The size is the declared Content-Length header, with the body untouched;
+  // without one (a chunked upload) it is the byte count of the chunks as the
+  // fetch pulls them through a counter that never reads ahead, parses or keeps
+  // them (`countedRequestBody`). Keyed callers' bodies always go straight through.
+  const forwarded = campusLease ? countedRequestBody(c.req.raw.body, c.req.raw.headers)
+    : { body: c.req.raw.body, bytes: () => 0 };
+  const exchange = { requestBytes: forwarded.bytes, sentAt: Date.now() };
   let upstream: Response;
   try {
     upstream = await fetch(upstreamUrl, {
       method: 'POST',
       headers: upstreamHeaders,
-      body: c.req.raw.body,
+      body: forwarded.body,
       ...NO_REDIRECT,
     });
   } catch {

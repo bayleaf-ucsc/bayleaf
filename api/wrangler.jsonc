@@ -270,6 +270,8 @@
     // costliest model either lane offers; see allowances.ts.
     "CAMPUS_ESTIMATE_USD_PER_MB": "1.5",
     "CAMPUS_ESTIMATE_USD_PER_MINUTE": "0.03",
+    // ... capped per request at about the costliest request the catalog allows.
+    "CAMPUS_ESTIMATE_MAX_USD": "2",
 
     // OpenRouter key cap: a weekly circuit breaker of about 2x
     // ACCOUNT_WEEKLY_USD, not the allowance (the meters above are). Stamped on

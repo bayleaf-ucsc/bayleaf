@@ -103,7 +103,8 @@ const bundle = await build({ absWorkingDir: root, stdin: { resolveDir: root, con
       : mode === 'unbound' ? { ...env, ACCOUNT_ALLOWANCES: undefined }
       : mode === 'production-delay' ? { ...env, ALLOWANCE_SETTLE_DELAY_MS: undefined }
       : mode === 'nosecret' ? { ...env, CAMPUS_ALLOWANCE_SECRET: undefined }
-      : mode === 'badestimate' ? { ...env, CAMPUS_ESTIMATE_USD_PER_MB: 'lots' } : env;
+      : mode === 'badestimate' ? { ...env, CAMPUS_ESTIMATE_USD_PER_MB: 'lots' }
+      : mode === 'badminute' ? { ...env, CAMPUS_ESTIMATE_USD_PER_MINUTE: '-1' } : env;
     if (url.pathname === '/__harness-cancel') {
       // Stands in for a client disconnect, which Miniflare's dispatch does not propagate:
       // cancel the relayed body inside workerd, as the runtime does when a client goes away.
@@ -236,7 +237,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({ port: 0, workers: [{ name: 
     ALLOWED_EMAIL_DOMAIN: 'example.test', RECOMMENDED_MODEL: model, CAMPUS_IP_RANGES: '192.0.2.0/24,2001:db8::/32',
     CAMPUS_POOL_KEY: 'campus-pool-key', CAMPUS_RPD_LIMIT: '100', SEALED_ENABLED: 'true', SEALED_RPD_LIMIT: '500',
     // Estimate rates far above production's, so a few synthetic bytes make legible cents.
-    CAMPUS_SESSION_USD: '2', CAMPUS_WEEKLY_USD: '4', CAMPUS_ESTIMATE_USD_PER_MB: '100', CAMPUS_ESTIMATE_USD_PER_MINUTE: '0.06',
+    CAMPUS_SESSION_USD: '2', CAMPUS_WEEKLY_USD: '4', CAMPUS_ESTIMATE_USD_PER_MB: '100', CAMPUS_ESTIMATE_USD_PER_MINUTE: '0.06', CAMPUS_ESTIMATE_MAX_USD: '1',
     CAMPUS_ALLOWANCE_SECRET: 'synthetic-campus-allowance-secret',
     TINFOIL_ADMIN_KEY: 'synthetic-tinfoil-admin', CAMPUS_SEALED_KEY: 'campus-sealed-key',
     VERTEX_ENABLED: 'false', BEDROCK_ENABLED: 'false', SPENDING_LIMIT_DOLLARS: '5', SPENDING_LIMIT_RESET: 'daily',
@@ -1038,18 +1039,21 @@ try {
     const res = await sealed(undefined, { accept: 'text/event-stream', headers: at(S) });
     assert.equal(res.status, 200); assert.equal(res.headers.get('X-Tinfoil-Usage-Metrics'), null);
     assert.deepEqual(new Uint8Array(await res.arrayBuffer()), CIPHERTEXT);
-    await campusUsed(S, 0.1261); // no declared size (the guard's stream): 11 bytes relayed, at $100 per MB
+    await campusUsed(S, 0.1272); // 11 bytes sent (chunked, counted as relayed), 11 relayed, at $100 per MB
     const unpriced = await sealed(undefined, { accept: 'application/json; no-cost', headers: at(S) });
     assert.equal(unpriced.headers.get('X-Tinfoil-Usage-Metrics'), 'prompt=1,completion=1,total=2,cached_prompt_tokens=1,uncached_prompt_tokens=0,model=m');
     await relayed(unpriced);
-    await campusUsed(S, 0.1272);
-    assert.equal((await campusReport(S)).estimated_usd, 0.0022);
+    await campusUsed(S, 0.1294);
+    assert.equal((await campusReport(S)).estimated_usd, 0.0044);
     const calls = sealedUpstream, relays = upstreamCalls;
     const bad = await sealed(undefined, { headers: { ...at(S), 'X-Harness-Allowances': 'badestimate' } });
     assert.equal(bad.status, 503); assert.equal((await bad.json()).error.lane, 'sealed');
     const badChat = await campusChat(S, {}, { 'X-Harness-Allowances': 'badestimate' });
     assert.equal(badChat.status, 503); await badChat.text();
+    const badMinute = await campusChat(S, {}, { 'X-Harness-Allowances': 'badminute' });
+    assert.equal(badMinute.status, 503); await badMinute.text();
     assert.deepEqual([sealedUpstream, upstreamCalls], [calls, relays], 'a misconfigured estimate fails closed before relaying, on both lanes');
+    assert.equal((await campusReport(S, { 'X-Harness-Allowances': 'badestimate' })).meters, null, 'and /campus-pass reports no meters');
   });
 
   await check('the estimate scales with the bytes a request sends and with how long its stream runs', async () => {
@@ -1064,9 +1068,13 @@ try {
     const body = long.arrayBuffer();
     await setClock('2027-03-22T07:05:00Z'); // the stream runs five minutes
     holds.shift()(); await body;
-    await campusUsed(ip, 0.7011); // 5 minutes at $0.06 a minute outweighs 11 bytes
+    await campusUsed(ip, 0.7011); // 5 minutes at $0.06 a minute outweighs 22 bytes
     assert.equal((await campusReport(ip)).estimated_usd, 0.7011);
     await setClock('2027-03-22T07:00:00Z');
+    // A large attachment cannot use up a session alone: one estimate is capped (here $1).
+    const huge = await request('/sealed/v1/chat/completions', { method: 'POST', headers: { ...h, 'Content-Length': '20000' }, body: new Uint8Array(20000) });
+    assert.equal(huge.status, 200); await huge.arrayBuffer();
+    await campusUsed(ip, 1.7011);
   });
 
   await check('/v1/auth/key adds the address meters beside the request counter', async () => {
@@ -1074,7 +1082,7 @@ try {
     assert.equal(res.status, 200);
     const { campus } = (await res.json()).data.bayleaf;
     assert.equal(typeof campus.requests_today, 'number'); assert.equal(campus.limit, 100);
-    assert.equal(campus.meters.weekly.used, 0.1272); assert.equal(campus.estimated_usd, 0.0022);
+    assert.equal(campus.meters.weekly.used, 0.1294); assert.equal(campus.estimated_usd, 0.0044);
   });
 
   await check('without CAMPUS_ALLOWANCE_SECRET, Campus Pass fails closed: 503 on both lanes, quota_unknown', async () => {
@@ -1129,8 +1137,8 @@ try {
       headers: { ...at(ip), 'Ehbp-Encapsulated-Key': 'ab'.repeat(32), 'X-Tinfoil-Enclave-Url': 'https://inference.tinfoil.sh',
         'Content-Type': 'application/json', Accept: 'text/event-stream; hold' } });
     assert.equal(await cut.text(), '200');
-    await campusUsed(ip, 0.2504); // a cancelled stream is still estimated: the 4 bytes relayed (no declared size)
-    assert.equal((await campusReport(ip)).estimated_usd, 0.0004);
+    await campusUsed(ip, 0.2515); // a cancelled stream is still estimated: 11 bytes sent (counted), 4 relayed
+    assert.equal((await campusReport(ip)).estimated_usd, 0.0015);
     holds.splice(0).forEach(release => release());
     // Every failure freed its slot: two streams can still be held at once.
     nextSealedNanos = 0;

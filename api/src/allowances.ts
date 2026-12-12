@@ -1137,11 +1137,17 @@ const CAMPUS_METER_GRACE_MS = 60 * 60 * 1000;
  * at least about 20 bytes per token is $1 per MB, so $1.50 per MB of either
  * overstates both. Duration covers what a stream does not show (prompt
  * processing, hidden reasoning): 25 output tokens a second at $20 per million
- * is $0.03 per minute. Overrides: CAMPUS_ESTIMATE_USD_PER_MB and
- * CAMPUS_ESTIMATE_USD_PER_MINUTE.
+ * is $0.03 per minute. Streamed events usually carry far more than 20 bytes per
+ * token, and base64 media far more bytes per token than text, so the size
+ * charge often overstates by an order of magnitude or more. CAMPUS_ESTIMATE_MAX_USD
+ * caps any one estimate at about the costliest request the catalog allows
+ * (a full 256k-token context and a long reply on that model, under $2), so
+ * an image or video attachment cannot use up a session alone. Overrides:
+ * CAMPUS_ESTIMATE_USD_PER_MB, CAMPUS_ESTIMATE_USD_PER_MINUTE, CAMPUS_ESTIMATE_MAX_USD.
  */
 const DEFAULT_ESTIMATE_USD_PER_MB = 1.5;
 const DEFAULT_ESTIMATE_USD_PER_MINUTE = 0.03;
+const DEFAULT_ESTIMATE_MAX_USD = 2;
 
 /** Session and weekly limits default to the account values; concurrency is shared. */
 function parseCampusLimits(env: Bindings): Limits | null {
@@ -1150,7 +1156,7 @@ function parseCampusLimits(env: Bindings): Limits | null {
 }
 
 /** The estimate's rates (see DEFAULT_ESTIMATE_USD_PER_MB); null if misconfigured. */
-function estimateRates(env: Bindings): { perMb: number; perMinute: number } | null {
+function estimateRates(env: Bindings): { perMb: number; perMinute: number; max: number } | null {
   const rate = (raw: string | undefined, fallback: number) => {
     if (!raw?.trim()) return fallback;
     const value = Number(raw);
@@ -1158,24 +1164,50 @@ function estimateRates(env: Bindings): { perMb: number; perMinute: number } | nu
   };
   const perMb = rate(env.CAMPUS_ESTIMATE_USD_PER_MB, DEFAULT_ESTIMATE_USD_PER_MB);
   const perMinute = rate(env.CAMPUS_ESTIMATE_USD_PER_MINUTE, DEFAULT_ESTIMATE_USD_PER_MINUTE);
-  return perMb === null || perMinute === null ? null : { perMb, perMinute };
+  const max = rate(env.CAMPUS_ESTIMATE_MAX_USD, DEFAULT_ESTIMATE_MAX_USD);
+  return perMb === null || perMinute === null || max === null ? null : { perMb, perMinute, max };
 }
 
 /** What the Worker saw of a request it cannot price: bytes each way, and when it was sent. */
-export interface Exchange { requestBytes: number; responseBytes: number; sentAt: number }
+export interface Exchange { requestBytes: number | (() => number); responseBytes: number; sentAt: number }
 
 /** The cautious charge for an exchange of unknown cost (see DEFAULT_ESTIMATE_USD_PER_MB). */
 function estimateCost(env: Bindings, x: Exchange, now: number): number {
-  const rates = estimateRates(env) ?? { perMb: DEFAULT_ESTIMATE_USD_PER_MB, perMinute: DEFAULT_ESTIMATE_USD_PER_MINUTE };
-  const bySize = (Math.max(0, x.requestBytes) + Math.max(0, x.responseBytes)) / 1e6 * rates.perMb;
+  const rates = estimateRates(env)
+    ?? { perMb: DEFAULT_ESTIMATE_USD_PER_MB, perMinute: DEFAULT_ESTIMATE_USD_PER_MINUTE, max: DEFAULT_ESTIMATE_MAX_USD };
+  const requestBytes = typeof x.requestBytes === 'function' ? x.requestBytes() : x.requestBytes;
+  const bySize = (Math.max(0, requestBytes) + Math.max(0, x.responseBytes)) / 1e6 * rates.perMb;
   const byDuration = Math.max(0, now - x.sentAt) / 60_000 * rates.perMinute;
-  return round(Math.max(bySize, byDuration));
+  return round(Math.min(rates.max, Math.max(bySize, byDuration)));
 }
 
 /** A request body's declared size from its `Content-Length` header (the body is never touched); 0 when absent. */
 export function declaredBytes(headers: Headers): number {
   const length = Number(headers.get('Content-Length'));
   return Number.isSafeInteger(length) && length > 0 ? length : 0;
+}
+
+/**
+ * A request body to forward and its size so far: the body itself, untouched,
+ * when `Content-Length` declares the size, otherwise (a chunked upload) a
+ * pass-through that counts each chunk's bytes as the upstream fetch pulls it.
+ * It reads only when pulled (nothing before the relay starts), never parses,
+ * buffers or keeps a chunk, and passes cancellation back to the source.
+ */
+export function countedRequestBody(body: ReadableStream<Uint8Array> | null, headers: Headers) {
+  const declared = declaredBytes(headers);
+  if (!body || declared > 0) return { body, bytes: () => declared };
+  const reader = body.getReader();
+  let bytes = 0;
+  const counted = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const { done, value } = await reader.read();
+      if (done) controller.close();
+      else { bytes += value.byteLength; controller.enqueue(value); }
+    },
+    cancel(reason) { return reader.cancel(reason); },
+  }, { highWaterMark: 0 });
+  return { body: counted, bytes: () => bytes };
 }
 
 /** An identity stream that counts the bytes passing through it, without reading them. */
@@ -1288,7 +1320,7 @@ export function campusSealedCost(ok: boolean, usageHeader: string | null): { usd
  */
 export function settleCampusSealed(
   c: Context<AppEnv>, lease: CampusLease | null, response: Response, reported: { usd: number } | null,
-  request: { requestBytes: number; sentAt: number },
+  request: { requestBytes: number | (() => number); sentAt: number },
 ): Response {
   if (!lease) return response;
   const counter = byteCounter();
@@ -1418,6 +1450,7 @@ export function settleCampusOpenRouter(
   if (!lease) return response;
   const tap = costTap();
   const run = async () => {
+    const endedAt = Date.now(); // the duration ends with the body, not after the lookups below
     let { cost, id } = tap.seen();
     const lookup = cost === null && id !== null;
     if (lookup) {
@@ -1430,7 +1463,7 @@ export function settleCampusOpenRouter(
       }
     }
     const estimated = cost === null && response.ok;
-    if (estimated) cost = estimateCost(c.env, { ...request, responseBytes: tap.bytes() }, Date.now());
+    if (estimated) cost = estimateCost(c.env, { ...request, responseBytes: tap.bytes() }, endedAt);
     await chargeCampus(c.env, lease, cost, estimated, lookup);
   };
   if (!response.body) { background(c, run().catch(() => {})); return response; }
@@ -1442,7 +1475,7 @@ export function settleCampusOpenRouter(
 export async function inspectCampusMeters(env: Bindings, ip: string) {
   const limits = parseCampusLimits(env), now = Date.now();
   const meter = await campusMeterName(env, ip, now);
-  if (!limits || !env.ACCOUNT_ALLOWANCES || !meter) return null;
+  if (!limits || !env.ACCOUNT_ALLOWANCES || !meter || estimateRates(env) === null) return null;
   const s = await call<Inspected>(env, meter, { op: 'inspect', now });
   return s && { meters: meterView(s, limits), estimated_usd: s.week.estimated_usd ?? 0 };
 }

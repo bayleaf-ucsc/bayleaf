@@ -320,7 +320,7 @@ function metersBox(box: HTMLElement, s: Allowance, m: Meters) {
   box.append(el('p', { className: 'muted', textContent: (s.mode === 'campus'
     ? 'Each request is charged as its response ends, so the meters can lag slightly and go a little past their limit. Any 5-hour session still open at Monday 00:00 Pacific resets early when the new week starts.'
     : 'Costs post after each response ends (about 90 seconds later for Standard models, a few seconds for Sealed), so the meters can lag behind and go slightly past their limit. BayLeaf reads your key\'s running total rather than a separate cost for each request, so near a session\'s end or Monday 00:00 Pacific a small amount can count in the neighboring session or week, or in neither; it is never counted twice.')
-    + (s.mode === 'campus' && s.estimatedUsd ? ` ${usd(s.estimatedUsd)} of this week is an estimate: Sealed requests whose cost BayLeaf cannot see (streams, or responses without a reported cost) are charged a fixed amount each.` : '') }));
+    + (s.mode === 'campus' && s.estimatedUsd ? ` ${usd(s.estimatedUsd)} of this week is an estimate: requests whose cost BayLeaf cannot see (Sealed streams, responses without a reported cost, cut-off streams) are charged a cautious estimate by size or duration.` : '') }));
   const reset = resetsLine(s);
   if (reset) {
     const exp = dateText(s.resets?.nextExpiry);
