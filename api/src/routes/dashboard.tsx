@@ -11,7 +11,8 @@ import { inspectCounter, parseLimit } from '../utils/campusRpd';
 import { getActiveRow, resolveOrKeyInfo } from '../provision';
 import { lookupOwnedV2Sandbox, type SandboxInfo } from '../daytona';
 import { getAccountRow } from '../sandboxCredentials';
-import { LandingPage, type CampusUsage } from '../templates/landing';
+import { LandingPage, type CampusMeters, type CampusUsage } from '../templates/landing';
+import { allowancesEnabled, inspectCampusMeters } from '../allowances';
 import { DashboardPage, type AltBackendUsage } from '../templates/dashboard';
 import { renderPage } from '../templates/layout';
 import { ALT_BACKENDS, isBackendEnabled } from '../constants';
@@ -32,7 +33,12 @@ dashboardRoutes.get('/', async (c) => {
   // counter and surface it on the card. The IP is the lookup key but is
   // never sent back to the client — only the count, limit, and reset time.
   let campusUsage: CampusUsage | undefined;
-  if (showCampusPass) {
+  let campusMeters: CampusMeters | undefined;
+  if (showCampusPass && allowancesEnabled(c.env)) {
+    // The dollar meters replace the request counter; omit the line if unknown.
+    const ip = getAuthIP(c.req.raw, c.env);
+    campusMeters = (ip && (await inspectCampusMeters(c.env, ip))?.meters) || undefined;
+  } else if (showCampusPass) {
     try {
       const ip = getAuthIP(c.req.raw, c.env);
       if (!ip) throw new Error('No auth IP despite campus eligibility');
@@ -58,6 +64,7 @@ dashboardRoutes.get('/', async (c) => {
       recommendedModel={c.env.RECOMMENDED_MODEL}
       loginButtonText={c.env.OIDC_LOGIN_BUTTON_TEXT}
       campusUsage={campusUsage}
+      campusMeters={campusMeters}
       browserArrivalsEnabled={c.env.BROWSER_ARRIVALS_ENABLED === 'true'}
     />,
   );

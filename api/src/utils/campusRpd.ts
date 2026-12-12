@@ -1,9 +1,10 @@
 /**
  * Campus Pass RPD Counter (KV-backed)
  *
- * Provider-agnostic per-IP daily request limit for /chat/completions and
- * /responses. IPv4 keyed per address; IPv6 aggregated to /64. Resets at
- * midnight UTC.
+ * Provider-agnostic per-IP daily request limit for Campus Pass inference.
+ * IPv4 keyed per address; IPv6 aggregated to /64. Resets at midnight UTC.
+ * With ALLOWANCES_ENABLED on, the per-address dollar meters in allowances.ts
+ * replace it, except for the unpriced vertex:/bedrock: backends.
  *
  * Storage: Workers KV. One key per (bucket, day): `campus-rpd:<bucket>:<YYYY-MM-DD>`
  * with TTL 36h (long enough that a stale read after midnight UTC still expires

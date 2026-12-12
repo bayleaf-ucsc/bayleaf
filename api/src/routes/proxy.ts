@@ -20,7 +20,10 @@ import { getGCPAccessToken } from '../utils/gcp';
 import { campusAllowanceMessage, checkAndIncrement, inspectCounter, parseLimit } from '../utils/campusRpd';
 import { checkOpenWeightModel, hasPublishedWeights, openRouterSlug } from '../openWeight';
 import { enforceGrantModel, requireScope } from '../grants';
-import { admitStandard, settleAfterFailure, settleOnCompletion } from '../allowances';
+import {
+  admitCampus, admitStandard, allowancesEnabled, inspectCampusMeters, releaseCampus,
+  settleAfterFailure, settleCampusOpenRouter, settleOnCompletion,
+} from '../allowances';
 import { fetchBedrockModels, supportsOpenRouterOperation, supportsOpenRouterModels } from '../standardModels';
 import {
   ChatCompletionRequestSchema,
@@ -47,18 +50,25 @@ proxyRoutes.get('/', (c) => c.body(null, 200));
  * Enforce the Campus Pass per-IP daily request limit. No-op for keyed users.
  * Returns null on pass, or a 429 JSON Response on cap-exceeded.
  *
- * Called at the top of /chat/completions and /responses handlers — the only
- * billable LLM endpoints. Inspection routes (/models, /auth/key) and proxy
- * passthroughs are not gated.
+ * Called by every billable standard inference route: /chat/completions,
+ * /responses, /decisions and the POST /v1/* catch-all. Inspection routes
+ * (/models, /auth/key) and GET passthroughs are not gated.
+ *
+ * With ALLOWANCES_ENABLED on, the Campus Pass dollar meters replace this
+ * counter (`sendMetered`), so it is a no-op unless `priced` is false: the
+ * vertex:/bedrock: backends report no per-request cost, so their Campus Pass
+ * traffic stays on the request counter.
  */
 export async function enforceCampusRpd(
   env: AppEnv['Bindings'],
   auth: AuthResult,
+  priced = true,
 ): Promise<Response | null> {
   if (!auth.isCampusMode) return null;
   // In campus mode, isCampusPassEligible guarantees clientIp is non-null
   // (getAuthIP returned an on-campus IP). Guard for the type system.
   if (!auth.clientIp) return null;
+  if (allowancesEnabled(env) && priced) return null;
   const limit = parseLimit(env.CAMPUS_RPD_LIMIT);
   const status = await checkAndIncrement(env.CAMPUS_RPD, auth.clientIp, limit);
   if (status === null) return null;
@@ -192,15 +202,31 @@ async function enforceTextFallbacks(c: Context<AppEnv>, body: Record<string, unk
 }
 
 /**
- * Forward keyed OpenRouter inference under the account's dollar allowance
- * (src/allowances.ts; a no-op unless ALLOWANCES_ENABLED). Admission happens
- * after every policy check, so a refused request never takes a lease; the
- * response is settled after its body ends, against whichever key served it.
+ * Forward OpenRouter inference under the caller's dollar allowance
+ * (src/allowances.ts; a no-op unless ALLOWANCES_ENABLED): the account's meters
+ * for a keyed caller, the network address's for Campus Pass. Admission happens
+ * after every policy check, so a refused request never takes a lease. A keyed
+ * response is settled after its body ends, against whichever key served it; a
+ * Campus Pass response is charged the `usage.cost` it carries, read as it
+ * passes, because the shared pool key's counter cannot say whose it was.
  */
 export async function sendMetered(
   c: Context<AppEnv>, auth: AuthResult, cred: BackendCredentialHandle,
   send: (secret: string) => Promise<Response>, heal = true,
 ): Promise<Response> {
+  const campus = await admitCampus(c, auth, 'standard');
+  if (campus instanceof Response) return campus;
+  if (campus) {
+    let response: Response;
+    try {
+      response = heal ? await sendWithHeal(cred, c.env, send) : await send(cred.secret);
+    } catch (error) {
+      releaseCampus(c, campus);
+      throw error;
+    }
+    // Pool credentials are never healed (no row), so cred.secret served it.
+    return settleCampusOpenRouter(c, campus, response, cred.secret);
+  }
   const lease = await admitStandard(c, auth, cred.secret);
   if (lease instanceof Response) return lease;
   let used = cred.secret;
@@ -413,7 +439,12 @@ proxyRoutes.openapi(chatCompletionsRoute, async (c) => {
     // Keyed users: enforce per-key Vertex RPD against the user_keys row.
     // Campus Pass users: already counted by enforceCampusRpd above (one
     // unified per-IP counter applies across all providers); no per-key
-    // bookkeeping exists or is needed.
+    // bookkeeping exists or is needed. With dollar allowances on, Vertex
+    // reports no per-request cost, so Campus Pass stays on the counter.
+    if (allowancesEnabled(c.env)) {
+      const campusLimit = await enforceCampusRpd(c.env, auth, false);
+      if (campusLimit) return campusLimit as any;
+    }
     const backendLimit = await enforceKeyedBackendRpd(c, auth, 'vertex');
     if (backendLimit) return backendLimit as any;
 
@@ -450,6 +481,11 @@ proxyRoutes.openapi(chatCompletionsRoute, async (c) => {
     // OpenRouter dollar budget and needs its own counter. Campus Pass users
     // are already counted by enforceCampusRpd above (unified per-IP counter
     // across all providers); no per-key bookkeeping exists or is needed.
+    // As for Vertex, the counter still applies with dollar allowances on.
+    if (allowancesEnabled(c.env)) {
+      const campusLimit = await enforceCampusRpd(c.env, auth, false);
+      if (campusLimit) return campusLimit as any;
+    }
     const backendLimit = await enforceKeyedBackendRpd(c, auth, 'bedrock');
     if (backendLimit) return backendLimit as any;
 
@@ -576,7 +612,11 @@ const authKeyRoute = createRoute({
     'reports the per-key requests-per-day budget consumed by `vertex:` model ' +
     'traffic. For Campus Pass connections, `bayleaf.campus` reports the ' +
     'unified per-IP requests-per-day budget covering all providers (Vertex ' +
-    'and OpenRouter alike).',
+    'and OpenRouter alike). When BayLeaf dollar allowances are enabled, ' +
+    '`bayleaf.campus` also carries `meters` (the network address\'s 5-hour ' +
+    'session and weekly dollar meters, the same shape as `/usage`) and ' +
+    '`estimated_usd`; the meters then limit Campus Pass standard and Sealed ' +
+    'inference, and the request counter only the `vertex:`/`bedrock:` backends.',
   security: [{ Bearer: [] }, {}],
   responses: {
     200: { description: 'Key info' },
@@ -641,7 +681,14 @@ proxyRoutes.openapi(authKeyRoute, async (c) => {
   }
   // Keyed by backend name so the ALT_BACKENDS loop below can fill it without a
   // hardcoded field per backend.
-  const bayleaf: Record<string, RpdBlock | SpendBlock> = {
+  // Campus Pass with dollar allowances on: the RpdBlock stays (additive change),
+  // and the address meters are added beside it.
+  type CampusMeters = NonNullable<Awaited<ReturnType<typeof inspectCampusMeters>>>;
+  interface CampusBlock extends RpdBlock {
+    meters?: CampusMeters['meters'] | null;
+    estimated_usd?: number | null;
+  }
+  const bayleaf: Record<string, RpdBlock | SpendBlock | CampusBlock> = {
     openrouter: {
       usage: orUsage,
       limit: orLimit,
@@ -679,13 +726,22 @@ proxyRoutes.openapi(authKeyRoute, async (c) => {
   if (auth.isCampusMode && auth.clientIp) {
     const limit = parseLimit(c.env.CAMPUS_RPD_LIMIT);
     const status = await inspectCounter(c.env.CAMPUS_RPD, auth.clientIp, limit);
-    bayleaf.campus = {
+    const block: CampusBlock = {
       requests_today: status.count,
       limit: status.limit,
       limit_remaining: status.remaining,
       resets_at: status.resetsAt,
       applies_to: 'all /v1/chat/completions and /v1/responses requests (per network address)',
     };
+    if (allowancesEnabled(c.env)) {
+      // The meters now limit standard and Sealed inference; the request counter
+      // above still limits only the unpriced vertex:/bedrock: backends.
+      const metered = await inspectCampusMeters(c.env, auth.clientIp);
+      block.meters = metered?.meters ?? null;
+      block.estimated_usd = metered?.estimated_usd ?? null;
+      block.applies_to = 'requests counter: vertex: and bedrock: models only; meters: all other standard and Sealed inference (per network address, per campus week)';
+    }
+    bayleaf.campus = block;
   }
 
   return c.json(
@@ -793,6 +849,11 @@ async function handleProxy(c: Context<AppEnv>): Promise<Response> {
     if (!await supportsOpenRouterOperation(model, 'text'))
       return c.json({ error: { message: 'Use /v1/decisions for decision models.', code: 400 } }, 400);
     forceZdr(body);
+    // Campus Pass inference on any path counts: the request counter while
+    // allowances are off (this path once skipped it), the address meters in
+    // sendMetered while they are on.
+    const rpdRejection = await enforceCampusRpd(c.env, auth);
+    if (rpdRejection) return rpdRejection;
     const cred = await resolveBackendCredential(auth, 'openrouter', c.env);
     if (!cred) return upstreamCredentialUnavailable(c);
     // No sendWithHeal here, deliberately, even though the parsed body would make

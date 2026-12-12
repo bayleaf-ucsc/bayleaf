@@ -120,8 +120,9 @@ src/
   tinfoil.ts            Tinfoil admin primitives (createTinfoilKey, deleteTinfoilKey, sanitizeTinfoilKeyName)
   provision.ts          Row + per-backend key lifecycle: getActiveRow, provisionToken, ensureUserRow,
                         ensureBackendKey, healBackendKey, resolveOrKeyInfo
-  allowances.ts         Dollar session/weekly meters for keyed standard and Sealed inference, one pool (issue #194;
-                        AccountAllowance DO; off unless ALLOWANCES_ENABLED; `npm run test:allowances`)
+  allowances.ts         Dollar session/weekly meters for keyed standard and Sealed inference, one pool, and per
+                        Campus Pass address (issue #194; AccountAllowance DO; off unless ALLOWANCES_ENABLED;
+                        `npm run test:allowances`)
   daytona.ts            Daytona sandbox API client (lifecycle, exec, file ops)
   web.ts                Web search and page fetch clients (Tavily Search + Tavily Extract)
   hfRegistry.ts         HF artifact gateway: approved-release registry, lookup, registryProblems()
@@ -130,7 +131,8 @@ src/
   utils/
     auth.ts             resolveAuth(): IDENTITY only — Campus Pass or Bayleaf token. Returns no credential.
     backend.ts          resolveBackendCredential() + sendWithHeal(): per-backend credential + 401 heal-retry
-    campusRpd.ts        Per-IP requests-per-day counter for Campus Pass (KV-backed)
+    campusRpd.ts        Per-IP requests-per-day counter for Campus Pass (KV-backed; with ALLOWANCES_ENABLED
+                        only for the unpriced vertex:/bedrock: backends)
     gcp.ts              GCP service-account JWT minting (Vertex backend, currently disabled)
     ip.ts               IP range parsing, campus pass checks
     session.ts          HMAC session tokens, cookie helpers
@@ -241,7 +243,9 @@ Tinfoil credentials are minted without a provider-side lifetime token cap.
 With `ALLOWANCES_ENABLED` off, BayLeaf enforces `SEALED_RPD_LIMIT` against the
 keyed user's D1 row instead; with it on, keyed Sealed draws on the account
 dollar meters (issue #194, part 2) and the D1 counter is neither checked nor
-written. Campus Pass uses the shared per-IP `CAMPUS_RPD_LIMIT` either way.
+written. Campus Pass uses the shared per-IP `CAMPUS_RPD_LIMIT` with the flag off
+and its network address's dollar meters with it on (part 3; see "Campus Pass
+meters" below).
 
 **Key names are provider-constrained, and Tinfoil's are lossy.** Tinfoil rejects
 `@ : + ( ) , / '` in key names (`400 "must not contain special characters"`;
@@ -385,8 +389,9 @@ if Tinfoil adds a proprietary model, policy must be revisited before exposing it
 pass against `api.bayleaf.dev`, including per-user Tinfoil key minting. Keyed
 users are limited to 500 Sealed requests per day by default, unless
 `ALLOWANCES_ENABLED` is `"true"`: then keyed Sealed shares the account's dollar
-meters with standard inference (see the cost accounting section). Campus Pass retains
-its shared 100 inference requests per day per IP bucket, including Sealed.
+meters with standard inference (see the cost accounting section). Campus Pass has
+its shared 100 inference requests per day per IP bucket, including Sealed, or with
+the flag on, the per-address dollar meters (see "Campus Pass meters" below).
 Tinfoil credentials have no provider-side lifetime token cap.
 
 The keyed limit was raised from 100 to 500 on 2026-09-29 after a representative
@@ -500,7 +505,7 @@ outbox is identity-free and the account is gone. Evidence:
 `evidence/2026-12-11-tinfoil-billing-settlement.md`. The weekly-reset,
 admit-then-settle shape supersedes the daily-controller analysis in
 [`SEALED-SPEND-LIMITS.md`](SEALED-SPEND-LIMITS.md) (issue #82) for keyed
-accounts; Campus Pass Sealed moves in part 3. With the flag off, the 2026-10-05
+accounts; Campus Pass Sealed moved in part 3 (below). With the flag off, the 2026-10-05
 deferral (`SEALED-SPEND-LIMITS.md`, and item 2 of the enablement record below)
 still describes production. Settlement now runs on the
 inference Worker, departing from the "separate Worker" suggestion below: the
@@ -559,7 +564,42 @@ authoritative policy and an explicit revision of the no-local-limit rule.
 **Do not also debit from the response header.** Two accounting paths that can
 disagree is the failure this file already warns about for spend limits. Use
 reconciliation as the accountant and treat the usage header as telemetry (it is
-the only place model popularity is observable without decrypting).
+the only place model popularity is observable without decrypting). The one
+exception is Campus Pass, whose shared key makes reconciliation unattributable:
+there the header is the only accountant, never alongside a counter.
+
+### Campus Pass meters (issue #194, part 3)
+
+With `ALLOWANCES_ENABLED` on, Campus Pass draws on the same session/weekly/
+concurrency meters as accounts, one per network address (`bucketKey`) per
+campus week, limited by `CAMPUS_SESSION_USD`/`CAMPUS_WEEKLY_USD` (default: the
+account values) and `INFERENCE_CONCURRENCY`. The meter's name is
+`HMAC(HMAC(CAMPUS_ALLOWANCE_SECRET, week id), bucketKey(ip))`: no raw address is
+stored, weeks are unlinkable without the secret, and each week's object deletes
+itself (DO alarm) an hour after the week ends. Enabled without the secret, the
+binding or valid limits, Campus Pass inference fails closed (503). No resets.
+Costs are per request, because the pool key's counter cannot attribute:
+
+- OpenRouter: `usage.cost` read as the response passes (`costTap` in
+  `allowances.ts`): a streaming JSON tokenizer accepts only the root paths
+  `usage.cost`/`response.usage.cost` and `id`/`response.id`, so echoed caller
+  JSON (decision probabilities, Responses schemas) cannot forge a cost; every
+  chunk is forwarded first, and no text is buffered, stored or logged. A
+  request is charged only to the week and session it was admitted in.
+  A stream cut before its final chunk is priced by `GET /generation` with the
+  pool key; still unknown, it is charged nothing.
+- Sealed: `cost_usd` from `X-Tinfoil-Usage-Metrics`, never the body. A stream
+  (usage in a dropped trailer) or an unpriced response is charged
+  `SEALED_STREAM_ESTIMATE_USD` and counted in the week's `estimated_usd`.
+- On Campus Pass only, and whatever the flag, `cached_prompt_tokens` and
+  `uncached_prompt_tokens` are stripped from the relayed usage header
+  (`fv/evidence/2026-11-29-tinfoil-state-audit.md`, recommendation 3).
+
+`vertex:`/`bedrock:` report no per-request cost, so their Campus Pass traffic
+stays on `CAMPUS_RPD_LIMIT`. The POST `/v1/*` catch-all now counts Campus Pass
+in either mode (it used to skip it). `/campus-pass` and `/v1/auth/key`
+(`bayleaf.campus`) add `meters` and `estimated_usd` beside the unchanged
+counter fields.
 
 **What a rate limit is still for.** In a polling-based design, enforcement lags
 accounting. Exposure includes requests admitted during that lag and requests
@@ -657,11 +697,13 @@ heading links and alternate deployment settings without live traffic.
 
 `GET /campus-pass` (`routes/campusPass.ts`) is unauthenticated, read-only, and
 OpenAPI-documented. It separates trusted campus-network membership from service
-configuration and returns the caller's approximate per-network daily quota plus
+configuration and returns the caller's approximate per-network daily quota (and,
+with dollar allowances on, the address's `meters` and `estimated_usd`) plus
 standard OpenRouter availability. Shared credit combines pool-key budget layers
 (`/key`) with account credit (`/credits`, existing management credential); only
 reduced status metadata is cached for 15 seconds per isolate. Never expose
-provider payloads, dollar amounts, credentials, or the caller's IP. Responses are
+provider payloads, shared dollar amounts, credentials, or the caller's IP (the
+address's own meters are the exception). Responses are
 `no-store`; provider/KV failures are unknown, not exhausted. No provisioning,
 healing, inference, or counter writes. The assessment does not cover Sealed or
 model-specific readiness. `npm run test:campus-pass` covers synthetic full-app

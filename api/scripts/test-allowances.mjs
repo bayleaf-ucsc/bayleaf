@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 /**
- * Dollar allowances (issue #194, parts 1 and 2): real workerd, D1 and Durable
+ * Dollar allowances (issue #194, parts 1 to 3): real workerd, D1 and Durable
  * Object, synthetic accounts, a mock OpenRouter whose per-key lifetime `usage`
- * rises as each completion finishes, and a mock Tinfoil (billing, key admin and
- * an enclave that answers opaque bytes) whose per-key lifetime cost does the
- * same. No credentials, no live traffic.
+ * rises as each completion finishes (and whose responses carry `usage.cost`,
+ * which Campus Pass is charged), and a mock Tinfoil (billing, key admin and an
+ * enclave that answers opaque bytes) whose per-key lifetime cost does the same.
+ * No credentials, no live traffic.
  */
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
@@ -18,8 +19,19 @@ const api = 'http://localhost:8790';
 const model = 'test/open-model';
 const bundle = await build({ absWorkingDir: root, stdin: { resolveDir: root, contents: `
   import app from './src/index.ts';
-  import { weekWindow } from './src/allowances.ts';
-  export { PreviewConnections, AccountAllowance } from './src/index.ts';
+  import { weekWindow, campusMeterName, AccountAllowance as MeterObject } from './src/allowances.ts';
+  export { PreviewConnections } from './src/index.ts';
+  // Harness views of one meter object: its stored state and alarm, and a way to
+  // fire the alarm now (workerd fires it on the real clock, years away here).
+  export class AccountAllowance extends MeterObject {
+    async fetch(request) {
+      const path = new URL(request.url).pathname;
+      if (path === '/__harness-state') return Response.json({
+        state: await this.state.storage.get('state') ?? null, alarm: await this.state.storage.getAlarm() });
+      if (path === '/__harness-alarm') { await this.alarm(); return new Response('ok'); }
+      return super.fetch(request);
+    }
+  }
   // The harness owns a frozen clock; the Worker passes it to the Durable Object.
   const realNow = Date.now; let frozen = null;
   Date.now = () => frozen ?? realNow();
@@ -50,17 +62,31 @@ const bundle = await build({ absWorkingDir: root, stdin: { resolveDir: root, con
     if (url.pathname === '/__harness-clock') { frozen = Number(url.searchParams.get('at')); return new Response('ok'); }
     if (url.pathname === '/__harness-week') return Response.json(weekWindow(Number(url.searchParams.get('t'))));
     if (url.pathname === '/__harness-guard') return Response.json({ earlyReads });
+    if (url.pathname === '/__harness-campus') {
+      // A Campus Pass address's meter name at the harness clock (or ?t=), and its object.
+      const name = await campusMeterName(env, url.searchParams.get('ip'), Number(url.searchParams.get('t') ?? Date.now()));
+      const op = url.searchParams.get('op');
+      if (!op) return Response.json({ name });
+      const ns = env.ACCOUNT_ALLOWANCES;
+      return ns.get(ns.idFromName(name)).fetch('https://allowance/__harness-' + op);
+    }
     if (url.pathname.startsWith('/sealed/v1/') && request.body) request = guardSealed(request);
     const mode = request.headers.get('X-Harness-Allowances');
     const effective = mode === 'off' ? { ...env, ALLOWANCES_ENABLED: 'false' }
       : mode === 'infinite' ? { ...env, ACCOUNT_WEEKLY_USD: 'Infinity' }
       : mode === 'unbound' ? { ...env, ACCOUNT_ALLOWANCES: undefined }
-      : mode === 'production-delay' ? { ...env, ALLOWANCE_SETTLE_DELAY_MS: undefined } : env;
+      : mode === 'production-delay' ? { ...env, ALLOWANCE_SETTLE_DELAY_MS: undefined }
+      : mode === 'nosecret' ? { ...env, CAMPUS_ALLOWANCE_SECRET: undefined }
+      : mode === 'badestimate' ? { ...env, SEALED_STREAM_ESTIMATE_USD: 'lots' } : env;
     if (url.pathname === '/__harness-cancel') {
       // Stands in for a client disconnect, which Miniflare's dispatch does not propagate:
       // cancel the relayed body inside workerd, as the runtime does when a client goes away.
-      const res = await app.fetch(new Request(new URL('/v1/chat/completions', url), request), effective, ctx);
-      await res.body?.cancel();
+      const target = url.searchParams.get('path') ?? '/v1/chat/completions';
+      const res = await app.fetch(new Request(new URL(target, url), request), effective, ctx);
+      // ?read=1: the client saw the first chunk before going away.
+      const reader = res.body?.getReader();
+      if (reader && url.searchParams.get('read')) await reader.read();
+      await reader?.cancel();
       return new Response(String(res.status));
     }
     const response = await app.fetch(request, effective, ctx);
@@ -114,12 +140,16 @@ async function tinfoil(req, url) {
   lastCiphertext = new Uint8Array(await req.arrayBuffer()); // the mock enclave may read; the relay may not
   if (!(secret in tinfoilNanos) || deletedTinfoil.has(secret) || rejectTinfoil.has(secret)) return new Response('unauthorized', { status: 401 });
   const cost = nextSealedNanos, accept = req.headers.get('Accept') ?? '';
+  if (accept.includes('fail')) return new Response('enclave error', { status: 500 });
+  if (accept.includes('redirect')) return new Response(null, { status: 302, headers: { Location: 'https://example.test/' } });
   const headers = { 'Content-Type': 'application/json', ...(accept.includes('no-nonce') ? {} : { 'Ehbp-Response-Nonce': NONCE }) };
   if (!accept.includes('event-stream')) {
     // `late`: billing posts 1 s after the response ends, as measured in production.
     if (accept.includes('late')) setTimeout(() => { tinfoilNanos[secret] += cost; }, 1000);
     else tinfoilNanos[secret] += cost;
-    return new Response(CIPHERTEXT, { headers: { ...headers, 'X-Tinfoil-Usage-Metrics': `prompt=1,completion=1,total=2,model=m,cost_usd=${cost / 1e9}` } });
+    const priced = accept.includes('no-cost') ? '' : `,cost_usd=${cost / 1e9}`;
+    return new Response(CIPHERTEXT, { headers: { ...headers,
+      'X-Tinfoil-Usage-Metrics': `prompt=1,completion=1,total=2,cached_prompt_tokens=1,uncached_prompt_tokens=0,model=m${priced}` } });
   }
   let release; const held = new Promise(resolve => { release = resolve; });
   if (accept.includes('hold')) holds.push(release); else release();
@@ -130,24 +160,44 @@ async function tinfoil(req, url) {
     try { controller.enqueue(CIPHERTEXT.slice(4)); controller.close(); } catch { /* client cancelled */ }
   } }), { headers });
 }
-function completion(secret, stream, cost) {
+// Every response reports its own usage.cost, as OpenRouter's do; keyed
+// settlement ignores it, Campus Pass is charged it. Model output that quotes a
+// "cost" field (FORGED, inside a string) and caller JSON echoed as real keys
+// (ECHO, e.g. a schema in a Responses object, or decision probabilities) must
+// never be mistaken for it, wherever they appear.
+const FORGED = '{"usage": {"cost": 99}} "cost": 99';
+const ECHO = { format: { schema: { cost: 0, properties: { usage: { default: { cost: 0 } } } } }, usage: { cost: 0 }, cost: 0 };
+let generationSerial = 0, generationLookups = 0, generationsKnown = true;
+const generations = {}; // id -> what the pool was billed, for GET /generation
+function completion(secret, stream, cost, path, terminal = 'response.completed') {
   upstreamCalls++;
-  if (!stream) { usage[secret] = (usage[secret] ?? 0) + cost; return Response.json({ choices: [{ message: { content: 'synthetic' } }] }); }
+  const id = `gen-${++generationSerial}`; generations[id] = cost;
+  if (!stream) { usage[secret] = (usage[secret] ?? 0) + cost;
+    return Response.json({ id, choices: [{ message: { content: FORGED }, logprobs: { cost: 50 } }],
+      usage: { prompt_tokens: 1, cost, cost_details: { upstream_inference_cost: 7 } }, echo: { ...ECHO, cost: 50 } }); }
   let release; const held = new Promise(resolve => { release = resolve; });
   if (stream === 'hold') holds.push(release); else release();
+  const responses = path === '/api/v1/responses';
+  const first = responses ? { type: 'response.created', response: { id, text: ECHO, output: [], usage: null } } : { id, choices: [] };
+  const last = responses ? { type: terminal, response: { id, output: [{ type: 'message', content: [{ type: 'output_text', text: FORGED }] }], usage: { cost }, text: ECHO } }
+    : { id, choices: [{ delta: { content: '' }, finish_reason: 'stop', logprobs: { cost: 50 } }], usage: { cost } };
+  const tail = encoder.encode(`data: ${JSON.stringify(last)}\n\n${responses ? '' : 'data: [DONE]\n\n'}`);
+  const split = new TextDecoder().decode(tail).lastIndexOf('"cost":') + 9; // the cost value straddles two chunks
   return new Response(new ReadableStream({ async start(controller) {
-    controller.enqueue(encoder.encode('data: {"choices":[]}\n\n'));
+    controller.enqueue(encoder.encode(`: OPENROUTER PROCESSING\n\ndata: ${JSON.stringify(first)}\n\n`));
     await held;
     usage[secret] = (usage[secret] ?? 0) + cost;
-    try { controller.enqueue(encoder.encode('data: [DONE]\n\n')); controller.close(); } catch { /* client cancelled */ }
+    try { controller.enqueue(tail.slice(0, split)); controller.enqueue(tail.slice(split)); controller.close(); } catch { /* client cancelled */ }
   } }), { headers: { 'Content-Type': 'text/event-stream' } });
 }
 const mf = new Miniflare(convertV4MiniflareOptions({ port: 0, workers: [{ name: 'allowances-harness',
   modules: true, script: bundle.outputFiles[0].text, compatibilityDate: '2025-01-31', compatibilityFlags: ['nodejs_compat'],
   bindings: { GRANTS_ENABLED: 'true', GRANTS_MAX_SECONDS: '3600', OIDC_CLIENT_SECRET: 'synthetic-allowance-harness-secret',
     OPENROUTER_PROVISIONING_KEY: 'synthetic-management-key', KEY_NAME_TEMPLATE: 'Synthetic {email}',
-    ALLOWED_EMAIL_DOMAIN: 'example.test', RECOMMENDED_MODEL: model, CAMPUS_IP_RANGES: '192.0.2.0/24',
+    ALLOWED_EMAIL_DOMAIN: 'example.test', RECOMMENDED_MODEL: model, CAMPUS_IP_RANGES: '192.0.2.0/24,2001:db8::/32',
     CAMPUS_POOL_KEY: 'campus-pool-key', CAMPUS_RPD_LIMIT: '100', SEALED_ENABLED: 'true', SEALED_RPD_LIMIT: '500',
+    CAMPUS_SESSION_USD: '2', CAMPUS_WEEKLY_USD: '4', SEALED_STREAM_ESTIMATE_USD: '0.02',
+    CAMPUS_ALLOWANCE_SECRET: 'synthetic-campus-allowance-secret',
     TINFOIL_ADMIN_KEY: 'synthetic-tinfoil-admin', CAMPUS_SEALED_KEY: 'campus-sealed-key',
     VERTEX_ENABLED: 'false', BEDROCK_ENABLED: 'false', SPENDING_LIMIT_DOLLARS: '5', SPENDING_LIMIT_RESET: 'daily',
     OPENCODE_CURATED_MODELS: '', SEALED_CURATED_MODELS: '', SEALED_RECOMMENDED_MODEL: '',
@@ -170,6 +220,14 @@ const mf = new Miniflare(convertV4MiniflareOptions({ port: 0, workers: [{ name: 
       counterReads++;
       return Response.json({ data: { usage: usage[secret] ?? 0, limit: 5, limit_remaining: 5, usage_daily: 0, limit_reset: 'daily' } });
     }
+    if (url.pathname === '/api/v1/key') return Response.json({ data: { limit: null, limit_remaining: null } }); // /campus-pass
+    if (url.pathname === '/api/v1/credits') return Response.json({ data: { total_credits: 100, total_usage: 0 } });
+    if (url.pathname === '/api/v1/generation') {
+      assert.equal(secret, 'campus-pool-key'); generationLookups++;
+      const id = url.searchParams.get('id');
+      return generationsKnown && id in generations ? Response.json({ data: { id, total_cost: generations[id] } })
+        : Response.json({ error: { message: 'not found' } }, { status: 404 });
+    }
     if (url.pathname === '/api/v1/keys' && req.method === 'POST') {
       assert.equal(secret, 'synthetic-management-key'); mints++;
       usage['fresh-provider-key'] = 42; // a minted key is baselined whatever it reads
@@ -178,12 +236,14 @@ const mf = new Miniflare(convertV4MiniflareOptions({ port: 0, workers: [{ name: 
     assert.ok(secret in usage, 'Inference uses a known provider key');
     if (url.pathname === '/api/alpha/decisions') {
       await req.json(); upstreamCalls++; usage[secret] += nextCost;
-      return Response.json({ model: 'test/decision', answers: { yes: { type: 'noul', noul: .9 } }, usage: { input_tokens: 1, output_tokens: 0 } });
+      return Response.json({ model: 'test/decision', answers: { yes: { type: 'noul', noul: .9, probabilities: { cost: 0.87 } } },
+        usage: { input_tokens: 1, output_tokens: 0, cost: nextCost }, echo: { probabilities: { cost: 0.5 }, usage: { cost: 50 } } });
     }
     assert.ok(['/api/v1/chat/completions', '/api/v1/responses', '/api/v1/completions'].includes(url.pathname), url.pathname);
     const body = await req.json();
     assert.equal(body.provider?.zdr, true);
-    return completion(secret, body.max_tokens === 4242 ? 'hold' : body.stream, nextCost);
+    return completion(secret, body.max_tokens === 4242 ? 'hold' : body.stream, nextCost, url.pathname,
+      body.max_output_tokens === 1 ? 'response.incomplete' : 'response.completed');
   },
 }] }));
 
@@ -315,12 +375,11 @@ try {
     assert.equal(upstreamCalls, calls);
   });
 
-  await check('flag off ignores an exhausted meter; Campus Pass is not metered', async () => {
+  await check('flag off ignores an exhausted meter', async () => {
     // Owner spend while off would be debited at the next metered settlement
-    // (the cursor catches up), so it costs nothing here; the pool key's does.
+    // (the cursor catches up), so it costs nothing here.
     const reads = counterReads, before = await meters(OWNER);
     nextCost = 0; await ok(await chat(OWNER, {}, { 'X-Harness-Allowances': 'off' }));
-    nextCost = 1; await ok(await chat(undefined, {}, { 'CF-Connecting-IP': '192.0.2.7' }));
     await sleep(200); // a wrongly scheduled settlement would have run by now
     assert.equal(counterReads - reads, 1, 'only the meters() read below');
     assert.deepEqual(await meters(OWNER), before);
@@ -491,14 +550,18 @@ try {
     await setClock('2027-03-22T07:00:00Z'); // next campus week
   });
 
-  await check('Campus Pass Sealed stays on CAMPUS_RPD_LIMIT and is not metered', async () => {
-    const kv = await mf.getKVNamespace('CAMPUS_RPD');
-    const count = async () => { const { keys } = await kv.list();
-      const hit = keys.find(k => k.name.includes('192.0.2.9')); return hit ? (await kv.get(hit.name, 'json')).count : 0; };
-    const before = await count(), reads = billingReads, m = await meters(SEALED);
-    await relayed(await sealed(undefined, { headers: { 'CF-Connecting-IP': '192.0.2.9' } }));
+  const kv = await mf.getKVNamespace('CAMPUS_RPD');
+  const kvCount = async ip => { const { keys } = await kv.list();
+    const hit = keys.find(k => k.name.startsWith(`campus-rpd:${ip}:`)); return hit ? (await kv.get(hit.name, 'json')).count : 0; };
+
+  await check('flag off: Campus Pass Sealed stays on CAMPUS_RPD_LIMIT, is not metered, and still loses its cache counts', async () => {
+    const before = await kvCount('192.0.2.9'), reads = billingReads, m = await meters(SEALED);
+    nextSealedNanos = 0.125e9;
+    const res = await sealed(undefined, { headers: { 'CF-Connecting-IP': '192.0.2.9', 'X-Harness-Allowances': 'off' } });
+    assert.equal(res.headers.get('X-Tinfoil-Usage-Metrics'), 'prompt=1,completion=1,total=2,model=m,cost_usd=0.125');
+    await relayed(res);
     assert.equal(lastSealedAuth, 'campus-sealed-key');
-    assert.equal(await count(), before + 1);
+    assert.equal(await kvCount('192.0.2.9'), before + 1);
     await sleep(100);
     assert.equal(billingReads, reads); assert.deepEqual(await meters(SEALED), m);
   });
@@ -624,6 +687,270 @@ try {
     rejectTinfoil.add(tinfoil_key); tinfoilEvents.length = 0;
     assert.equal((await sealed(SEALED, { headers: { 'X-Harness-Allowances': 'off' } })).status, 503);
     assert.deepEqual(tinfoilEvents, [['delete', tinfoil_key]]);
+  });
+
+  // ── Part 3: Campus Pass on per-address dollar meters ─────────────
+  // Clock: Monday 2027-03-22 00:00 Pacific. Campus limits: $2 session, $4 week.
+  const at = ip => ({ 'CF-Connecting-IP': ip });
+  const OFF = { 'X-Harness-Allowances': 'off' };
+  const campusReport = async (ip, headers = {}) => {
+    const res = await request('/campus-pass', { headers: { ...at(ip), ...headers } });
+    assert.equal(res.status, 200); return res.json();
+  };
+  const campusUsed = (ip, used) => waitFor(async () => (await campusReport(ip)).meters?.weekly.used === used, `${ip} weekly used ${used}`);
+  const campusChat = (ip, extra = {}, headers = {}) => chat(undefined, extra, { ...at(ip), ...headers });
+  const harnessCampus = (ip, op, t) => request(`/__harness-campus?ip=${encodeURIComponent(ip)}${op ? '&op=' + op : ''}${t ? '&t=' + Date.parse(t) : ''}`);
+  const meterName = async (ip, t) => (await (await harnessCampus(ip, null, t)).json()).name;
+  const meterObject = async (ip, t) => (await harnessCampus(ip, 'state', t)).json();
+  const A = '192.0.2.20';
+
+  await check('Campus Pass meters start empty, inspecting them stores nothing, and no raw address names them', async () => {
+    const report = await campusReport(A);
+    assert.deepEqual(report.meters, {
+      session: { unit: 'usd', used: 0, limit: 2, status: 'ok', started_at: null, resets_at: null },
+      weekly: { unit: 'usd', used: 0, limit: 4, status: 'ok', resets_at: '2027-03-29T07:00:00.000Z' },
+    });
+    assert.equal(report.estimated_usd, 0);
+    assert.equal(report.inference.status, 'available', JSON.stringify(report.inference));
+    assert.equal(report.quota.scope, 'network_address', 'the request counter field stays (additive change)');
+    const name = await meterName(A);
+    assert.match(name, /^campus:[0-9a-f]{64}$/); assert.ok(!name.includes(A));
+    assert.deepEqual(await meterObject(A), { state: null, alarm: null });
+  });
+
+  await check('Campus Pass OpenRouter non-streaming is charged its own usage.cost, never a quoted or upstream cost', async () => {
+    nextCost = 0.25;
+    const reads = counterReads, kvBefore = await kvCount(A);
+    await ok(await campusChat(A));
+    await campusUsed(A, 0.25);
+    assert.equal(counterReads, reads, 'no key counter is read for the shared pool key');
+    assert.equal(await kvCount(A), kvBefore, 'the request counter no longer moves');
+    const report = await campusReport(A);
+    assert.equal(report.meters.session.started_at, '2027-03-22T07:00:00.000Z');
+    const { state, alarm } = await meterObject(A);
+    assert.equal(alarm, Date.parse('2027-03-29T07:00:00Z') + 3600e3, 'erased an hour after its week ends');
+    assert.ok(!JSON.stringify(state).includes('192.0.2'), 'no address is stored');
+  });
+
+  await check('a streaming chat completion is charged from its final chunk, even split across reads', async () => {
+    nextCost = 0.125;
+    await ok(await campusChat(A, { stream: true }));
+    await campusUsed(A, 0.375);
+  });
+
+  await check('a Responses stream is charged from response.completed and from response.incomplete', async () => {
+    nextCost = 0.0625;
+    await ok(await request('/v1/responses', { headers: at(A), json: { model, input: 'synthetic', stream: true } }));
+    await campusUsed(A, 0.4375);
+    await ok(await request('/v1/responses', { headers: at(A), json: { model, input: 'synthetic', stream: true, max_output_tokens: 1 } }));
+    await campusUsed(A, 0.5);
+  });
+
+  await check('decisions and the POST /v1/* catch-all are charged (the catch-all used to skip Campus Pass)', async () => {
+    nextCost = 0.25;
+    await ok(await request('/v1/decisions', { headers: at(A), json: { model: 'openrouter:test/decision', state: 's',
+      questions: { yes: { type: 'noul', instructions: 'Yes?' } } } }));
+    await campusUsed(A, 0.75);
+    await ok(await request('/v1/completions', { headers: at(A), json: { model, prompt: 'synthetic' } }));
+    await campusUsed(A, 1);
+  });
+
+  await check('two addresses are independent; an IPv6 /64 is one address', async () => {
+    nextCost = 0.5;
+    await ok(await campusChat('192.0.2.21'));
+    await campusUsed('192.0.2.21', 0.5);
+    assert.equal((await campusReport(A)).meters.weekly.used, 1);
+    assert.notEqual(await meterName('192.0.2.21'), await meterName(A));
+    nextCost = 0.25;
+    await ok(await campusChat('2001:db8:0:1::5'));
+    await campusUsed('2001:db8:0:1::99', 0.25);
+    assert.equal(await meterName('2001:db8:0:1::5'), await meterName('2001:db8:0:1::99'));
+    assert.equal((await campusReport('2001:db8:0:2::5')).meters.weekly.used, 0);
+  });
+
+  await check('a disconnect before the final chunk is charged from GET /generation; still unknown is charged nothing', async () => {
+    const ip = '192.0.2.22', hold = { model, messages: [{ role: 'user', content: 'synthetic' }], ...HOLD };
+    nextCost = 0.375;
+    let lookups = generationLookups;
+    assert.equal(await (await request('/__harness-cancel?read=1', { headers: at(ip), json: hold })).text(), '200');
+    await campusUsed(ip, 0.375);
+    assert.equal(generationLookups - lookups, 1);
+    generationsKnown = false; lookups = generationLookups;
+    assert.equal(await (await request('/__harness-cancel?read=1', { headers: at(ip), json: hold })).text(), '200');
+    await waitFor(async () => generationLookups - lookups === 2, 'two generation lookups');
+    await sleep(100);
+    assert.equal((await campusReport(ip)).meters.weekly.used, 0.375, 'an unknown cost is never guessed');
+    generationsKnown = true;
+    holds.splice(0).forEach(release => release());
+    // Both cancelled requests freed their slots: the address can hold two again.
+    const a = await campusChat(ip, HOLD), b = await campusChat(ip, HOLD);
+    assert.equal(a.status, 200); assert.equal(b.status, 200);
+    holds.splice(0).forEach(release => release()); await a.text(); await b.text();
+  });
+
+  await check('session exhaustion and the per-address concurrency limit refuse before any upstream call', async () => {
+    nextCost = 1;
+    await ok(await campusChat(A));
+    await campusUsed(A, 2);
+    const calls = upstreamCalls, relays = sealedUpstream;
+    const { res } = await rejected(await campusChat(A), /^The Campus Pass 5-hour session allowance shared on this network address \(\$2\.00 of standard and Sealed inference\) is used up\. It resets at 2027-03-22T12:00:00\.000Z\. Campus Pass web tools still work\. Sign in with UCSC/);
+    assert.equal(res.headers.get('Retry-After'), String(5 * 3600));
+    const sealedRefusal = await sealed(undefined, { headers: at(A) });
+    assert.equal(sealedRefusal.status, 429);
+    assert.equal((await sealedRefusal.json()).error.lane, 'sealed');
+    assert.equal(upstreamCalls, calls); assert.equal(sealedUpstream, relays);
+    const report = await campusReport(A);
+    assert.equal(report.inference.status, 'unavailable'); assert.ok(report.inference.reasons.includes('quota_exhausted'));
+    const ip = '192.0.2.23'; nextCost = 0;
+    const a = await campusChat(ip, HOLD), b = await campusChat(ip, HOLD);
+    assert.equal(a.status, 200); assert.equal(b.status, 200);
+    await rejected(await campusChat(ip), /^This network address’s Campus Pass limit of 2 inference requests at once is reached/);
+    holds.splice(0).forEach(release => release()); await a.text(); await b.text();
+  });
+
+  const S = '192.0.2.24';
+  await check('Campus Pass Sealed is charged cost_usd exactly and loses its cache counts; keyed Sealed keeps them', async () => {
+    nextSealedNanos = 0.125e9;
+    const reads = billingReads;
+    const res = await sealed(undefined, { headers: at(S) });
+    assert.equal(res.headers.get('X-Tinfoil-Usage-Metrics'), 'prompt=1,completion=1,total=2,model=m,cost_usd=0.125');
+    await relayed(res);
+    assert.equal(lastSealedAuth, 'campus-sealed-key');
+    await campusUsed(S, 0.125);
+    assert.equal(billingReads, reads, 'no billing read for the shared pool key');
+    assert.equal((await campusReport(S)).estimated_usd, 0);
+    nextSealedNanos = 0;
+    const keyed = await sealed(SEALED);
+    assert.match(keyed.headers.get('X-Tinfoil-Usage-Metrics'), /cached_prompt_tokens=1,uncached_prompt_tokens=0/);
+    await relayed(keyed);
+  });
+
+  await check('a Campus Pass Sealed stream, or a response without cost_usd, is charged the estimate, marked estimated', async () => {
+    nextSealedNanos = 0.5e9;
+    const res = await sealed(undefined, { accept: 'text/event-stream', headers: at(S) });
+    assert.equal(res.status, 200); assert.equal(res.headers.get('X-Tinfoil-Usage-Metrics'), null);
+    assert.deepEqual(new Uint8Array(await res.arrayBuffer()), CIPHERTEXT);
+    await campusUsed(S, 0.145);
+    const unpriced = await sealed(undefined, { accept: 'application/json; no-cost', headers: at(S) });
+    assert.equal(unpriced.headers.get('X-Tinfoil-Usage-Metrics'), 'prompt=1,completion=1,total=2,model=m');
+    await relayed(unpriced);
+    await campusUsed(S, 0.165);
+    assert.equal((await campusReport(S)).estimated_usd, 0.04);
+    const calls = sealedUpstream;
+    const bad = await sealed(undefined, { headers: { ...at(S), 'X-Harness-Allowances': 'badestimate' } });
+    assert.equal(bad.status, 503); assert.equal((await bad.json()).error.lane, 'sealed');
+    assert.equal(sealedUpstream, calls, 'a misconfigured estimate fails closed before relaying');
+  });
+
+  await check('/v1/auth/key adds the address meters beside the request counter', async () => {
+    const res = await request('/v1/auth/key', { headers: at(S) });
+    assert.equal(res.status, 200);
+    const { campus } = (await res.json()).data.bayleaf;
+    assert.equal(typeof campus.requests_today, 'number'); assert.equal(campus.limit, 100);
+    assert.equal(campus.meters.weekly.used, 0.165); assert.equal(campus.estimated_usd, 0.04);
+  });
+
+  await check('without CAMPUS_ALLOWANCE_SECRET, Campus Pass fails closed: 503 on both lanes, quota_unknown', async () => {
+    const calls = upstreamCalls, relays = sealedUpstream, mode = { 'X-Harness-Allowances': 'nosecret' };
+    const res = await campusChat('192.0.2.26', {}, mode);
+    assert.equal(res.status, 503, await res.clone().text()); await res.text();
+    const s = await sealed(undefined, { headers: { ...at('192.0.2.26'), ...mode } });
+    assert.equal(s.status, 503); assert.equal((await s.json()).error.lane, 'sealed');
+    assert.equal(upstreamCalls, calls); assert.equal(sealedUpstream, relays);
+    const report = await campusReport('192.0.2.26', mode);
+    assert.equal(report.meters, null); assert.ok(report.inference.reasons.includes('quota_unknown'));
+    await ok(await chat(OWNER, {}, mode)); // keyed callers need no such secret
+  });
+
+  await check('a new campus week gets a new, empty meter, and the old week\'s object erases itself', async () => {
+    const oldWeek = '2027-03-28T12:00:00Z', old = await meterName(A, oldWeek);
+    assert.notEqual((await meterObject(A, oldWeek)).state, null);
+    await setClock('2027-03-29T07:00:00Z'); // Monday 00:00 Pacific
+    assert.notEqual(await meterName(A), old, 'the weekly salt rotates the name');
+    const report = await campusReport(A);
+    assert.equal(report.meters.weekly.used, 0); assert.equal(report.meters.session.started_at, null);
+    assert.ok(!report.inference.reasons.includes('quota_exhausted'));
+    assert.equal(await (await harnessCampus(A, 'alarm', oldWeek)).text(), 'ok');
+    assert.deepEqual(await meterObject(A, oldWeek), { state: null, alarm: null });
+    nextCost = 0.25;
+    await ok(await campusChat(A));
+    await campusUsed(A, 0.25);
+  });
+
+  await check('a Responses stream cut after response.created echoed "cost": 0 is priced by GET /generation, not as free', async () => {
+    const ip = '192.0.2.30', lookups = generationLookups;
+    nextCost = 0.375;
+    const res = await request('/__harness-cancel?read=1&path=/v1/responses', { headers: at(ip),
+      json: { model, input: 'synthetic', stream: true, max_tokens: 4242 } });
+    assert.equal(await res.text(), '200');
+    await campusUsed(ip, 0.375);
+    assert.equal(generationLookups - lookups, 1);
+    holds.splice(0).forEach(release => release());
+  });
+
+  await check('Campus Pass Sealed failure paths free the slot and charge only what the enclave may have billed', async () => {
+    const ip = '192.0.2.27';
+    nextSealedNanos = 0.25e9;
+    const noNonce = await sealed(undefined, { accept: 'application/json; no-nonce', headers: at(ip) });
+    assert.equal(noNonce.status, 502); await noNonce.text();
+    await campusUsed(ip, 0.25); // the enclave answered and reported its cost
+    const failed = await sealed(undefined, { accept: 'application/json; fail', headers: at(ip) });
+    assert.equal(failed.status, 500); await failed.text();
+    const redirected = await sealed(undefined, { accept: 'application/json; redirect', headers: at(ip) });
+    assert.equal(redirected.status, 502); await redirected.text();
+    const cut = await request('/__harness-cancel?read=1&path=/sealed/v1/chat/completions', { method: 'POST', body: CIPHERTEXT,
+      headers: { ...at(ip), 'Ehbp-Encapsulated-Key': 'ab'.repeat(32), 'X-Tinfoil-Enclave-Url': 'https://inference.tinfoil.sh',
+        'Content-Type': 'application/json', Accept: 'text/event-stream; hold' } });
+    assert.equal(await cut.text(), '200');
+    await campusUsed(ip, 0.27); // a cancelled stream is still charged the estimate
+    assert.equal((await campusReport(ip)).estimated_usd, 0.02);
+    holds.splice(0).forEach(release => release());
+    // Every failure freed its slot: two streams can still be held at once.
+    nextSealedNanos = 0;
+    const a = await sealed(undefined, { accept: 'text/event-stream; hold', headers: at(ip) });
+    const b = await sealed(undefined, { accept: 'text/event-stream; hold', headers: at(ip) });
+    assert.equal(a.status, 200); assert.equal(b.status, 200);
+    holds.splice(0).forEach(release => release()); await a.arrayBuffer(); await b.arrayBuffer();
+  });
+
+  await check('a request ending after Monday 00:00 charges its admission week; one ending in a later session spares it', async () => {
+    const ip = '192.0.2.28', oldWeek = '2027-04-04T12:00:00Z';
+    await setClock('2027-04-05T06:59:00Z'); // Sunday 23:59 PDT
+    nextCost = 0.5;
+    const held = await campusChat(ip, HOLD);
+    assert.equal(held.status, 200);
+    await setClock('2027-04-05T07:00:01Z'); // the next campus week
+    holds.shift()(); await held.text();
+    await waitFor(async () => (await meterObject(ip, oldWeek)).state?.week.usd === 0.5, 'the admission week charged');
+    assert.equal((await meterObject(ip, oldWeek)).state.week.id, '2027-03-29', 'never rolled into the new week');
+    assert.equal((await campusReport(ip)).meters.weekly.used, 0);
+    // Session: admitted in one, finishing in the next.
+    const ip2 = '192.0.2.29';
+    nextCost = 0.5;
+    const late = await campusChat(ip2, HOLD); // opens a session at 07:00:01
+    assert.equal(late.status, 200);
+    await setClock('2027-04-05T12:00:02Z'); // that session has closed
+    nextCost = 0.25;
+    await ok(await campusChat(ip2)); // opens the next one
+    await campusUsed(ip2, 0.25);
+    holds.shift()(); await late.text();
+    await campusUsed(ip2, 0.75);
+    assert.equal((await campusReport(ip2)).meters.session.used, 0.25, 'the later session is not charged');
+  });
+
+  await check('flag off: Campus Pass keeps CAMPUS_RPD_LIMIT, now on the catch-all too, and touches no meter', async () => {
+    const ip = '192.0.2.25', before = await kvCount(ip);
+    nextCost = 1;
+    await ok(await campusChat(ip, {}, OFF));
+    await ok(await request('/v1/completions', { headers: { ...at(ip), ...OFF }, json: { model, prompt: 'synthetic' } }));
+    assert.equal(await kvCount(ip), before + 2);
+    await sleep(100);
+    assert.equal((await campusReport(ip)).meters.weekly.used, 0);
+    const legacy = await campusReport(ip, OFF);
+    assert.ok(!('meters' in legacy) && !('estimated_usd' in legacy)); assert.equal(legacy.quota.remaining, 98);
+    const { keys } = await kv.list();
+    await kv.put(keys.find(k => k.name.startsWith(`campus-rpd:${ip}:`)).name, JSON.stringify({ count: 100 }));
+    await rejected(await campusChat(ip, {}, OFF), /Campus Pass daily request allowance shared on this network address is used up \(100 requests\)/);
   });
 
   await check('the Sealed relay never read a request body before relaying it', async () => {
