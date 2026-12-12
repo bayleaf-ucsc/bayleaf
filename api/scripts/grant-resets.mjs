@@ -24,7 +24,8 @@
  *
  *   --by=<label>      Required: who is granting, e.g. amsmith or agent:claude.
  *   --reason=<text>   Optional. Operator-only: never shown to the person, on the
- *                     dashboard or in /usage. Do not put secrets in it.
+ *                     dashboard or in /usage, and not printed by this script
+ *                     (read it from D1 when needed). Do not put secrets in it.
  *   --count=<n>       Resets per person, 1 to 20 (default 1), each its own row.
  *
  * ── Where ─────────────────────────────────────────────────────────
@@ -189,7 +190,9 @@ export async function run(argv, { d1 = null, now = Date.now(), log = console.log
   const expiry = new Date(expiresAt * 1000);
   log(`Target: ${args.local ? 'local' : 'production'} D1 (${D1_DATABASE})`);
   log(`Expires: ${expiry.toISOString()} (${expiry.toLocaleString('en-US', { timeZone: 'America/Los_Angeles', dateStyle: 'medium', timeStyle: 'short' })} Pacific)`);
-  log(`By: ${args.by}${args.reason ? `; reason (operator-only): ${args.reason}` : ''}`);
+  // The reason is stored for operators but never printed: this output is often
+  // pasted into chats, issues and agent transcripts alongside a roster.
+  log(`By: ${args.by}${args.reason ? '; a reason is recorded (operator-only, not printed)' : ''}`);
   log(args.apply ? 'Mode: APPLY\n' : 'Mode: DRY RUN (pass --apply to write)\n');
   for (const email of emails)
     log(`  ${args.count} reset${args.count === 1 ? '' : 's'}  ${email}${known.has(email) ? '' : '  (no account yet: granted for their first sign-in)'}`);

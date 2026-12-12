@@ -67,7 +67,8 @@ const bundle = await build({ absWorkingDir: root, stdin: { resolveDir: root, con
     },
     scheduled: (event, env, ctx) => worker.scheduled(event, env, ctx),
   };
-` }, bundle: true, write: false, format: 'esm', platform: 'browser', target: 'es2022', external: ['cloudflare:workers'], loader: { '.py': 'text', '.md': 'text' } });
+` }, bundle: true, write: false, format: 'esm', platform: 'browser', target: 'es2022', keepNames: true, // as Wrangler bundles
+  external: ['cloudflare:workers'], loader: { '.py': 'text', '.md': 'text' } });
 
 const mf = new Miniflare(convertV4MiniflareOptions({ port: 0, workers: [{ name: 'resets-harness',
   modules: true, script: bundle.outputFiles[0].text, compatibilityDate: '2025-01-31', compatibilityFlags: ['nodejs_compat'],
@@ -272,6 +273,22 @@ try {
     assert.match(unknown, /<p id="allowanceUnavailable">Your meters cannot be read right now\. That does not mean your allowance is used up/);
     const off = await (await request('/dashboard', { cookie: OWNER_COOKIE, headers: { 'X-Harness-Allowances': 'off' } })).text();
     assert.ok(!off.includes('Your Inference Allowance'));
+  });
+
+  await check('sub-cent meters never read as $0.00, on the page or in the update after a redemption', async () => {
+    const before = await meterState(OWNER);
+    await seedMeter(OWNER, { ...before, session: { ...before.session, usd: 0.00031 }, week: { ...before.week, usd: 0.00004 } });
+    const page = await (await request('/dashboard', { cookie: OWNER_COOKIE })).text();
+    assert.match(page, /id="allowanceSessionValue">\$0\.0003 of \$3\.00/);
+    assert.match(page, /id="allowanceWeekValue">&lt;\$0\.0001 of \$5\.00/);
+    assert.doesNotMatch(page, /id="reset-redeem" disabled/, 'sub-cent use is not empty: the reset stays redeemable');
+    assert.match(page, /session \$0\.0003 of \$3\.00/, 'the reset card agrees');
+    // The redemption script formats with the server's own function.
+    const source = page.match(/const money = (.+);\n/)[1];
+    const money = new Function('return ' + source)();
+    assert.deepEqual([0, 0.00004, 0.00031, 0.0099, 0.00996, 0.01, 2, 4.996].map(money),
+      ['$0.00', '<$0.0001', '$0.0003', '$0.0099', '$0.01', '$0.01', '$2.00', '$5.00']);
+    await seedMeter(OWNER, before);
   });
 
   await check('two redemptions at once never use the same reset; the loser finds the meters empty and keeps its reset', async () => {

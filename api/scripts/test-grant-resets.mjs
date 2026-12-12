@@ -42,9 +42,12 @@ await check('a dry run reads which emails have accounts and writes nothing', asy
 await check('--apply writes one row per reset, lowercased, with expiry, grantor and operator-only reason', async () => {
   const { db, calls, d1 } = database();
   const roster = '# CMPM 121\nKnown@ucsc.edu\n\nnew@ucsc.edu\nnew@ucsc.edu\n';
+  const lines = [];
   const result = await run(['--roster=roster.txt', '--expires-at=2027-06-14', '--by=amsmith', "--reason=Final week; it's fine", '--apply'],
-    { ...quiet, d1, readFile: path => { assert.equal(path, 'roster.txt'); return roster; } });
+    { ...quiet, d1, log: line => lines.push(line), readFile: path => { assert.equal(path, 'roster.txt'); return roster; } });
   assert.equal(result.applied, true);
+  assert.match(lines.join('\n'), /By: amsmith; a reason is recorded \(operator-only, not printed\)/);
+  assert.doesNotMatch(lines.join('\n'), /Final week/, 'the free-text reason stays out of routine output');
   assert.deepEqual(calls.map(c => c[0]), ['query', 'execute']);
   const rows = db.prepare('SELECT * FROM quota_resets ORDER BY email').all();
   assert.deepEqual(rows.map(r => r.email), ['known@ucsc.edu', 'new@ucsc.edu'], 'duplicates collapse');

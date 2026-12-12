@@ -95,6 +95,11 @@ await test('exhausted meters name which one and when it resets; resets are redee
   assert.doesNotMatch(week, /dashboard/, 'no resets, no dashboard pointer');
   // Neither meter shows exhausted: the refusal was the concurrency limit or the meters trailing.
   assert.match(exhaustedText(fromUsage({ meters: meters() })), /too many requests at once, or the allowance ran out just now/);
+  // How long the meters trail: keyed costs come from the key's counter, Campus Pass's from each response.
+  assert.match(exhaustedText(fromUsage({ meters: meters() })), /Standard costs take about 90 seconds to post and Sealed a few seconds/);
+  const campus = exhaustedText(fromCampusPass({ campus_network: true, enabled: true, meters: meters(), estimated_usd: 0 }));
+  assert.match(campus, /each request is charged as its response ends/);
+  assert.doesNotMatch(campus, /90 seconds/);
 });
 
 await test('a failed refresh after a refusal is unknown, never "used up for today"', () => {

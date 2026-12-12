@@ -267,17 +267,33 @@ reads `/auth/key` once per key for everything due, and debits the key's change
 since its cursor to the windows of the first due entry applied to that read
 (attribution is per read, not per request). Reads for one key and admission ending
 within 10 s share one read. Meters therefore trail OpenRouter spend by about
-90 s, and a request's cost lands without a further request. The settlement
-cursor still matters: a cost that posts after its own read is debited by the
-key's next read, in that request's windows, and a failed read is not retried.
-A read that comes due after Monday 00:00 for a request admitted before it
-charges the old week if the account has not rolled yet (which the next
-admission then replaces), or drops the week's share if it has: it is never
-charged to the new week, so up to about 90 s of boundary spend escapes the
-weekly meter; its session is charged while still open. Because attribution is
-per read, a request admitted after Monday 00:00 whose cost posts before an
-earlier request's read is charged to that earlier request's windows and can miss
-the new week's meter too. A heal that replaced the key before the read leaves
+90 s, and a request's cost lands without a further request. A failed read is
+not retried; the key's next read catches up.
+
+**Keyed costs are not exactly attributed to windows.** The only keyed record is
+a lifetime counter per provider key (OpenRouter `usage`, Tinfoil `time=all`),
+so a reading cannot separate spend across a session end or Monday 00:00, nor
+tell which request a late-posting cost belongs to. BayLeaf's policy for an
+ambiguous change: debit all of it to the session and week of the request whose
+read saw it, charging each window only while it is still open (`charge`); never
+split, never charge twice (the cursor always advances). Consequences run both
+ways:
+
+- Late-posting cost: a cost that posts after its own read is picked up by the
+  key's next read, in *that* request's windows, so a Sunday cost can land in
+  Monday's week.
+- Read crossing Monday 00:00: a read due after Monday 00:00 for a Sunday request
+  charges the old week if the account has not rolled yet (the next admission
+  then replaces that week) or drops the week's share if it has. Up to about 90 s
+  of Sunday spend can go uncounted, and a Monday request whose cost posts before
+  that read can miss the new week's meter too.
+
+The same holds at a session's end and for keyed
+Sealed (4 s). Do not promise per-request window attribution in docs or copy:
+that would need a cost receipt per request, which keyed reads do not have.
+Campus Pass is exact here, because its costs are per request.
+
+A heal that replaced the key before the read leaves
 nothing to read (OpenRouter had lost the key); a heal's replacement key is
 baselined before the retry is forwarded (503 if it cannot be), so the deferred
 read never mistakes the retry's own cost for a baseline.
@@ -285,11 +301,29 @@ Deployed 2026-12-12 (Worker `b95ccf7a`, PR #205) and production-verified: a
 keyed request's cost reached `/usage` about 94 s later with no further request
 (evidence file, "Follow-up"). Before that, the read ran 2 s after completion, so each cost landed at the
 key's *next* request. Keyed Sealed (4 s, `waitUntil`) and Campus Pass (cost
-read from the response) are unchanged. **Rollback hazard:** a Worker version
-from before the deferred read treats every alarm as a Campus Pass week's expiry
-and erases the object, so rolling back erases the meters of each account with a
-read pending (about the last 90 s of keyed standard use). That errs generous:
-those meters restart at $0 and their keys are re-baselined, never overcharged.
+read from the response) are unchanged.
+
+**Rolling back.** Turn allowances off by deploying current code with
+`ALLOWANCES_ENABLED` `"false"`, not by `wrangler rollback`. The rollout's
+first rollback point `ea29c6e1` predates #194 and its `AccountAllowance` class
+migration altogether. The #194 versions before PR #205 (`b95ccf7a`), that is
+`c025e066`, `ae25e779` and `98ae5812`, treat every alarm as a Campus Pass week's
+expiry and erase the whole object. Each account with a read pending (any keyed standard request in
+the last ~90 s) then loses its entire meter state: session, week and key
+cursors, not just that request's cost. Its keys are re-baselined on the next
+request, so nobody is overcharged, but the account's spend so far that week is
+forgotten. With the flag off, current code keeps the objects and cursors
+intact. **Re-enabling is not yet safe:** because the cursors are kept, the first
+read after the flag goes back on debits everything the key spent while it was
+off into the account's current session and week. Restoring the old provider caps is a separate step (the rollout
+evidence, "Rollback"): `scripts/spend-limits.mjs` changes only keys matching an
+active D1 row. Keys still attached to revoked rows (revoking and reissuing a
+BayLeaf token keeps the provider keys) are listed as SKIP and keep the $50
+weekly cap until changed by hand.
+<!-- FOLLOW-UP (crash-safe charging PR): replace the "not yet safe" sentence
+above with its re-enable rule once it merges (after flag off then on, an
+account's keys take a fresh starting reading). -->
+
 
 `createKey()` still stamps `SPENDING_LIMIT_DOLLARS`/`SPENDING_LIMIT_RESET` on
 each OpenRouter key, and per-user or per-cohort caps are still set OR-side with
@@ -674,7 +708,10 @@ Costs are per request, because the pool key's counter cannot attribute:
   `usage.cost`/`response.usage.cost` and `id`/`response.id`, so echoed caller
   JSON (decision probabilities, Responses schemas) cannot forge a cost; every
   chunk is forwarded first, and no text is buffered, stored or logged. A
-  request is charged only to the week and session it was admitted in.
+  request is charged only to the week and session it was admitted in (exact,
+  unlike keyed reads, because the cost is the request's own). A session open
+  at Monday 00:00 Pacific resets early: the new week's meter is a new object,
+  which starts empty with no session.
   A stream cut before its final chunk is priced by `GET /generation` with the
   pool key; still unknown, it is charged nothing.
 - Sealed: `cost_usd` from `X-Tinfoil-Usage-Metrics`, never the body. A stream
@@ -715,9 +752,10 @@ return `reason` or `granted_by` to the person. The 08:17 UTC cron marks expired
 rows first and independently of the other daily cleanups; reads also check
 `expires_at`. The same sweep deletes expired, unredeemed resets of emails with no
 `users` row once they expired more than 30 days ago. Account retirement deletes the rows and erases the meter object
-through the identity-free outbox (`allowance_object`, see `RETENTION.md`). Keyed
-settlement charges only the session and week a request was admitted in, so a
-request in flight at redemption lands on the emptied week, never a new session.
+through the identity-free outbox (`allowance_object`, see `RETENTION.md`). A
+reset keeps the week and closes the session, so a request admitted before
+redemption whose cost is read afterwards lands on the emptied week, never a new
+session (subject to "Keyed costs are not exactly attributed to windows" above).
 
 **What a rate limit is still for.** In a polling-based design, enforcement lags
 accounting. Exposure includes requests admitted during that lag and requests

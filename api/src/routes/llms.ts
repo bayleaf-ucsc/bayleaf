@@ -664,9 +664,16 @@ ${input.allowancesEnabled ? `Each account has one dollar allowance, shared by St
 with two meters: a 5-hour session that starts at your first request, and a week
 that resets Monday 00:00 Pacific time for all of campus. A request goes through
 while neither meter is used up; its actual provider price is charged after it
-ends, so cheaper models stretch the allowance further. Because the cost is known
-only afterwards, a meter can end over its limit, by as much as the requests that
-were already admitted cost. A few requests may run at once per account. The dollars are
+ends (standard models about 90 seconds later, Sealed a few seconds later), so
+cheaper models stretch the allowance further. Because the cost is known only
+afterwards, a meter can end over its limit, by as much as the requests that
+were already admitted cost. BayLeaf reads a running total of each provider key's
+spend, not a separate cost for each request, so a reading cannot always separate
+spend across a session's end or Monday 00:00 Pacific. BayLeaf then charges the
+whole change since the last reading to the session and week of the request it
+read for, skipping a session or week that has already ended: a small amount near a
+boundary can count in the neighboring window, or in neither, and is never
+counted twice. A few requests may run at once per account. The dollars are
 allowance units, not a bill, and their amounts may change. Read your meters with
 ${bt}GET /usage${bt} (${bt}meters${bt}) or on the [dashboard](https://api.bayleaf.dev/dashboard).
 Operators can grant expiring allowance resets, which only you can redeem, on the
@@ -712,7 +719,9 @@ If you are an agent building a demo:
 ${input.allowancesEnabled ? `- The network allowance is shared: IPv4 per address, IPv6 per /64, so users
   behind the same NAT share it. It has the same two dollar meters as an account
   (a 5-hour session from the first request, a week from Monday 00:00 Pacific) and
-  no resets. It covers Campus Pass inference through Sealed too; a successful Sealed
+  no resets. Any session still open at Monday 00:00 Pacific resets early with the
+  new week. Each request is charged its own cost when its response ends. The
+  allowance covers Campus Pass inference through Sealed too; a successful Sealed
   response whose cost BayLeaf cannot see (a stream, or one without ${bt}cost_usd${bt}) is
   charged a fixed estimate
   (${bt}estimated_usd${bt}). This endpoint does not assess Sealed readiness. Shared

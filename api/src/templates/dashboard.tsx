@@ -9,6 +9,7 @@ import type { TinfoilBillingUsage } from '../tinfoil';
 import { TemporaryInferenceTokens } from './grants';
 import { AllowanceResetsCard } from './resets';
 import type { MeterView } from '../allowances';
+import { usd } from './money';
 
 export interface ResetsView { available: number; expiries: string[]; meters: MeterView | null; covers: string }
 /** The account's dollar meters, present only with dollar allowances on (issue #194). */
@@ -80,8 +81,6 @@ const KeyCard: FC<{ hasKey: boolean }> = ({ hasKey }) => {
   );
 };
 
-const usd = (value: number) => `$${value.toFixed(2)}`;
-
 /**
  * The account's 5-hour session and weekly dollar meters (issue #194). Shown to
  * every keyed account while allowances are on, so the provider readings on the
@@ -113,7 +112,10 @@ const AllowanceCard: FC<AllowanceView> = ({ meters, covers, concurrency }) => (
         The week resets Monday 00:00 Pacific time
         (<time class="allowanceTime" id="allowanceWeekResets" datetime={meters.weekly.resets_at}>{meters.weekly.resets_at}</time>).
         Costs post after a response ends (standard models about 90 seconds later, Sealed a few seconds
-        later), so a meter can end over its limit by what requests already running or just finished cost.
+        later), so a meter can end over its limit by the cost of requests already running or just finished.
+        BayLeaf reads your key's running total rather than a separate cost for each request, so near a
+        session's end or Monday 00:00 Pacific a small amount can count in the neighboring session or week,
+        or in neither; it is never counted twice.
       </p>
     </> : (
       <p id="allowanceUnavailable">Your meters cannot be read right now. That does not mean your allowance is used up; reload to try again.</p>
