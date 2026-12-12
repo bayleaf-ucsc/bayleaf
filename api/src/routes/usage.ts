@@ -7,11 +7,12 @@ import { parseLimit } from '../utils/campusRpd';
 import { UsageResponseSchema } from '../schemas';
 import { requireScope } from '../grants';
 import { allowancesEnabled, inspectMeters } from '../allowances';
+import { resetSummary } from '../resets';
 
 export const usageRoutes = new OpenAPIHono<AppEnv>();
 usageRoutes.openapi(createRoute({ method:'get', path:'/', tags:['LLM'], operationId:'inspectUsage', middleware:[requireScope('usage.read')] as const,
   summary:'Inspect personal inference allowances without spending or provisioning',
-  description:'API keys, or app tokens with usage.read (the grantor\'s allowances). Budgets are shared across clients. USD and request counts are distinct. Null means unknown, not unlimited. Disabled backends are omitted. Provider failures are reported per budget. When BayLeaf dollar allowances are enabled, `meters` reports the account\'s 5-hour session and weekly meters, shared by standard and Sealed inference, and the Sealed request budget is reported with `enforced: false` because the meters replace it.',
+  description:'API keys, or app tokens with usage.read (the grantor\'s allowances). Budgets are shared across clients. USD and request counts are distinct. Null means unknown, not unlimited. Disabled backends are omitted. Provider failures are reported per budget. When BayLeaf dollar allowances are enabled, `meters` reports the account\'s 5-hour session and weekly meters, shared by standard and Sealed inference, `resets` counts the allowance resets the person can redeem on the API dashboard (never with a key or app token), and the Sealed request budget is reported with `enforced: false` because the meters replace it.',
   security:[{Bearer:[]}], responses:{
     200:{description:'Current account allowances',content:{'application/json':{schema:UsageResponseSchema}}},
     401:{description:'API key required'},403:{description:'API key required'},
@@ -54,7 +55,8 @@ usageRoutes.openapi(createRoute({ method:'get', path:'/', tags:['LLM'], operatio
     // Keyed Sealed requests draw on the meters and no longer count toward the
     // daily request limit. Kept, not dropped, for clients that read the entry.
     for (const budget of budgets) if (budget.provider==='sealed') budget.enforced=false;
-    return c.json({observed_at:date.toISOString(),budgets,meters:await inspectMeters(c.env,row.email)});
+    const [meters,resets] = await Promise.all([inspectMeters(c.env,row.email),resetSummary(c.env,row.email)]);
+    return c.json({observed_at:date.toISOString(),budgets,meters,resets});
   }
   return c.json({observed_at:date.toISOString(),budgets});
 });

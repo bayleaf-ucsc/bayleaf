@@ -12,8 +12,9 @@ import { getActiveRow, resolveOrKeyInfo } from '../provision';
 import { lookupOwnedV2Sandbox, type SandboxInfo } from '../daytona';
 import { getAccountRow } from '../sandboxCredentials';
 import { LandingPage, type CampusMeters, type CampusUsage } from '../templates/landing';
-import { allowancesEnabled, inspectCampusMeters } from '../allowances';
-import { DashboardPage, type AltBackendUsage } from '../templates/dashboard';
+import { allowancesEnabled, inspectCampusMeters, inspectMeters } from '../allowances';
+import { activeResetExpiries, resetSummary } from '../resets';
+import { DashboardPage, type AltBackendUsage, type ResetsView } from '../templates/dashboard';
 import { renderPage } from '../templates/layout';
 import { ALT_BACKENDS, isBackendEnabled } from '../constants';
 import { isSealedEnabled } from './sealed';
@@ -131,5 +132,14 @@ dashboardRoutes.get('/dashboard', async (c) => {
     month: sealedMonth,
   } : undefined;
 
-  return renderPage(c, <DashboardPage session={session} row={row} orKey={orKey} recommendedModel={c.env.RECOMMENDED_MODEL} sandboxInfo={sandboxInfo} gwsEnabled={gwsEnabled} sealedEnabled={sealedEnabled} sealedUsage={sealedUsage} grantsEnabled={c.env.GRANTS_ENABLED === 'true'} grantMaxSeconds={maxGrantSeconds(c.env)} inboxesEnabled={c.env.INBOXES_ENABLED === 'true' && !!c.env.INBOXES} roomsEnabled={c.env.ROOMS_ENABLED === 'true' && !!c.env.ROOMS} sealedRecommendedModel={c.env.SEALED_RECOMMENDED_MODEL} altBackendUsage={altBackendUsage} />);
+  // Allowance resets: a card only for someone holding one (counts and dates, never reasons).
+  let resets: ResetsView | undefined;
+  if (allowancesEnabled(c.env)) {
+    const [summary, expiries] = await Promise.all([resetSummary(c.env, session.email), activeResetExpiries(c.env, session.email)]);
+    if (summary && summary.available > 0 && expiries) resets = { available: summary.available, expiries,
+      meters: await inspectMeters(c.env, session.email),
+      covers: sealedEnabled ? 'standard and Sealed inference' : 'standard inference' };
+  }
+
+  return renderPage(c, <DashboardPage resets={resets} session={session} row={row} orKey={orKey} recommendedModel={c.env.RECOMMENDED_MODEL} sandboxInfo={sandboxInfo} gwsEnabled={gwsEnabled} sealedEnabled={sealedEnabled} sealedUsage={sealedUsage} grantsEnabled={c.env.GRANTS_ENABLED === 'true'} grantMaxSeconds={maxGrantSeconds(c.env)} inboxesEnabled={c.env.INBOXES_ENABLED === 'true' && !!c.env.INBOXES} roomsEnabled={c.env.ROOMS_ENABLED === 'true' && !!c.env.ROOMS} sealedRecommendedModel={c.env.SEALED_RECOMMENDED_MODEL} altBackendUsage={altBackendUsage} />);
 });

@@ -979,7 +979,8 @@ try {
     holds.shift()(); await sunday.text();
     await sleep(150);
     m = await meters(OWNER);
-    assert.deepEqual([m.weekly.used, m.session.used], [0.5, 0.5], 'the new week is not charged the old week\'s request');
+    // The admitting session is still open across Monday 00:00, so it is charged; the new week is not.
+    assert.deepEqual([m.weekly.used, m.session.used], [0.5, 2.5], 'the new week is not charged the old week\'s request');
     // The cursor still moved: the next settlement debits only its own cost.
     nextCost = 0.125;
     await ok(await chat(OWNER));

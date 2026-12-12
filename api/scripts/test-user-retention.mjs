@@ -10,8 +10,26 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const now = Date.parse('2026-10-19T12:34:56Z')/1000;
 const bundle = await build({absWorkingDir:root,stdin:{resolveDir:root,contents:`
   import { cleanupInactiveUsers, cleanupRetiredRooms, retireInactiveUser, accountCutoff } from './src/userRetention';
+  import { AccountAllowance as Meter } from './src/allowances';
+  // Harness views of an account's meter object: seed it, read it, make its erase fail.
+  export class AccountAllowance extends Meter {
+    async fetch(req) {
+      const path = new URL(req.url).pathname;
+      if (path === '/__seed') { await this.state.storage.put('state', await req.json()); return new Response('ok'); }
+      if (path === '/__fail') { await this.state.storage.put('fail-wipe', true); return new Response('ok'); }
+      if (path === '/__heal') { await this.state.storage.delete('fail-wipe'); return new Response('ok'); }
+      if (path === '/__read') return Response.json({ keys: [...(await this.state.storage.list()).keys()] });
+      if ((await req.clone().json()).op === 'wipe' && await this.state.storage.get('fail-wipe')) return new Response('unavailable', { status: 503 });
+      return super.fetch(req);
+    }
+  }
   export default {async fetch(req,env) {
-    const {mode,now,user,rooms} = await req.json();
+    const {mode,now,user,rooms,meter,op,state} = await req.json();
+    if(meter) {
+      const ns = env.ACCOUNT_ALLOWANCES;
+      const res = await ns.get(ns.idFromName(meter)).fetch('https://meter/__'+op,{method:'POST',body:JSON.stringify(state ?? null)});
+      return op === 'read' ? res : Response.json({id: ns.idFromName(meter).toString()});
+    }
     if(rooms) {
       const retireOwner = rooms==='hang' ? () => new Promise(() => {}) : async () => ({retired:true});
       return Response.json(await cleanupRetiredRooms({...env,ROOMS:{retireOwner}},now,50));
@@ -26,6 +44,7 @@ const bundle = await build({absWorkingDir:root,stdin:{resolveDir:root,contents:`
 let providerCalls = [], failTinfoil = true;
 const mf = new Miniflare(convertV4MiniflareOptions({modules:true,script:bundle.outputFiles[0].text,
   compatibilityDate:'2026-08-01',d1Databases:['DB'],
+  durableObjects:{ACCOUNT_ALLOWANCES:{className:'AccountAllowance',useSQLite:true}},
   bindings:{OPENROUTER_PROVISIONING_KEY:'synthetic-or-admin',TINFOIL_ADMIN_KEY:'synthetic-tf-admin'},
   outboundService: async req => {
     providerCalls.push({url:req.url,method:req.method});
@@ -82,6 +101,15 @@ try {
   await db.prepare('INSERT INTO inference_grants(id,owner_email,owner_token_hash,models_json,expires_at,created_at) VALUES (?,?,?,?,?,?)')
     .bind('grant',expired,'digest','["openrouter:test/model"]',old,old).run();
   await db.prepare('INSERT INTO preview_owners VALUES (?,?)').bind(expired,'permanent-reservation').run();
+  // Allowance resets (redeemed, expired, active) and the account's meter object go with the account.
+  for (const [id,redeemed,expiredAt] of [['r1',old+10,null],['r2',null,old+20],['r3',null,null]])
+    await db.prepare(`INSERT INTO quota_resets(id,email,granted_by,reason,granted_at,expires_at,redeemed_at,expired_at)
+      VALUES (?,?,?,?,?,?,?,?)`).bind(id,expired,'operator','synthetic reason',old,now+86400,redeemed,expiredAt).run();
+  await db.prepare(`INSERT INTO quota_resets(id,email,granted_by,granted_at,expires_at) VALUES ('kept',?,'operator',?,?)`)
+    .bind(held,old,now+86400).run();
+  const meter = async (email,op,state) => request({meter:email,op,state});
+  const {id:expiredMeter} = await meter(expired,'seed',{session:{start:null,usd:0},week:{id:'2026-10-19',usd:3},leases:{},cursors:{h:1}});
+  await meter(expired,'fail');
   let report=await request({mode:'disabled'});
   assert.equal(report.mode,'disabled');
   report=await request({mode:'dry-run'});
@@ -125,9 +153,14 @@ try {
   assert.equal(await query('SELECT * FROM inference_grants WHERE owner_email=?',expired),null);
   assert.equal(await query('SELECT * FROM service_sessions WHERE email=?',expired),null);
   assert.ok(await query('SELECT * FROM preview_owners WHERE email=?',expired),'origin reservations survive');
-  const outbox=await query('SELECT * FROM user_retention_outbox');
+  assert.equal((await query('SELECT count(*) AS n FROM quota_resets WHERE email=?',expired)).n,0,'reset ledger deleted with the account');
+  assert.equal((await query('SELECT count(*) AS n FROM quota_resets WHERE email=?',held)).n,1,'held account keeps its resets');
+  const outbox=await query('SELECT * FROM user_retention_outbox WHERE allowance_object=?',expiredMeter);
+  assert.ok(outbox,'a failed meter erase is retried from the outbox, by opaque object id');
+  assert.match(outbox.allowance_object,/^[0-9a-f]{64}$/);
   assert.equal(outbox.or_key_hash,null,'confirmed provider removal scrubbed immediately');
   assert.equal(outbox.tinfoil_key,'tk_old-tinfoil');
+  assert.ok((await meter(expired,'read')).keys.includes('state'),'meter survives a failed erase');
   assert.ok(!JSON.stringify(outbox).includes(expired),'outbox holds no account identity');
   const calls=providerCalls.length;
   report=await request({mode:'dry-run'});
@@ -138,10 +171,12 @@ try {
   await db.prepare('UPDATE user_keys SET account_generation=? WHERE email=?').bind(crypto.randomUUID(),expired).run();
   await db.prepare('UPDATE user_keys SET or_key_hash=?,tinfoil_key=? WHERE email=?').bind('new-or','tk_new',expired).run();
   failTinfoil=false;
+  await meter(expired,'heal');
   report=await request({mode:'delete'});
   assert.equal(report.retired,0);
   assert.equal(report.providerPending,0);
-  assert.equal(report.outboxCompleted,1);
+  assert.equal(report.outboxCompleted,1,'the outbox row completes once the meter object is erased');
+  assert.deepEqual((await meter(expired,'read')).keys,[],'meter object erased');
   assert.equal((await query('SELECT count(*) AS n FROM inbox_retirements')).n,1,'provider completion must not erase recovery ledger');
   assert.equal((await query('SELECT count(*) AS n FROM room_retirements')).n,1,'nor the rooms ledger');
   assert.equal((await query('SELECT tinfoil_key FROM user_keys WHERE email=?',expired)).tinfoil_key,'tk_new');
@@ -155,7 +190,7 @@ try {
   assert.ok(Date.now()-started<5000,'hung retireOwner does not block the job');
   assert.equal((await query('SELECT count(*) AS n FROM room_retirements WHERE fenced_at IS NULL')).n,2);
   assert.equal(await request({rooms:'ok'}),0,'next run fences both');
-  console.log('PASS account retention: timestamps, cutoff, exemptions, sandbox/session dependencies, atomic fresh checks, dry-run, provider outbox retries, hung Rooms RPC and returning identities');
+  console.log('PASS account retention: timestamps, cutoff, exemptions, sandbox/session dependencies, atomic fresh checks, dry-run, provider outbox retries, reset ledger and meter erase, hung Rooms RPC and returning identities');
 } finally {await mf.dispose();}
 
 const unit=await build({absWorkingDir:root,entryPoints:['src/userRetention.ts'],bundle:true,write:false,format:'esm'});

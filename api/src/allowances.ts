@@ -158,22 +158,27 @@ type Op =
    * was admitted in (`week`, `sessionStart`); `estimated` marks a fixed estimate.
    */
   | { op: 'debit'; now: number; usd: number; estimated: boolean; week: string; sessionStart: number | null }
-  | { op: 'inspect'; now: number };
+  | { op: 'inspect'; now: number }
+  /** Empty both meters (a redeemed allowance reset); refused when both are already $0. */
+  | { op: 'reset'; now: number }
+  /** Erase the whole object (account retirement). */
+  | { op: 'wipe' };
 
 /** The week and session (start, or null) a request was admitted in. */
 interface Admitted { week: string; sessionStart: number | null }
 
 /**
- * Add a debit to the windows a request was admitted in: the admission week if
- * it is still the stored week, and the admitting session only while it is
- * still the open one. A later week or session is never charged.
+ * Add a debit to the windows a request was admitted in, each on its own: the
+ * admission week if it is still the stored week, and the admitting session
+ * while it is still the open one (a session can outlive Monday 00:00). A later
+ * week or session is never charged. Returns what the week was charged.
  */
 function charge(s: MeterState, now: number, usd: number, admitted: Admitted) {
-  if (s.week.id !== admitted.week) return 0;
-  s.week.usd = round(s.week.usd + usd);
   const { sessionStart } = admitted;
   if (sessionStart !== null && s.session.start === sessionStart && now < sessionStart + SESSION_MS)
     s.session.usd = round(s.session.usd + usd);
+  if (s.week.id !== admitted.week) return 0;
+  s.week.usd = round(s.week.usd + usd);
   return usd;
 }
 
@@ -224,7 +229,25 @@ export class AccountAllowance {
       roll(s, body.now);
       return Response.json({ session: s.session, week: s.week, in_flight: Object.keys(s.leases).length });
     }
+    if (body.op === 'wipe') {
+      await this.state.storage.deleteAlarm();
+      await this.state.storage.deleteAll();
+      return Response.json({ ok: true });
+    }
     const s = stored ?? emptyState('now' in body ? body.now : 0);
+    if (body.op === 'reset') {
+      // Roll first, so a session or week that already ended cannot make a
+      // reset look useful. Both meters at $0: nothing to empty, nothing written.
+      roll(s, body.now);
+      if (s.session.usd === 0 && s.week.usd === 0) return Response.json({ empty: true });
+      // Leases and cursors stay: requests in flight keep their slots, and each
+      // key's settlement still debits only spend after its last reading. Such
+      // a request is charged to this week (its admitting session is gone).
+      s.session = { start: null, usd: 0 };
+      s.week = { id: s.week.id, usd: 0 };
+      await this.state.storage.put('state', s);
+      return Response.json({ session: s.session, week: s.week });
+    }
     if (body.op === 'admit') {
       const { now, limits } = body;
       const changed = roll(s, now) || !stored;
@@ -282,19 +305,25 @@ export class AccountAllowance {
       // Monday 00:00 or after its session closed must not be charged to the
       // windows that replaced them. A settle-before-delete has no admission
       // and charges the current windows (a settlement never opens a session).
-      if (!body.admitted) roll(s, now);
+      //
+      // The counter is per key, not per request: a settlement also picks up
+      // spend of other requests on the key that posted before its read, and
+      // charges it to its own windows. The concurrency limit bounds that.
+      // Nothing to charge once the object is gone (account retirement).
+      if (!stored && body.admitted) return Response.json({ debit: 0 });
+      const changed = !body.admitted && roll(s, now);
       const admitted = body.admitted ?? { week: s.week.id, sessionStart: s.session.start };
-      let debit = 0;
+      let debit = 0, moved = false;
       if (reading !== null) {
         const cursor = s.cursors[keyHash];
-        if (cursor === undefined) this.setCursor(s, keyHash, reading);
+        if (cursor === undefined) { this.setCursor(s, keyHash, reading); moved = true; }
         else if (reading > cursor) {
           // The cursor moves whatever is charged: spend is never debited twice.
-          this.setCursor(s, keyHash, reading);
+          this.setCursor(s, keyHash, reading); moved = true;
           debit = charge(s, now, (reading - cursor) / (perUsd > 0 ? perUsd : 1), admitted);
         }
       }
-      await this.state.storage.put('state', s);
+      if (changed || moved || !stored) await this.state.storage.put('state', s);
       return Response.json({ debit });
     }
     return Response.json({ error: 'unknown op' }, { status: 400 });
@@ -537,6 +566,42 @@ export async function inspectMeters(env: Bindings, email: string) {
 }
 
 type Inspected = { session: MeterState['session']; week: MeterState['week'] };
+
+/**
+ * Empty both of an account's meters for a redeemed allowance reset (see
+ * `resets.ts`). `empty`: both were already $0, and nothing changed. Null when
+ * the meters are unavailable; the reset may or may not have applied.
+ */
+export async function resetMeters(env: Bindings, email: string) {
+  const limits = parseLimits(env);
+  if (!limits || !env.ACCOUNT_ALLOWANCES) return null;
+  const s = await call<Inspected | { empty: true }>(env, email, { op: 'reset', now: Date.now() });
+  if (!s) return null;
+  return 'empty' in s ? { empty: true as const } : { empty: false as const, meters: meterView(s, limits) };
+}
+
+/**
+ * The opaque id of an account's meter object, which account retirement keeps
+ * in its identity-free outbox instead of the email. Null without the binding.
+ */
+export function allowanceObjectId(env: Bindings, email: string): string | null {
+  return env.ACCOUNT_ALLOWANCES?.idFromName(email).toString() ?? null;
+}
+
+/** Erase a meter object by its opaque id (account retirement). True once confirmed. */
+export async function wipeAllowanceObject(env: Bindings, id: string): Promise<boolean> {
+  try {
+    const ns = env.ACCOUNT_ALLOWANCES;
+    if (!ns) return false;
+    const res = await ns.get(ns.idFromString(id)).fetch('https://allowance/', {
+      method: 'POST', body: JSON.stringify({ op: 'wipe' } satisfies Op), signal: AbortSignal.timeout(8000) });
+    await res.body?.cancel();
+    return res.ok;
+  } catch { return false; }
+}
+
+/** The `/usage` and `/campus-pass` shape of a session and weekly meter pair. */
+export type MeterView = ReturnType<typeof meterView>;
 
 function meterView(s: Inspected, limits: Limits) {
   const status = (used: number, limit: number) => used >= limit ? 'exhausted' as const : 'ok' as const;

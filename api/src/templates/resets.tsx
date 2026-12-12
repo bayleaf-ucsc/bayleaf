@@ -1,0 +1,62 @@
+import type { FC } from 'hono/jsx';
+import { cardStyle } from './layout';
+import type { MeterView } from '../allowances';
+
+const usd = (value: number) => `$${value.toFixed(2)}`;
+
+/**
+ * Allowance resets (issue #194, part 4): shown only to someone holding at
+ * least one. Counts and expiry dates only: who granted a reset and why stay
+ * with operators. Redeeming posts to the session-only `/dashboard/resets/redeem`
+ * (routes/resets.ts), which uses the soonest-expiring reset.
+ */
+export const AllowanceResetsCard: FC<{ available: number; expiries: string[]; meters: MeterView | null; covers: string }> =
+  ({ available, expiries, meters, covers }) => {
+  const empty = !!meters && meters.session.used === 0 && meters.weekly.used === 0;
+  return (
+    <section id="allowance-resets" class={cardStyle}>
+      <style>{`
+        #allowance-resets ul { padding-left: 1.25rem; }
+        #allowance-resets button { font: inherit; padding: .4rem .75rem; cursor: pointer; border: 1px solid #003c6c; border-radius: 4px; background: #003c6c; color: white; }
+        #allowance-resets button:disabled { opacity: .6; cursor: default; }
+      `}</style>
+      <h2>Allowance resets</h2>
+      <p id="reset-count">You have {available} allowance {available === 1 ? 'reset' : 'resets'}.</p>
+      <p>Redeeming one empties both your 5-hour session meter and your weekly meter for {covers}, right away.
+        It uses the reset that expires soonest. Requests still running when you redeem are charged to the emptied week.</p>
+      {meters && <p id="reset-meters">Now: session {usd(meters.session.used)} of {usd(meters.session.limit)},
+        week {usd(meters.weekly.used)} of {usd(meters.weekly.limit)}.</p>}
+      <ul id="reset-expiries" aria-label="Your allowance resets">
+        {expiries.map(at => <li>Expires <time datetime={at}>{at}</time></li>)}
+      </ul>
+      <p><button type="button" id="reset-redeem" disabled={empty}>Redeem a reset</button></p>
+      <p id="reset-status" role="status">{empty ? 'Both meters are already at $0.00. Keep your reset for when you need it.' : ''}</p>
+      <script dangerouslySetInnerHTML={{ __html: `
+(() => {
+  const when = iso => new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+  for (const t of document.querySelectorAll('#reset-expiries time')) t.textContent = when(t.dateTime);
+  const button = document.getElementById('reset-redeem'), status = document.getElementById('reset-status');
+  const money = n => '$' + n.toFixed(2);
+  button.onclick = async () => {
+    if (!confirm('Redeem one allowance reset now? It empties both your 5-hour session meter and your weekly meter. This cannot be undone.')) return;
+    button.disabled = true; status.textContent = 'Redeeming...';
+    try {
+      const response = await fetch('/dashboard/resets/redeem', { method: 'POST', headers: { 'X-BayLeaf-Action': 'allowance-reset' } });
+      const body = await response.json();
+      if (!response.ok) { status.textContent = body.message || 'Could not redeem a reset.'; button.disabled = false; return; }
+      const left = body.resets ? body.resets.available : null;
+      if (body.expiries) document.getElementById('reset-expiries').replaceChildren(...body.expiries.map(at => {
+        const item = document.createElement('li'), time = document.createElement('time');
+        time.dateTime = at; time.textContent = when(at); item.append('Expires ', time); return item;
+      }));
+      if (left !== null) document.getElementById('reset-count').textContent = 'You have ' + left + ' allowance ' + (left === 1 ? 'reset' : 'resets') + '.';
+      const m = body.meters, line = document.getElementById('reset-meters');
+      if (line) line.textContent = 'Now: session ' + money(m.session.used) + ' of ' + money(m.session.limit) + ', week ' + money(m.weekly.used) + ' of ' + money(m.weekly.limit) + '.';
+      status.textContent = 'Reset redeemed. Both meters are empty. ' + (left === 0 ? 'No resets remain.' : left === null ? '' : left + ' remaining.');
+    } catch { status.textContent = 'Could not reach BayLeaf. Reload the page to see whether the reset was used.'; button.disabled = false; }
+  };
+})();
+` }} />
+    </section>
+  );
+};

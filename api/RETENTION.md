@@ -242,6 +242,29 @@ email will be sent for this change, by operator decision. Enabling live mode is
 not evidence of a completed scheduled run.
 Run `npm run test:user-retention` for synthetic D1/provider failure and race checks.
 
+### Dollar allowances and resets (issue #194, migration 0025, local revision)
+
+With allowances on, each account has one `AccountAllowance` Durable Object
+(named by email): current session and week dollars and start times, in-flight
+lease ids, and a SHA-256 of each provider key with its last spend reading. No
+history and no content. `quota_resets` in D1 records allowance resets granted by
+operators (`scripts/grant-resets.mjs`): email, grantor label, operator-only
+reason, and grant, expiry, redemption and expiry-marking times. A daily sweep at
+08:17 UTC marks unredeemed resets past their expiry. The rows are kept as the
+audit log while the account exists; `/usage` and the dashboard show only counts
+and expiry dates, never the grantor or reason.
+
+Account retirement deletes the person's `quota_resets` rows in the retirement
+transaction and erases their meter object. The object cannot join that
+transaction, so the outbox row also records the object's opaque id
+(`allowance_object`, 64 hex characters; never the email) and the daily run
+retries the erase until it is confirmed, like a provider key. Anyone with deploy
+access could recompute that id for a guessed email, as for the object itself. An
+account re-created at the same email before the erase completes loses its meter
+readings, which only errs in the person's favor. Resets granted to an email that
+never signs in are not reached by account retirement (there is no account); they
+stay expired in the ledger until an operator removes them.
+
 ### Inbox retirement hardening (deployed 2026-10-21 UTC)
 
 Migration `0019_inbox_retirement.sql` adds a separate permanent retirement ledger:
