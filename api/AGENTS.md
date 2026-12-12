@@ -268,7 +268,8 @@ since its cursor to the windows of the first due entry applied to that read
 (attribution is per read, not per request). Reads for one key and admission ending
 within 10 s share one read. Meters therefore trail OpenRouter spend by about
 90 s, and a request's cost lands without a further request. A failed read is
-not retried; the key's next read catches up.
+retried after 30 s, doubling, until 30 minutes after it came due, then dropped
+(the key's next read catches up).
 
 **Keyed costs are not exactly attributed to windows.** The only keyed record is
 a lifetime counter per provider key (OpenRouter `usage`, Tinfoil `time=all`),
@@ -285,7 +286,8 @@ ways:
 - Read crossing Monday 00:00: a read due after Monday 00:00 for a Sunday request
   charges the old week if the account has not rolled yet (the next admission
   then replaces that week) or drops the week's share if it has. Up to about 90 s
-  of Sunday spend can go uncounted, and a Monday request whose cost posts before
+  of Sunday spend can go uncounted (up to 30 minutes while OpenRouter reads
+  fail and are retried, since the retry keeps its Sunday windows), and a Monday request whose cost posts before
   that read can miss the new week's meter too.
 
 The same holds at a session's end and for keyed
@@ -324,6 +326,29 @@ weekly cap until changed by hand.
 above with its re-enable rule once it merges (after flag off then on, an
 account's keys take a fresh starting reading). -->
 
+
+**Crash safety (migration 0026; apply it before deploying the Worker).** A
+pending read and its alarm are written together, and every write rearms the
+alarm, so a lost alarm is repaired by the account's next request. Reads that ran
+late, were retried, were skipped or failed are counted per UTC day, without
+identity, in D1 `allowance_settlements` (see `RETENTION.md`). A key the provider
+no longer has (OpenRouter `/auth/key` 401 confirmed by the management API's 404,
+or Tinfoil billing 404) is healed at admission before its baseline, at most once
+per replacement key; the replacement is baselined fail-closed. Meters carry the
+account generation: a re-created account at the same email neither inherits them
+nor loses its own to the old account's erase. Reset redemptions carry a claim id
+and a meter-side receipt that applies at most once; interrupted claims are
+settled at the person's next redemption and by the daily cron. **Re-enable
+rule:** any Worker of this version or later that sees `ALLOWANCES_ENABLED` off
+records the time in D1 `allowance_epoch`; once the flag is back on, each
+account's first admission drops its cursors and pending reads and takes fresh
+baselines, so spend made while metering was off is never charged. Roll back by
+setting the flag off on this version or later, not by deploying an older version
+(which records no epoch). Re-enabling within about 90 s of the last flag-off
+traffic can still baseline a key before OpenRouter posts that traffic's cost,
+which is then charged. `npm run test:allowances`, `test:resets` and
+`test:user-retention` hold the fault-injection checks; `KEEP_GOING=1` reports
+every check instead of stopping at the first failure.
 
 `createKey()` still stamps `SPENDING_LIMIT_DOLLARS`/`SPENDING_LIMIT_RESET` on
 each OpenRouter key, and per-user or per-cohort caps are still set OR-side with

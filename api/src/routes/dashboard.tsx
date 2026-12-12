@@ -138,7 +138,7 @@ dashboardRoutes.get('/dashboard', async (c) => {
   let allowance: AllowanceView | undefined;
   if (allowancesEnabled(c.env)) {
     const [summary, expiries, meters] = await Promise.all([resetSummary(c.env, session.email),
-      activeResetExpiries(c.env, session.email), inspectMeters(c.env, session.email)]);
+      activeResetExpiries(c.env, session.email), account ? inspectMeters(c.env, session.email, account.account_generation) : null]);
     const concurrency = Number(c.env.INFERENCE_CONCURRENCY);
     // Only for an account that can spend (an API key or a sandbox credential).
     if (account) allowance = { meters, covers: sealedEnabled ? 'Standard and Sealed inference' : 'Standard inference',

@@ -55,7 +55,8 @@ import { previewRoutes, handlePreviewHost, cleanupPreviews } from './routes/prev
 import { inboxRoutes } from './routes/inboxes';
 import { roomRoutes, roomDashboardRoutes } from './routes/rooms';
 import { resetDashboardRoutes } from './routes/resets';
-import { expireQuotaResets } from './resets';
+import { expireQuotaResets, reconcileResetClaims } from './resets';
+import { noteAllowancesOff, pruneSettlementCounts } from './allowances';
 import { diagnosticRoutes } from './routes/diagnostics';
 export { PreviewConnections } from './routes/previews';
 import { RecommendedModelResponseSchema, HealthResponseSchema } from './schemas';
@@ -306,6 +307,8 @@ export default {
   fetch: app.fetch,
   scheduled: async (event: ScheduledController, env: AppEnv['Bindings'] & TelemetryBindings, ctx?: ExecutionContext) => {
     await cleanupServiceSessions(env);
+    // With allowances off, keep the flag-off epoch fresh even without keyed traffic.
+    await noteAllowancesOff(env);
     if (env.SANDBOX_MIGRATION_READONLY !== 'true') await cleanupSandboxCredentials(env);
     if (event.cron === SANDBOX_REAPER_CRON) {
       // First and on its own: neither cleanup below can skip it, nor it them.
@@ -313,6 +316,11 @@ export default {
       try {
         console.info('Allowance resets', await expireQuotaResets(env, Number.isFinite(event.scheduledTime) ? event.scheduledTime : Date.now()));
       } catch { console.error('Allowance reset expiry failed'); } // Counts only, never identities.
+      try {
+        const at = Number.isFinite(event.scheduledTime) ? event.scheduledTime : Date.now();
+        console.info('Allowance reset claims', await reconcileResetClaims(env, at));
+        console.info('Allowance settlement counts pruned', await pruneSettlementCounts(env, at));
+      } catch { console.error('Allowance reconciliation failed'); }
       try {
         if (env.SANDBOX_MIGRATION_READONLY !== 'true') {
           const sandboxStartedAt = new Date().toISOString();

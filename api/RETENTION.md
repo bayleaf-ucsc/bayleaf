@@ -287,9 +287,24 @@ lease ids (each expiring after 15 minutes), and a SHA-256 of each provider key
 with its last lifetime spend reading (at most eight per backend; superseded keys
 age out). For about 90 seconds after a keyed OpenRouter request ends it also
 holds a pending read: the account email (to look up the current key in D1 when
-the alarm fires), the key's SHA-256, when to read and the admitting session and
-week, deleted once read. No history and no content: a new session or week
-overwrites the old.
+the alarm fires), the key's SHA-256, when to read, the admitting session and
+week, and the account generation, deleted once read. A read that fails is
+retried with backoff until 30 minutes after it first came due, then dropped, so
+a pending read lasts at most about 32 minutes. The object also records the
+account generation it belongs to (`user_keys.account_generation`), the flag-off
+epoch it last acknowledged (a timestamp), up to four SHA-256s of keys minted to
+heal a key found missing at baseline, and up to 64 reset receipts (a redemption's
+random claim id, time and whether it applied), each deleted at the account's
+first request after 35 days (or with the object). No history and
+no content: a new session or week overwrites the old.
+
+`allowance_settlements` in D1 holds anonymous daily counts of deferred reads that
+ran more than a minute late (`overdue`), were retried, were skipped (nothing to
+read, no room, or metering was off) or failed at their deadline: the UTC day, the
+outcome and a count, never an email, key hash or request id. The daily cron
+deletes days older than 90. `allowance_epoch` holds one timestamp, the latest
+time a Worker saw `ALLOWANCES_ENABLED` off. Operators read the counts with
+`wrangler d1 execute bayleaf-keys --remote --command "SELECT * FROM allowance_settlements ORDER BY day DESC"`.
 The object lasts as long as the account. The class is SQLite-backed, so Cloudflare
 keeps point-in-time recovery history of its storage for 30 days.
 
@@ -305,8 +320,11 @@ Campus Pass has no resets.
 
 `quota_resets` in D1 records allowance resets granted by
 operators (`scripts/grant-resets.mjs`): email, grantor label, operator-only
-reason, and grant, expiry, redemption and expiry-marking times. A daily sweep at
-08:17 UTC marks unredeemed resets past their expiry. The rows are kept as the
+reason, grant, expiry, redemption and expiry-marking times, and a redemption's
+random claim id and the time its meters were confirmed emptied (migration 0026).
+A daily sweep at 08:17 UTC marks unredeemed resets past their expiry and settles
+redemptions left unconfirmed by an interrupted request: confirmed ones are marked,
+the rest are voided at the meter object and returned to the person. The rows are kept as the
 audit log while the account exists; `/usage` and the dashboard show only counts
 and expiry dates, never the grantor or reason.
 
@@ -315,9 +333,12 @@ transaction and erases their meter object. The object cannot join that
 transaction, so the outbox row also records the object's opaque id
 (`allowance_object`, 64 hex characters; never the email) and the daily run
 retries the erase until it is confirmed, like a provider key. Anyone with deploy
-access could recompute that id for a guessed email, as for the object itself. An
-account re-created at the same email before the erase completes loses its meter
-readings, which only errs in the person's favor. Resets granted to an email that
+access could recompute that id for a guessed email, as for the object itself. The
+outbox also records the retired account generation (`allowance_generation`), and
+the erase applies only to meters of that generation (or meters stored before
+generations were recorded): an account re-created at the same email before the
+erase completes keeps its own meters, and never inherits the old ones, which its
+first request replaces. Resets granted to an email that
 has no account (it never signed in) are not reached by account retirement, so the
 daily sweep deletes them once they have expired unredeemed for more than 30 days.
 Rows of existing accounts are kept until retirement. A redeemed reset always
@@ -645,7 +666,9 @@ platform-log or provider retention schedules.
 | Sealed prompts and completions | Not stored, not logged, and not decryptable by BayLeaf (attested E2EE) | — |
 | Plaintext model-policy verdicts | Cloudflare `MODEL_STATUS` KV | 24 hours for positive and definite-negative; unknown is not stored |
 | Directory lookup counters (hashed account + date, count only) | Cloudflare `CAMPUS_RPD` KV | 36 hours |
-| Account allowance meters (current session and week dollars, lease ids, hashed provider-key spend readings; for about 90 s after a standard request, a pending read naming the account email) | Cloudflare Durable Object `AccountAllowance`, one per account | Life of the account; erased at account retirement; 30-day platform recovery history |
+| Account allowance meters (current session and week dollars, lease ids, hashed provider-key spend readings, account generation, flag-off epoch, reset receipts; for about 90 s after a standard request, up to about 32 min while its read is retried, a pending read naming the account email) | Cloudflare Durable Object `AccountAllowance`, one per account | Life of the account (reset receipts 35 days); erased at account retirement unless a later account at the same email owns it; 30-day platform recovery history |
+| Settlement outcome counts (UTC day, outcome, count; no identity) | Cloudflare D1 `allowance_settlements` | 90 days |
+| Flag-off epoch (one timestamp) | Cloudflare D1 `allowance_epoch` | Overwritten while allowances are off; kept |
 | Campus Pass allowance meters (current windows only, named by a weekly-rotating keyed hash of the address) | Cloudflare Durable Object `AccountAllowance`, one per address per week | Until an hour after the week ends; 30-day platform recovery history |
 | Allowance reset ledger (email, grantor label, operator-only reason, timestamps) | Cloudflare D1 `quota_resets` | Life of the account, deleted at account retirement; for an email with no account, deleted once expired unredeemed for more than 30 days |
 | User identity/activity and credentials (D1) | Cloudflare D1 | Daily eligibility after 18 calendar months of user inactivity, subject to known timestamps, exemptions/holds and resource dependencies; provider revocations retried |
