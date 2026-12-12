@@ -85,7 +85,7 @@ export const CampusPassResponseSchema = z.object({
     status: z.enum(['available', 'unavailable', 'unknown']),
     checked_at: z.iso.datetime().nullable(),
   }).describe('Combined pool-key and account-credit assessment. Provider metadata is cached for up to 15 seconds per Worker isolate; no dollar values are disclosed.'),
-  meters: AllowanceMetersSchema.nullable().optional().describe('Present only when BayLeaf dollar allowances are enabled: this network address\'s 5-hour session and weekly meters for Campus Pass standard and Sealed inference, the same shape as `/usage`. IPv4 per address, IPv6 per /64; a new meter starts each Monday 00:00 Pacific. Null off-campus or when unavailable. Costs are charged after each response ends, so meters may trail by a few seconds and can exceed their limit.'),
+  meters: AllowanceMetersSchema.nullable().optional().describe('Present only when BayLeaf dollar allowances are enabled: this network address\'s 5-hour session and weekly meters for Campus Pass standard and Sealed inference, the same shape as `/usage`. IPv4 per address, IPv6 per /64; a new meter starts each Monday 00:00 Pacific, so a session still open then resets early. Null off-campus or when unavailable. Each request is charged its own cost as its response ends, so meters can exceed their limit by the cost of requests already running.'),
   estimated_usd: z.number().nonnegative().nullable().optional().describe('Present with `meters`: the part of this week\'s use charged as a fixed estimate (Sealed streams, whose cost BayLeaf cannot see) rather than a reported cost. Null when meters are unavailable.'),
 }).openapi('CampusPassResponse');
 
@@ -99,7 +99,7 @@ export const UsageResponseSchema = z.object({
     resets_at: z.iso.datetime().nullable(),
     enforced: z.boolean().optional().describe('Present only when dollar allowances are enabled. False on a budget the meters replace (keyed Sealed requests), which then no longer limits or counts requests.'),
   })),
-  meters: AllowanceMetersSchema.nullable().optional().describe('BayLeaf-enforced dollar allowances for keyed standard and Sealed inference (one pool), present only when enabled; null when unavailable. Costs are settled after each response ends: standard (OpenRouter) costs about 90 seconds later, once the provider has posted them, and Sealed costs a few seconds later, so meters trail spend and can exceed their limit.'),
+  meters: AllowanceMetersSchema.nullable().optional().describe('BayLeaf-enforced dollar allowances for keyed standard and Sealed inference (one pool), present only when enabled; null when unavailable. Costs are settled after each response ends: standard (OpenRouter) costs about 90 seconds later, once the provider has posted them, and Sealed costs a few seconds later, so meters trail spend and can exceed their limit. Costs are read from a running total per provider key, not per request, so near a session\'s end or Monday 00:00 Pacific a cost can count in the neighboring window, or in neither; it is never counted twice.'),
   resets: z.object({
     available: z.number().int().nonnegative().describe('Unexpired, unredeemed allowance resets. 0 when none.'),
     next_expiry: z.iso.datetime().nullable().describe('When the soonest-expiring one expires; null when none.'),

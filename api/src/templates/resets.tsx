@@ -1,8 +1,7 @@
 import type { FC } from 'hono/jsx';
 import { cardStyle } from './layout';
 import type { MeterView } from '../allowances';
-
-const usd = (value: number) => `$${value.toFixed(2)}`;
+import { usd } from './money';
 
 /**
  * Allowance resets (issue #194, part 4): shown only to someone holding at
@@ -23,7 +22,7 @@ export const AllowanceResetsCard: FC<{ available: number; expiries: string[]; me
       <h2>Allowance resets</h2>
       <p id="reset-count">You have {available} allowance {available === 1 ? 'reset' : 'resets'}.</p>
       <p>Redeeming one empties both your 5-hour session meter and your weekly meter for {covers}, right away.
-        It uses the reset that expires soonest. Requests still running when you redeem are charged to the emptied week.</p>
+        It uses the reset that expires soonest. Costs that post after you redeem (from requests still running or just finished) are charged to the emptied week.</p>
       {meters && <p id="reset-meters">Now: session {usd(meters.session.used)} of {usd(meters.session.limit)},
         week {usd(meters.weekly.used)} of {usd(meters.weekly.limit)}.</p>}
       <ul id="reset-expiries" aria-label="Your allowance resets">
@@ -36,7 +35,7 @@ export const AllowanceResetsCard: FC<{ available: number; expiries: string[]; me
   const when = iso => new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
   for (const t of document.querySelectorAll('#reset-expiries time')) t.textContent = when(t.dateTime);
   const button = document.getElementById('reset-redeem'), status = document.getElementById('reset-status');
-  const money = n => '$' + n.toFixed(2);
+  const money = ${usd.toString()};
   button.onclick = async () => {
     if (!confirm('Redeem one allowance reset now? It empties both your 5-hour session meter and your weekly meter. This cannot be undone.')) return;
     button.disabled = true; status.textContent = 'Redeeming...';

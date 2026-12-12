@@ -228,6 +228,10 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 const resetsLine = (s: Allowance) => (s.mode === 'key' && s.resets?.available
   ? `You have ${plural(s.resets.available, 'allowance reset')} to redeem on the API dashboard (${DASHBOARD}); one empties both meters. Pouch cannot redeem it for you.` : null);
 
+// When a cost reaches the meters: with a key, BayLeaf reads the provider key's
+// spend counter, and OpenRouter posts about a minute late, so Standard costs land
+// about 90 s after a response (Sealed a few seconds). Under Campus Pass each
+// request's own reported cost is charged as its response ends.
 export function exhaustedText(s: Allowance) {
   const available = ' You can still work with your files and use a local model if one is set up.';
   // A failed check after the refusal (no unit, nothing remaining known): unknown stays unknown.
@@ -238,7 +242,9 @@ export function exhaustedText(s: Allowance) {
     const whose = s.mode === 'campus' ? 'This network\'s shared Campus Pass allowance' : 'Your BayLeaf allowance';
     const at = which && m ? resetWhen(m[which].resetsAt) : null;
     const head = which ? `${whose} is used up for this ${which === 'weekly' ? 'week' : '5-hour session'}.${at ? ` It resets ${at} (your time).` : ''}`
-      : m ? `BayLeaf turned the request away: too many requests at once, or the allowance ran out just now (it is charged after each response ends, so the meters can trail by a few seconds).`
+      : m ? `BayLeaf turned the request away: too many requests at once, or the allowance ran out just now (${s.mode === 'campus'
+        ? 'each request is charged as its response ends, so the meters can lag slightly'
+        : 'Standard costs take about 90 seconds to post and Sealed a few seconds, so the meters can lag behind'}).`
       : 'BayLeaf turned the request away, and the allowance cannot be checked right now (unknown, not zero).';
     const reset = resetsLine(s);
     return head + (s.mode === 'campus' ? ' Signing in gives you your own allowance.' : reset ? ' ' + reset : '') + available;
@@ -311,7 +317,9 @@ function metersBox(box: HTMLElement, s: Allowance, m: Meters) {
   box.append(el('p', { textContent: s.mode === 'campus'
     ? 'Campus Pass allowance, shared with everyone behind the same campus network address. Standard and Sealed models draw on it at their reported prices, or a fixed estimate where BayLeaf cannot see the cost.'
     : 'Your BayLeaf allowance, shared by Standard and Sealed models and by every tool and device that uses your key. Each request is charged at its real price.' }));
-  box.append(el('p', { className: 'muted', textContent: 'Charged after each response ends, so the meters can trail by a few seconds and can go a little past their limit.'
+  box.append(el('p', { className: 'muted', textContent: (s.mode === 'campus'
+    ? 'Each request is charged as its response ends, so the meters can lag slightly and go a little past their limit. Any 5-hour session still open at Monday 00:00 Pacific resets early when the new week starts.'
+    : 'Costs post after each response ends (about 90 seconds later for Standard models, a few seconds for Sealed), so the meters can lag behind and go slightly past their limit. BayLeaf reads your key\'s running total rather than a separate cost for each request, so near a session\'s end or Monday 00:00 Pacific a small amount can count in the neighboring session or week, or in neither; it is never counted twice.')
     + (s.mode === 'campus' && s.estimatedUsd ? ` ${usd(s.estimatedUsd)} of this week is an estimate: Sealed requests whose cost BayLeaf cannot see (streams, or responses without a reported cost) are charged a fixed amount each.` : '') }));
   const reset = resetsLine(s);
   if (reset) {

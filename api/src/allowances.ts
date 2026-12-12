@@ -13,8 +13,10 @@
  * nothing is estimated in advance. After its response body finishes or is
  * cancelled, the Worker reads the provider key's lifetime spend counter and the
  * account debits the change since its stored reading (the key's settlement
- * cursor) to the week and session the request was admitted in, never to a
- * later one. Both backends draw on the same meters:
+ * cursor) to the week and session that request was admitted in, and only
+ * while each is still open. The change is a lifetime delta, not a per-request
+ * receipt, so it can mix in other requests' costs; near a window boundary the
+ * whole delta lands in one window or the other, or is dropped (see `settleDue`). Both backends draw on the same meters:
  *
  * - OpenRouter: `GET /auth/key`, `data.usage`, in USD. The counter lags a
  *   completion by about 60 to 75 s (measured 2026-12-12), longer than a

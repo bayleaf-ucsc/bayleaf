@@ -174,6 +174,11 @@ and a **week** that resets Monday 00:00 Pacific time for all of campus. Shown wi
 what remains, when each meter resets, and what still works when it runs out
 (journey:allowance-visible). Say explicitly that the dollars are units of the
 allowance, not a bill to the reader, and do not present the amounts as settled.
+Do not promise that a keyed cost lands in exactly the session and week of its
+request: BayLeaf reads a running total per provider key, so near a session's end
+or Monday 00:00 a small amount can count in the neighboring window, or in
+neither (never twice). A Campus Pass session open at Monday 00:00 resets early
+with the new week.
 Distinguish Campus Pass's allowance per network address (same two meters, shared by
 everyone behind that address, no resets) from a personal account's, and both from
 the shared upstream pool, whose dollar amount is not shown. Where a cost is a fixed

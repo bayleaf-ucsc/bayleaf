@@ -467,12 +467,20 @@ BayLeaf measures the allowance one of two ways, and `src/usage.ts` reads whichev
 reports. With dollar allowances on (`meters` in `/usage` and `/campus-pass`, issue #194), one
 allowance is shared by Standard and Sealed models: a 5-hour session meter that opens at the
 first request and a weekly meter that resets Monday 00:00 Pacific for all of campus. Requests
-are charged at their reported prices after each response ends, so the meters can trail by a
-few seconds and can go past their limit by what requests already running cost. Two
+are charged after each response ends, so the meters trail usage and can go past their limit
+by the cost of requests already running. With a key, BayLeaf reads the provider key's running
+spend total rather than a separate cost for each request: OpenRouter costs appear about 90
+seconds after a response (OpenRouter records them roughly a minute late), Sealed costs a few
+seconds after, and any cost recorded later still is picked up on the key's next reading.
+Because that counter is a running total, near a session's end or Monday 00:00 Pacific a small
+amount can count in the neighboring session or week, or in neither; it is never counted
+twice. Under Campus Pass each request is charged its own reported price as its response ends,
+and any session still open at Monday 00:00 Pacific resets early with the new week. Two
 exceptions, both under Campus Pass only: a successful Sealed response whose cost BayLeaf
 cannot see (a stream, or a response without a reported cost) is charged a fixed estimate,
-and an OpenRouter request whose cost cannot be found afterwards is charged nothing. With a
-key, the cost comes from the key's spend counter, and a late cost is picked up by the next reading. The Usage panel shows each meter's dollars
+and an OpenRouter request whose cost cannot be found afterwards is charged nothing.
+
+The Usage panel shows each meter's dollars
 left of its limit and its reset time (or that no session is open yet), the rail and composer
 badges show the share left of the meter with the lower percentage remaining (not
 necessarily the one that runs out first), and with a key it counts the

@@ -4,6 +4,7 @@
 
 import type { FC } from 'hono/jsx';
 import { arrivalScript } from '../../../telemetry/browser/runtime';
+import { usd as dollars } from './money';
 import {
   BaseLayout,
   RecommendedModelHint,
@@ -24,8 +25,6 @@ export interface CampusMeters {
   session: { used: number; limit: number; status: 'ok' | 'exhausted'; resets_at: string | null };
   weekly: { used: number; limit: number; status: 'ok' | 'exhausted'; resets_at: string };
 }
-
-const dollars = (usd: number) => `$${usd.toFixed(2)}`;
 
 /** Format the reset time for human display. ISO timestamps are ugly on a card. */
 function formatResetTime(iso: string): string {
@@ -80,6 +79,7 @@ export const LandingPage: FC<{
             <br />
             <span style="color: #5a7a5a; font-size: 0.9em;">
               Counted per network address; users sharing a NAT share an allowance.
+              Any 5-hour session still open at Monday 00:00 Pacific resets early with the new week.
             </span>
           </p>
         ) : null}
