@@ -104,7 +104,8 @@ const bundle = await build({ absWorkingDir: root, stdin: { resolveDir: root, con
       : mode === 'production-delay' ? { ...env, ALLOWANCE_SETTLE_DELAY_MS: undefined }
       : mode === 'nosecret' ? { ...env, CAMPUS_ALLOWANCE_SECRET: undefined }
       : mode === 'badestimate' ? { ...env, CAMPUS_ESTIMATE_USD_PER_MB: 'lots' }
-      : mode === 'badminute' ? { ...env, CAMPUS_ESTIMATE_USD_PER_MINUTE: '-1' } : env;
+      : mode === 'badminute' ? { ...env, CAMPUS_ESTIMATE_USD_PER_MINUTE: '-1' }
+      : mode === 'zerocap' ? { ...env, CAMPUS_ESTIMATE_MAX_USD: '0' } : env;
     if (url.pathname === '/__harness-cancel') {
       // Stands in for a client disconnect, which Miniflare's dispatch does not propagate:
       // cancel the relayed body inside workerd, as the runtime does when a client goes away.
@@ -986,7 +987,7 @@ try {
     // The JSON body forwarded and the response bytes that passed (its first event), at $100 per MB.
     const sent = lastForwardedBytes;
     const seen = encoder.encode(`: OPENROUTER PROCESSING\n\ndata: ${JSON.stringify({ id: 'gen-' + generationSerial, choices: [] })}\n\n`).length;
-    const estimate = Math.round((sent + seen) * 1e-4 * 1e8) / 1e8;
+    const estimate = Math.round(Math.max(0.02, (sent + seen) * 1e-4) * 1e8) / 1e8;
     await campusUsed(ip, Math.round((0.375 + estimate) * 1e8) / 1e8);
     assert.equal((await campusReport(ip)).estimated_usd, estimate, 'an unknown cost is charged cautiously, marked estimated');
     generationsKnown = true;
@@ -1039,19 +1040,21 @@ try {
     const res = await sealed(undefined, { accept: 'text/event-stream', headers: at(S) });
     assert.equal(res.status, 200); assert.equal(res.headers.get('X-Tinfoil-Usage-Metrics'), null);
     assert.deepEqual(new Uint8Array(await res.arrayBuffer()), CIPHERTEXT);
-    await campusUsed(S, 0.1272); // 11 bytes sent (chunked, counted as relayed), 11 relayed, at $100 per MB
+    await campusUsed(S, 0.145); // 11 bytes sent (chunked, counted as relayed) and 11 relayed: under the $0.02 floor
     const unpriced = await sealed(undefined, { accept: 'application/json; no-cost', headers: at(S) });
     assert.equal(unpriced.headers.get('X-Tinfoil-Usage-Metrics'), 'prompt=1,completion=1,total=2,cached_prompt_tokens=1,uncached_prompt_tokens=0,model=m');
     await relayed(unpriced);
-    await campusUsed(S, 0.1294);
-    assert.equal((await campusReport(S)).estimated_usd, 0.0044);
+    await campusUsed(S, 0.165);
+    assert.equal((await campusReport(S)).estimated_usd, 0.04);
     const calls = sealedUpstream, relays = upstreamCalls;
     const bad = await sealed(undefined, { headers: { ...at(S), 'X-Harness-Allowances': 'badestimate' } });
     assert.equal(bad.status, 503); assert.equal((await bad.json()).error.lane, 'sealed');
     const badChat = await campusChat(S, {}, { 'X-Harness-Allowances': 'badestimate' });
     assert.equal(badChat.status, 503); await badChat.text();
-    const badMinute = await campusChat(S, {}, { 'X-Harness-Allowances': 'badminute' });
-    assert.equal(badMinute.status, 503); await badMinute.text();
+    for (const mode of ['badminute', 'zerocap']) { // a zero rate would silently stop estimating
+      const res = await campusChat(S, {}, { 'X-Harness-Allowances': mode });
+      assert.equal(res.status, 503, mode); await res.text();
+    }
     assert.deepEqual([sealedUpstream, upstreamCalls], [calls, relays], 'a misconfigured estimate fails closed before relaying, on both lanes');
     assert.equal((await campusReport(S, { 'X-Harness-Allowances': 'badestimate' })).meters, null, 'and /campus-pass reports no meters');
   });
@@ -1082,7 +1085,7 @@ try {
     assert.equal(res.status, 200);
     const { campus } = (await res.json()).data.bayleaf;
     assert.equal(typeof campus.requests_today, 'number'); assert.equal(campus.limit, 100);
-    assert.equal(campus.meters.weekly.used, 0.1294); assert.equal(campus.estimated_usd, 0.0044);
+    assert.equal(campus.meters.weekly.used, 0.165); assert.equal(campus.estimated_usd, 0.04);
   });
 
   await check('without CAMPUS_ALLOWANCE_SECRET, Campus Pass fails closed: 503 on both lanes, quota_unknown', async () => {
@@ -1137,8 +1140,8 @@ try {
       headers: { ...at(ip), 'Ehbp-Encapsulated-Key': 'ab'.repeat(32), 'X-Tinfoil-Enclave-Url': 'https://inference.tinfoil.sh',
         'Content-Type': 'application/json', Accept: 'text/event-stream; hold' } });
     assert.equal(await cut.text(), '200');
-    await campusUsed(ip, 0.2515); // a cancelled stream is still estimated: 11 bytes sent (counted), 4 relayed
-    assert.equal((await campusReport(ip)).estimated_usd, 0.0015);
+    await campusUsed(ip, 0.27); // a cancelled stream is still estimated: 15 bytes, so the $0.02 floor
+    assert.equal((await campusReport(ip)).estimated_usd, 0.02);
     holds.splice(0).forEach(release => release());
     // Every failure freed its slot: two streams can still be held at once.
     nextSealedNanos = 0;

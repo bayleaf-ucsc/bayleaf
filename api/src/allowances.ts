@@ -1128,26 +1128,38 @@ const CAMPUS_METER_GRACE_MS = 60 * 60 * 1000;
  * A Campus Pass response whose cost is unknown (a Sealed stream, whose usage
  * trailer never reaches the Worker, or an OpenRouter stream cut off before its
  * final chunk whose `GET /generation` lookup also fails) is charged a cautious
- * estimate, marked as one: the larger of a charge by size (request and
- * response bytes) and a charge by duration (request sent to body end). Bytes
- * are counted as they pass and never read. The defaults price every byte as
- * the costliest model either lane offers (Sealed's Kimi K3.1 Pro on
- * 2026-12-12: $4 per million input and $20 per million output tokens): prompt
- * text at about 3 bytes per token is $1.33 per MB, streamed output in events of
- * at least about 20 bytes per token is $1 per MB, so $1.50 per MB of either
- * overstates both. Duration covers what a stream does not show (prompt
- * processing, hidden reasoning): 25 output tokens a second at $20 per million
- * is $0.03 per minute. Streamed events usually carry far more than 20 bytes per
- * token, and base64 media far more bytes per token than text, so the size
- * charge often overstates by an order of magnitude or more. CAMPUS_ESTIMATE_MAX_USD
- * caps any one estimate at about the costliest request the catalog allows
- * (a full 256k-token context and a long reply on that model, under $2), so
- * an image or video attachment cannot use up a session alone. Overrides:
- * CAMPUS_ESTIMATE_USD_PER_MB, CAMPUS_ESTIMATE_USD_PER_MINUTE, CAMPUS_ESTIMATE_MAX_USD.
+ * estimate, marked as one. It applies when the provider answered with HTTP 2xx,
+ * since the provider may then have billed, even if BayLeaf then refuses to
+ * relay the answer (a Sealed 2xx without its nonce, a decision it cannot use);
+ * a non-2xx answer, or none at all, is charged nothing. The estimate is the
+ * larger of a charge by size (request and response bytes) and a charge by
+ * duration (request sent to body end), kept between a floor and a cap. Bytes
+ * are counted as they pass and never read.
+ *
+ * It is a heuristic, not a bound on provider spend: hidden work (reasoning,
+ * prompt processing, work a provider continues after a cancellation) is
+ * visible only through duration, and nothing here sees a provider's bill. The
+ * defaults price every byte as the costliest model either lane offers (Sealed's
+ * Kimi K3.1 Pro on 2026-12-12: $4 per million input and $20 per million output
+ * tokens, 1,048,576-token context): prompt text at about 3 bytes per token is
+ * $1.33 per MB, streamed output in events of at least about 20 bytes per token
+ * is $1 per MB, so $1.50 per MB of either overstates both. Duration charges 25
+ * output tokens a second at $20 per million, $0.03 per minute. The floor is
+ * the flat $0.02 charged before, so no estimate is lower than it was. Streamed
+ * events and base64 media carry far more bytes per token, so the size charge
+ * often overstates by an order of magnitude or more; the cap, about the
+ * costliest single request that model allows (a full context and a 32k-token
+ * reply, $4.85), keeps one attachment from costing more than a request can.
+ * Overrides: CAMPUS_ESTIMATE_USD_PER_MB, CAMPUS_ESTIMATE_USD_PER_MINUTE,
+ * CAMPUS_ESTIMATE_MAX_USD (each positive and bounded, else Campus Pass fails
+ * closed).
  */
 const DEFAULT_ESTIMATE_USD_PER_MB = 1.5;
 const DEFAULT_ESTIMATE_USD_PER_MINUTE = 0.03;
-const DEFAULT_ESTIMATE_MAX_USD = 2;
+const DEFAULT_ESTIMATE_MAX_USD = 5;
+const ESTIMATE_MIN_USD = 0.02;
+/** Upper bounds that keep a misconfigured rate from overflowing a debit. */
+const ESTIMATE_RATE_LIMITS = { perMb: 1000, perMinute: 100, max: 100 };
 
 /** Session and weekly limits default to the account values; concurrency is shared. */
 function parseCampusLimits(env: Bindings): Limits | null {
@@ -1157,15 +1169,17 @@ function parseCampusLimits(env: Bindings): Limits | null {
 
 /** The estimate's rates (see DEFAULT_ESTIMATE_USD_PER_MB); null if misconfigured. */
 function estimateRates(env: Bindings): { perMb: number; perMinute: number; max: number } | null {
-  const rate = (raw: string | undefined, fallback: number) => {
+  // Positive and bounded: zero would silently stop estimating, and an
+  // extreme value could overflow a debit.
+  const rate = (raw: string | undefined, fallback: number, limit: number) => {
     if (!raw?.trim()) return fallback;
     const value = Number(raw);
-    return Number.isFinite(value) && value >= 0 ? value : null;
+    return Number.isFinite(value) && value > 0 && value <= limit ? value : null;
   };
-  const perMb = rate(env.CAMPUS_ESTIMATE_USD_PER_MB, DEFAULT_ESTIMATE_USD_PER_MB);
-  const perMinute = rate(env.CAMPUS_ESTIMATE_USD_PER_MINUTE, DEFAULT_ESTIMATE_USD_PER_MINUTE);
-  const max = rate(env.CAMPUS_ESTIMATE_MAX_USD, DEFAULT_ESTIMATE_MAX_USD);
-  return perMb === null || perMinute === null || max === null ? null : { perMb, perMinute, max };
+  const perMb = rate(env.CAMPUS_ESTIMATE_USD_PER_MB, DEFAULT_ESTIMATE_USD_PER_MB, ESTIMATE_RATE_LIMITS.perMb);
+  const perMinute = rate(env.CAMPUS_ESTIMATE_USD_PER_MINUTE, DEFAULT_ESTIMATE_USD_PER_MINUTE, ESTIMATE_RATE_LIMITS.perMinute);
+  const max = rate(env.CAMPUS_ESTIMATE_MAX_USD, DEFAULT_ESTIMATE_MAX_USD, ESTIMATE_RATE_LIMITS.max);
+  return perMb === null || perMinute === null || max === null || max < ESTIMATE_MIN_USD ? null : { perMb, perMinute, max };
 }
 
 /** What the Worker saw of a request it cannot price: bytes each way, and when it was sent. */
@@ -1178,7 +1192,7 @@ function estimateCost(env: Bindings, x: Exchange, now: number): number {
   const requestBytes = typeof x.requestBytes === 'function' ? x.requestBytes() : x.requestBytes;
   const bySize = (Math.max(0, requestBytes) + Math.max(0, x.responseBytes)) / 1e6 * rates.perMb;
   const byDuration = Math.max(0, now - x.sentAt) / 60_000 * rates.perMinute;
-  return round(Math.min(rates.max, Math.max(bySize, byDuration)));
+  return round(Math.min(rates.max, Math.max(ESTIMATE_MIN_USD, bySize, byDuration)));
 }
 
 /** A request body's declared size from its `Content-Length` header (the body is never touched); 0 when absent. */
@@ -1445,7 +1459,7 @@ async function generationCost(env: Bindings, poolKey: string, id: string): Promi
  */
 export function settleCampusOpenRouter(
   c: Context<AppEnv>, lease: CampusLease | null, response: Response, poolKey: string,
-  request: { requestBytes: number; sentAt: number },
+  request: { requestBytes: number | (() => number); sentAt: number },
 ): Response {
   if (!lease) return response;
   const tap = costTap();

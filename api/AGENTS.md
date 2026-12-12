@@ -788,9 +788,13 @@ Costs are per request, because the pool key's counter cannot attribute:
   request plus response bytes times `CAMPUS_ESTIMATE_USD_PER_MB` (default $1.50)
   and minutes from sending to the body's end times
   `CAMPUS_ESTIMATE_USD_PER_MINUTE` (default $0.03), both derived from the
-  costliest model either lane offers, capped at `CAMPUS_ESTIMATE_MAX_USD`
-  (default $2) per request. The per-MB rate overstates streamed events and
-  base64 media by an order of magnitude or more; the cap bounds that. Request
+  costliest model either lane offers, at least $0.02 (the old flat charge) and
+  at most `CAMPUS_ESTIMATE_MAX_USD` (default $5, about that model's costliest
+  single request) per request. It applies to a provider HTTP 2xx whose cost is
+  unknown, even when BayLeaf then refuses to relay it. It is a heuristic, not a
+  bound on provider spend: hidden or post-cancellation work shows only as
+  duration. The per-MB rate overstates streamed events and base64 media by an
+  order of magnitude or more; the cap bounds that. Request
   bytes are the forwarded JSON for OpenRouter; for Sealed, the declared
   `Content-Length` (body untouched) or, for a chunked upload, a byte count taken
   as the relay's fetch pulls each chunk through `countedRequestBody`, which

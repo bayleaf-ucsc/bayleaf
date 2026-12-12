@@ -219,8 +219,9 @@ export async function sendMetered(
   if (campus) {
     // What an unknown cost is estimated from (allowances.ts): the size of the
     // JSON body forwarded (`body`, else the declared Content-Length) and when.
+    // Measured only if an estimate is needed, after the response.
     const request = { requestBytes: body === undefined ? declaredBytes(c.req.raw.headers)
-      : new TextEncoder().encode(JSON.stringify(body)).length, sentAt: Date.now() };
+      : () => new TextEncoder().encode(JSON.stringify(body)).length, sentAt: Date.now() };
     let response: Response;
     try {
       response = heal ? await sendWithHeal(cred, c.env, send) : await send(cred.secret);
