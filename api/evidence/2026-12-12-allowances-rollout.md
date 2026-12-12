@@ -109,19 +109,43 @@ from the account's Durable Object alarm. Checks with the operator's key, polling
 Rolling back to `98ae5812` erases the meters of accounts with a read pending
 (see `api/AGENTS.md`); generous, never an overcharge.
 
+## Follow-up: attribution wording and sub-cent meters (PR #208)
+
+Deployed from main `2622975` as Worker `c7a27b8c-e063-4a5d-9353-b81cede00bab`
+(previous `49467f13-da61-4b97-955a-db22e5a3bf82`, deployed 18:03Z, eight minutes
+after #207 merged, presumably carrying #207; not independently confirmed),
+`ALLOWANCES_ENABLED` still `"true"`, no migrations pending. #208 changes copy
+and the HTML dollar formatting (dashboard, reset card, Campus Pass landing
+view); settlement code unchanged. Checks with the
+operator's key, 2026-12-12 UTC:
+
+- `/usage` before: no open session, week $0.00026659 (the dashboard now shows
+  this as $0.0003, not $0.00).
+- 19:06:47Z, one non-streaming request to the recommended model
+  (`usage.cost` $0.000009188). `/usage` at 19:08:35Z: session opened at
+  19:06:48Z with $0.00000919, week $0.00027578: exactly the request's cost in
+  both meters (to the meters' 8-decimal rounding), with no further request.
+- Served `/llms.txt` and `/docs/openapi.json` carry the new attribution and Campus Pass
+  Monday wording.
+
+Not verified live: the dashboard and reset card rendering (signed-in session
+needed; covered by `npm run test:resets`) and the Campus Pass landing view.
+
 ## Rollback
 
-**Correction (2026-12-12, after #205):** do not `wrangler rollback` to the
-"rollback point" in the table above (`ea29c6e1`), which predates #194 and its
-Durable Object class migration, or to a #194 version before #205 (`c025e066`,
-`ae25e779`, `98ae5812`). Those treat a pending read's alarm as a Campus Pass
-week's expiry, erasing the affected account's whole meter object (session, week
-and key cursors), not just the pending request's cost. Roll back by deploying current main with the
-flag off, as below; procedure in `api/AGENTS.md`, "Rolling back".
+**Correction (2026-12-12, updated after #209):** do not use `wrangler rollback`
+at all. `ea29c6e1`, the "rollback point" in the table above, predates #194 and
+its Durable Object class migration. The #194 versions before #205 (`c025e066`,
+`ae25e779`, `98ae5812`) treat a pending read's alarm as a Campus Pass week's
+expiry, erasing the affected account's whole meter object (session, week and key
+cursors). #205 through #208 (`b95ccf7a`, `49467f13`, `c7a27b8c`) record no
+flag-off epoch, so flag-off spend can be charged. Turn allowances off on #209
+(Worker `bd693a32`, main `323bf16`) or later and keep it deployed while the flag
+is off; full procedure in `api/AGENTS.md`, "Rolling back".
 
-Set `ALLOWANCES_ENABLED` to `"false"` and deploy current main. Because keys are now on a $50
+Set `ALLOWANCES_ENABLED` to `"false"` in `wrangler.jsonc` and deploy current main. Because keys are now on a $50
 weekly OpenRouter cap, also restore `SPENDING_LIMIT_DOLLARS` `"5.0"` and
-`SPENDING_LIMIT_RESET` `"daily"` and reverse-sweep
+`SPENDING_LIMIT_RESET` `"daily"` in the same deployment and reverse-sweep
 (`--from=50 --limit=5 --reset=daily`, then the $10/$15 people by roster if
 wanted). Otherwise the only standard-inference limit is $50/week per key.
 The sweep skips keys kept by revoked D1 rows (revoke and reissue keep backend

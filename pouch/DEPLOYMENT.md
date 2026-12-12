@@ -255,6 +255,27 @@ cache headers. README "Install and the offline copy" has the policy.
 
 ## Current artifact
 
+### 2026-12-12: allowance timing and attribution copy (#208)
+
+- `2622975` (label `2622975 2026-12-12`), clean `main` after #208, built with
+  `npm ci` and `node build.mjs`. `node deploy.mjs --check` passed before
+  `node deploy.mjs`: 43 checksum-listed files, 151 MiB; both model catalogs match
+  the lock. Only `pouch.html` and `SHA256SUMS` needed uploading.
+- HTML SHA-256: `451cd3db3ffea8a0482336ac62344b8b23ac777f4ef0d76b119b073038e9847f`.
+- Cloudflare version: `4e349e2d-33a5-449e-8a3b-ac559f67e3da`.
+- `deploy.mjs` verified `/`, `/pouch.html`, `/SHA256SUMS`, seven shell files and
+  35 runtime parts. An independent download matched `SHA256SUMS`, shows build
+  `2622975` and contains the new Usage copy (Standard costs post about 90 s after
+  a response, Sealed a few seconds; Campus Pass sessions reset early at Monday
+  00:00 Pacific).
+- Tests: `npm run typecheck` passed; 39 of 40 `test/*-node.mjs` suites pass (the four
+  needing `/tmp/pouch-scratch/fidb` run with `fake-indexeddb` installed there).
+  `batchB-node.mjs` fails its inline-color lint on `src/openui.ts:229,238` (QR
+  rendering, unchanged since #152), not on this change. No browser or live
+  inference run.
+
+## Earlier artifacts
+
 ### 2026-11-11: QR output (#152)
 
 - `7f5138a` (label `7f5138a 2026-11-11`), clean `main`, built with `npm ci`
@@ -273,7 +294,7 @@ cache headers. README "Install and the offline copy" has the policy.
   `2b0f4347df5b` to `f71b9cfdbd53`; the agent did not accept it or change that
   profile's customized skills. Existing offline copies require person approval.
 
-### Previous deployment evidence
+### Earlier deployments
 
 - `c07a469` (label `c07a469 2026-11-02`), `main` after merging #155 (openui-lang UI blocks
   in replies, JOURNEYS section 18), built from a clean checkout of `origin/main` with

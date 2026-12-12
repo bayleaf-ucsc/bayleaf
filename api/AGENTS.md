@@ -305,26 +305,64 @@ keyed request's cost reached `/usage` about 94 s later with no further request
 key's *next* request. Keyed Sealed (4 s, `waitUntil`) and Campus Pass (cost
 read from the response) are unchanged.
 
-**Rolling back.** Turn allowances off by deploying current code with
-`ALLOWANCES_ENABLED` `"false"`, not by `wrangler rollback`. The rollout's
-first rollback point `ea29c6e1` predates #194 and its `AccountAllowance` class
-migration altogether. The #194 versions before PR #205 (`b95ccf7a`), that is
-`c025e066`, `ae25e779` and `98ae5812`, treat every alarm as a Campus Pass week's
-expiry and erase the whole object. Each account with a read pending (any keyed standard request in
-the last ~90 s) then loses its entire meter state: session, week and key
-cursors, not just that request's cost. Its keys are re-baselined on the next
-request, so nobody is overcharged, but the account's spend so far that week is
-forgotten. With the flag off, current code keeps the objects and cursors
-intact. **Re-enabling is not yet safe:** because the cursors are kept, the first
-read after the flag goes back on debits everything the key spent while it was
-off into the account's current session and week. Restoring the old provider caps is a separate step (the rollout
-evidence, "Rollback"): `scripts/spend-limits.mjs` changes only keys matching an
-active D1 row. Keys still attached to revoked rows (revoking and reissuing a
-BayLeaf token keeps the provider keys) are listed as SKIP and keep the $50
-weekly cap until changed by hand.
-<!-- FOLLOW-UP (crash-safe charging PR): replace the "not yet safe" sentence
-above with its re-enable rule once it merges (after flag off then on, an
-account's keys take a fresh starting reading). -->
+**Rolling back.** Turning allowances off takes two steps. Never use
+`wrangler rollback` for either.
+
+1. Set `ALLOWANCES_ENABLED` to `"false"` in `wrangler.jsonc` and deploy current
+   `main` (PR #209, main `323bf16`, Worker `bd693a32`, or later, with migration
+   0026 applied). Keep such a version deployed for as long as the flag is off:
+   only these versions record that it was off (D1 `allowance_epoch`), which
+   re-enabling needs.
+2. Restore the legacy OpenRouter caps: in the same flag-off deployment, set
+   `SPENDING_LIMIT_DOLLARS` to `"5.0"` and `SPENDING_LIMIT_RESET` to `"daily"`
+   (stamped on newly minted or healed keys), then reverse-sweep existing $50
+   weekly per-user keys with `scripts/spend-limits.mjs` (rollout evidence,
+   "Rollback"). The sweep changes only keys matching an active D1 row and
+   leaves the keys it skips at their existing caps: keys still attached to
+   revoked rows (revoking and reissuing a BayLeaf token keeps the provider keys)
+   are listed as SKIP and keep the $50 weekly cap until changed by hand.
+
+With the flag off, #209 or later keeps each account's session and week totals;
+an account alarm processing a due read while the flag is off discards the
+account's pending reads and key cursors.
+
+**Re-enabling:** first confirm the flag-off epoch was recorded. The write is
+best effort: flag-off keyed requests attempt it in the background, and the
+hourly cron also attempts it after service-session cleanup succeeds. From
+`api/`:
+
+```bash
+npx wrangler d1 execute bayleaf-keys --remote \
+  --command "SELECT disabled_seen_at FROM allowance_epoch WHERE id = 1"
+```
+
+`disabled_seen_at` is in Unix milliseconds. If the query fails, the row is
+missing, or `disabled_seen_at` is not later than the flag-off deploy, leave the
+flag off and check again. Without a newer epoch, an account that retains an old
+cursor can be charged flag-off spend by a later settlement.
+Then allow about 90 s after the last flag-off OpenRouter response
+finishes, and set the flag back on (restoring the weekly breaker defaults and
+forward-sweeping keys if returning to the rollout configuration) and deploy.
+The 90 s is BayLeaf's normal delay before reading the counter, not a guarantee
+that every cost has posted. The first keyed admission that sees the newer epoch
+clears the account's cursors and pending reads, and each key is then baselined
+before its own next admitted request is forwarded (the re-enable rule under
+"Crash safety" below). That baseline excludes flag-off cost already visible in
+the provider's counter; cost posted later can still be charged.
+
+**Why older versions are unsafe.** Versions before #209 record no flag-off
+epoch, so flag-off spend can be charged to the meters. On #205 to #208
+(`b95ccf7a`, `49467f13`, `c7a27b8c`) a pending OpenRouter read can charge it
+even while the flag is off. On any version with account meters before #209, a
+key that keeps its old cursor has that spend included in a later settlement, in
+whichever session and week it charges. The #194 versions before #205 (`c025e066`, `ae25e779`, `98ae5812`)
+treat every alarm as a Campus Pass week's expiry: a pending-read alarm that
+fires under one of them erases the account's whole meter object (session, week
+and key cursors). Alarms can fire late and #209 retries reads, so this is not
+limited to the last 90 s of use. Versions before #209 also lack the
+account-generation check, so their retirement cleanup can erase the meters of
+an account re-created at the same email. The rollout's first rollback point
+`ea29c6e1` predates #194 and its `AccountAllowance` class migration altogether.
 
 
 **Crash safety (migration 0026; apply it before deploying the Worker).** A
@@ -339,14 +377,17 @@ account generation: a re-created account at the same email neither inherits them
 nor loses its own to the old account's erase. Reset redemptions carry a claim id
 and a meter-side receipt that applies at most once; interrupted claims are
 settled at the person's next redemption and by the daily cron. **Re-enable
-rule:** any Worker of this version or later that sees `ALLOWANCES_ENABLED` off
-records the time in D1 `allowance_epoch`; once the flag is back on, each
-account's first admission drops its cursors and pending reads and takes fresh
-baselines, so spend made while metering was off is never charged. Roll back by
-setting the flag off on this version or later, not by deploying an older version
-(which records no epoch). Re-enabling within about 90 s of the last flag-off
-traffic can still baseline a key before OpenRouter posts that traffic's cost,
-which is then charged. `npm run test:allowances`, `test:resets` and
+rule:** any Worker from PR #209 (`bd693a32`) onward that sees
+`ALLOWANCES_ENABLED` off records that observation in D1 `allowance_epoch`
+(best effort, not the exact toggle time). Once the flag is back on, the first
+keyed admission that sees the newer epoch drops the account's cursors and
+pending reads, and each key is baselined before its own next admitted request
+is forwarded. The baseline excludes flag-off cost already visible in the
+provider's counter; cost posted later can still be charged, so allow about 90 s
+after the last flag-off OpenRouter response, and confirm the epoch row is newer
+than the flag-off deploy, before re-enabling. Roll back by
+setting the flag off on #209 or later, not by deploying an older version
+(which records no epoch); see "Rolling back" above. `npm run test:allowances`, `test:resets` and
 `test:user-retention` hold the fault-injection checks; `KEEP_GOING=1` reports
 every check instead of stopping at the first failure.
 
