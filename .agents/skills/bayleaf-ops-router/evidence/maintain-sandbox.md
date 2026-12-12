@@ -1,5 +1,18 @@
 # Run evidence: maintain-sandbox
 
+- 2026-12-12 UTC (plugin `eccfe7d`, bayleaf `a409e05`, API `98ae5812`, replacing
+  `ae25e779`): `bayleaf_usage` passes through #194's `meters`, `resets` and
+  `estimated_usd`. Plugin and pin went through PRs and merged before deploy
+  (opencode-sandbox#1, bayleaf#201), instead of an uncommitted parent pin. A fresh
+  worktree needed `npm run build:sandbox-cli` before `test:sandbox-browser` and
+  `tsc` (now in the playbook). 39 plugin tests, sandbox-browser and the Git-loading
+  harness passed on local OpenCode 2.5.1, not the guest's pinned binary. After the
+  deploy, `/sandbox/.well-known/opencode/config` named the new pin. `/usage` returned
+  meters with `ALLOWANCES_ENABLED` true, and a keyed completion settled into them within
+  20 s. No sandbox was woken; in-guest use is unexercised. CodeRabbit's one free
+  review an hour, shared across the org, held up #201 for about three hours while
+  other PRs used it.
+
 - 2026-12-04 UTC (probe fixture loss): Wake canary 503 at 06:44; the passive
   monitor first failed at 08:02 with `sandbox_absent`. The probe's v2 fixture was
   gone and its D1 binding NULL (likely cleared by the 08:17 reaper reconcile; the
