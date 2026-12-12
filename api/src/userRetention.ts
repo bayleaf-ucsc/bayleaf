@@ -3,6 +3,7 @@
  */
 import type { Bindings } from './types';
 import { OPENROUTER_API, TINFOIL_ADMIN_API } from './constants';
+import { allowanceObjectId, wipeAllowanceObject } from './allowances';
 
 const BATCH_SIZE = 20; // Two bounded 8-second provider calls each, below cron's wall-time limit.
 const RETIRE_RPC_TIMEOUT_MS = 8000; // Same bound for a service binding's retireOwner.
@@ -48,16 +49,18 @@ const ELIGIBLE = `u.retention_exempt = 0 AND u.retention_hold = 0
   AND NOT EXISTS (SELECT 1 FROM preview_registrations p WHERE p.email=u.email)`;
 
 /** Atomically claim a still-inactive snapshot, invalidate local access, and
- * remove its user/key rows. The outbox survives provider failures and never
- * points at credentials minted for a later account using the same email.
+ * remove its user/key rows and allowance reset ledger. The outbox survives
+ * provider failures and never points at credentials minted for a later
+ * account using the same email. It also names the account's allowance meter
+ * object, by its opaque id: erasing it is retried like a provider key.
  */
 export async function retireInactiveUser(env: Bindings, user: RetentionUser, now: number, cutoff: number) {
   const id = crypto.randomUUID();
   const exists = 'EXISTS (SELECT 1 FROM user_retention_outbox WHERE id = ?)';
-  const statements = [env.DB.prepare(`INSERT INTO user_retention_outbox (id, or_key_hash, tinfoil_key, created_at)
-    SELECT ?, k.or_key_hash, k.tinfoil_key, ? FROM users u LEFT JOIN user_keys k ON k.email=u.email
+  const statements = [env.DB.prepare(`INSERT INTO user_retention_outbox (id, or_key_hash, tinfoil_key, allowance_object, created_at)
+    SELECT ?, k.or_key_hash, k.tinfoil_key, ?, ? FROM users u LEFT JOIN user_keys k ON k.email=u.email
     WHERE u.email = ? AND u.created_at = ? AND u.last_active_at = ? AND ${ELIGIBLE}`)
-    .bind(id, now, user.email, user.created_at, user.last_active_at, now, now, cutoff, now)];
+    .bind(id, allowanceObjectId(env, user.email), now, user.email, user.created_at, user.last_active_at, now, now, cutoff, now)];
   // Capture the exact old generation while it still exists, only if the atomic
   // eligibility claim succeeded. This durable ledger never targets a later user
   // at the same email and survives provider-key outbox completion.
@@ -68,7 +71,7 @@ export async function retireInactiveUser(env: Bindings, user: RetentionUser, now
   for (const [table, column] of [
     ['inference_grants', 'owner_email'], ['grant_transactions', 'owner_email'],
     ['service_sessions', 'email'], ['service_login_flows', 'email'], ['claim_codes', 'approved_by'],
-    ['user_keys', 'email'], ['users', 'email'],
+    ['quota_resets', 'email'], ['user_keys', 'email'], ['users', 'email'],
   ]) {
     statements.push(env.DB.prepare(`DELETE FROM ${table} WHERE ${column} = ? AND ${exists}`).bind(user.email, id));
   }
@@ -150,7 +153,7 @@ export async function cleanupInactiveUsers(env: Bindings, now = Math.floor(Date.
   report.pending = await cleanupRetiredInboxes(env, now) + await cleanupRetiredRooms(env, now);
   const { results: pending } = await env.DB.prepare(`SELECT * FROM user_retention_outbox
     ORDER BY created_at, id LIMIT ?`).bind(BATCH_SIZE)
-    .all<{ id: string; or_key_hash: string | null; tinfoil_key: string | null }>();
+    .all<{ id: string; or_key_hash: string | null; tinfoil_key: string | null; allowance_object: string | null }>();
   for (const row of pending) {
     if (row.or_key_hash && await removeProviderKey(`${OPENROUTER_API}/keys/${encodeURIComponent(row.or_key_hash)}`, env.OPENROUTER_PROVISIONING_KEY)) {
       await env.DB.prepare('UPDATE user_retention_outbox SET or_key_hash = NULL WHERE id = ?').bind(row.id).run();
@@ -158,8 +161,14 @@ export async function cleanupInactiveUsers(env: Bindings, now = Math.floor(Date.
     if (row.tinfoil_key && await removeProviderKey(`${TINFOIL_ADMIN_API}/keys/${encodeURIComponent(row.tinfoil_key)}`, env.TINFOIL_ADMIN_KEY)) {
       await env.DB.prepare('UPDATE user_retention_outbox SET tinfoil_key = NULL WHERE id = ?').bind(row.id).run();
     }
+    // Meters hold dollars, window times and key hashes, no content. An account
+    // re-created at the same email before this runs loses its meter readings,
+    // which only ever errs in the person's favor.
+    if (row.allowance_object && await wipeAllowanceObject(env, row.allowance_object)) {
+      await env.DB.prepare('UPDATE user_retention_outbox SET allowance_object = NULL WHERE id = ?').bind(row.id).run();
+    }
     const result = await env.DB.prepare(`DELETE FROM user_retention_outbox
-      WHERE id = ? AND or_key_hash IS NULL AND tinfoil_key IS NULL`).bind(row.id).run();
+      WHERE id = ? AND or_key_hash IS NULL AND tinfoil_key IS NULL AND allowance_object IS NULL`).bind(row.id).run();
     if (result.meta.changes === 1) report.outboxCompleted++;
   }
   report.providerPending = (await env.DB.prepare('SELECT count(*) AS n FROM user_retention_outbox')

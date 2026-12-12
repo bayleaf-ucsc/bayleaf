@@ -54,6 +54,8 @@ import { GRANT_PREFIX, guardGrant, cleanupGrants } from './grants';
 import { previewRoutes, handlePreviewHost, cleanupPreviews } from './routes/previews';
 import { inboxRoutes } from './routes/inboxes';
 import { roomRoutes, roomDashboardRoutes } from './routes/rooms';
+import { resetDashboardRoutes } from './routes/resets';
+import { expireQuotaResets } from './resets';
 import { diagnosticRoutes } from './routes/diagnostics';
 export { PreviewConnections } from './routes/previews';
 import { RecommendedModelResponseSchema, HealthResponseSchema } from './schemas';
@@ -241,6 +243,8 @@ app.route('/inboxes', inboxRoutes);
 // session endpoints mount before the dashboard page itself.
 app.route('/rooms', roomRoutes);
 app.route('/dashboard/rooms', roomDashboardRoutes);
+// Allowance resets (issue #194, part 4): session-only redemption, 404 unless allowances are on.
+app.route('/dashboard/resets', resetDashboardRoutes);
 app.route('/diagnostics', diagnosticRoutes);
 app.route('/', llmsRoutes);
 app.route('/', openchamberRoutes);
@@ -304,6 +308,11 @@ export default {
     await cleanupServiceSessions(env);
     if (env.SANDBOX_MIGRATION_READONLY !== 'true') await cleanupSandboxCredentials(env);
     if (event.cron === SANDBOX_REAPER_CRON) {
+      // First and on its own: neither cleanup below can skip it, nor it them.
+      // Reads already ignore expired resets; this marks them in the ledger.
+      try {
+        console.info('Allowance resets', await expireQuotaResets(env, Number.isFinite(event.scheduledTime) ? event.scheduledTime : Date.now()));
+      } catch { console.error('Allowance reset expiry failed'); } // Counts only, never identities.
       try {
         if (env.SANDBOX_MIGRATION_READONLY !== 'true') {
           const sandboxStartedAt = new Date().toISOString();

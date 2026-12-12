@@ -7,6 +7,10 @@ import type { Session, UserKeyRow, OpenRouterKey } from '../types';
 import type { SandboxInfo } from '../daytona';
 import type { TinfoilBillingUsage } from '../tinfoil';
 import { TemporaryInferenceTokens } from './grants';
+import { AllowanceResetsCard } from './resets';
+import type { MeterView } from '../allowances';
+
+export interface ResetsView { available: number; expiries: string[]; meters: MeterView | null; covers: string }
 import { RoomsCard } from './rooms';
 import {
   BaseLayout,
@@ -766,7 +770,9 @@ export const DashboardPage: FC<{
   roomsEnabled?: boolean;
   sealedRecommendedModel?: string;
   altBackendUsage?: AltBackendUsage[];
-}> = ({ session, row, orKey, recommendedModel, sandboxInfo, gwsEnabled, sealedEnabled, sealedUsage, grantsEnabled, grantMaxSeconds = 3600, inboxesEnabled = false, roomsEnabled = false, sealedRecommendedModel, altBackendUsage }) => {
+  /** Present only with dollar allowances on and at least one active reset. */
+  resets?: ResetsView;
+}> = ({ session, row, orKey, recommendedModel, sandboxInfo, gwsEnabled, sealedEnabled, sealedUsage, grantsEnabled, grantMaxSeconds = 3600, inboxesEnabled = false, roomsEnabled = false, sealedRecommendedModel, altBackendUsage, resets }) => {
   const greeting = session.name
     ? `Welcome, ${session.name} (${session.email})`
     : `Welcome, ${session.email}`;
@@ -778,6 +784,8 @@ export const DashboardPage: FC<{
       <p><a href="https://sandbox.bayleaf.dev/">Sandboxes dashboard</a>: set up and open services in your shared workspace.</p>
 
       <KeyCard hasKey={hasKey} />
+
+      {resets && <AllowanceResetsCard {...resets} />}
 
       {grantsEnabled && <TemporaryInferenceTokens model={recommendedModel} maxSeconds={grantMaxSeconds} inboxesEnabled={inboxesEnabled} roomsEnabled={roomsEnabled}/>}
 

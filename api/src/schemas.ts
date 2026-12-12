@@ -100,6 +100,10 @@ export const UsageResponseSchema = z.object({
     enforced: z.boolean().optional().describe('Present only when dollar allowances are enabled. False on a budget the meters replace (keyed Sealed requests), which then no longer limits or counts requests.'),
   })),
   meters: AllowanceMetersSchema.nullable().optional().describe('BayLeaf-enforced dollar allowances for keyed standard and Sealed inference (one pool), present only when enabled; null when unavailable. Costs are settled after each response ends, so meters may trail by a few seconds and can exceed their limit.'),
+  resets: z.object({
+    available: z.number().int().nonnegative().describe('Unexpired, unredeemed allowance resets. 0 when none.'),
+    next_expiry: z.iso.datetime().nullable().describe('When the soonest-expiring one expires; null when none.'),
+  }).nullable().optional().describe('Present only when dollar allowances are enabled; null when unavailable. Operators grant expiring allowance resets; only the person redeems one, on the API dashboard, emptying both meters. API keys and app tokens can read this count but cannot redeem.'),
 }).openapi('UsageResponse');
 
 export const WhoamiResponseSchema = z.object({

@@ -123,6 +123,8 @@ src/
   allowances.ts         Dollar session/weekly meters for keyed standard and Sealed inference, one pool, and per
                         Campus Pass address (issue #194; AccountAllowance DO; off unless ALLOWANCES_ENABLED;
                         `npm run test:allowances`)
+  resets.ts             Allowance resets ledger (`quota_resets`): /usage summary, redemption, daily expiry sweep
+                        (issue #194 part 4; `npm run test:resets`)
   daytona.ts            Daytona sandbox API client (lifecycle, exec, file ops)
   web.ts                Web search and page fetch clients (Tavily Search + Tavily Extract)
   hfRegistry.ts         HF artifact gateway: approved-release registry, lookup, registryProblems()
@@ -151,6 +153,7 @@ src/
     key.ts              keyRoutes: POST|DELETE /key (session-gated, hidden from the spec)
     llms.ts             llmsRoutes: /llms.txt and the agent-facing skill prose
     proxy.ts            proxyRoutes: POST /responses, POST /chat/completions, /v1/* catch-all
+    resets.ts           resetDashboardRoutes: session-only POST /dashboard/resets/redeem (hidden from the spec)
     sealed.ts           sealedRoutes: BayLeaf Sealed EHBP ciphertext relay (issue #55, enabled; fails closed)
     sandbox.ts          sandboxRoutes: GET / (status), POST /exec, POST /poke|pause|stop, GET|PUT /files/* (app-token folder check), DELETE /
     web.ts              webRoutes: POST /search, POST /fetch (OpenAPI-documented)
@@ -158,6 +161,8 @@ src/
 migrations/             D1 schema, applied in order (0001 user_keys … 0010 preview access policy)
 scripts/
   spend-limits.mjs      Operator tool: adjust OR-side caps (--reset=daily/weekly/monthly) by roster or current cap
+  grant-resets.mjs      Operator tool: grant expiring allowance resets by email or roster (dry run unless --apply;
+                        `npm run test:grant-resets`)
   harness-sealed.py     Sealed lane conformance suite (needs wrangler dev over HTTPS; see TESTING.md)
   harness-sealed-attestation.py  Serves mutated attestation bundles; asserts the client refuses all of them
   hf-release.mjs        Operator tool: author an HF release's file inventory and hashes from a pinned commit
@@ -600,6 +605,32 @@ stays on `CAMPUS_RPD_LIMIT`. The POST `/v1/*` catch-all now counts Campus Pass
 in either mode (it used to skip it). `/campus-pass` and `/v1/auth/key`
 (`bayleaf.campus`) add `meters` and `estimated_usd` beside the unchanged
 counter fields.
+
+### Allowance resets (issue #194, part 4)
+
+Operators, or their agents, grant expiring resets with `scripts/grant-resets.mjs`
+(`--email` or `--roster`, `--expires-in` or `--expires-at`, `--count`, required
+`--by`, operator-only `--reason`; dry run unless `--apply`). Emails without an
+account may be granted (rosters before term). Migration `0025` adds
+`quota_resets`; apply it before deploying, because retirement also writes the new
+outbox column. Only the person redeems one, from the dashboard card
+(`templates/resets.tsx`) through session-only `POST /dashboard/resets/redeem`
+(`routes/resets.ts`): any `Authorization` header is refused, so API keys,
+sandbox credentials and app tokens can never spend a reset, and writes need the
+exact Origin plus `X-BayLeaf-Action: allowance-reset`. Redemption claims the
+soonest-expiring active D1 row in one conditional UPDATE (refused for 30 s after
+another claim by the same person, so two tabs cannot spend two), then the account's
+`AccountAllowance` empties both meters (`reset` op; leases and cursors kept). The
+object refuses when both meters are already $0, and the claim is undone then or
+when the object is unavailable. `/usage` adds `resets: { available, next_expiry }`
+(app tokens with `usage.read` see it); the dashboard shows counts and dates. Never
+return `reason` or `granted_by` to the person. The 08:17 UTC cron marks expired
+rows first and independently of the other daily cleanups; reads also check
+`expires_at`. The same sweep deletes expired, unredeemed resets of emails with no
+`users` row once they expired more than 30 days ago. Account retirement deletes the rows and erases the meter object
+through the identity-free outbox (`allowance_object`, see `RETENTION.md`). Keyed
+settlement charges only the session and week a request was admitted in, so a
+request in flight at redemption lands on the emptied week, never a new session.
 
 **What a rate limit is still for.** In a polling-based design, enforcement lags
 accounting. Exposure includes requests admitted during that lag and requests

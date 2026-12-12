@@ -953,6 +953,40 @@ try {
     await rejected(await campusChat(ip, {}, OFF), /Campus Pass daily request allowance shared on this network address is used up \(100 requests\)/);
   });
 
+  await check('a late keyed settlement charges only its admission windows: never a session or week opened since', async () => {
+    await setClock('2027-04-12T16:00:00Z'); // Monday 09:00 PDT, a fresh week for the account
+    nextCost = 0.5;
+    const early = await chat(OWNER, HOLD); // opens a session at 16:00:00
+    assert.equal(early.status, 200);
+    await setClock('2027-04-12T21:00:01Z'); // that session has closed
+    nextCost = 0.25;
+    await ok(await chat(OWNER)); // opens a new session, settles first
+    await weeklyUsed(OWNER, 0.25);
+    holds.shift()(); await early.text();
+    await weeklyUsed(OWNER, 0.75);
+    let m = await meters(OWNER);
+    assert.equal(m.session.started_at, '2027-04-12T21:00:01.000Z');
+    assert.equal(m.session.used, 0.25, 'the later session is not charged the earlier request');
+
+    await setClock('2027-04-19T06:59:00Z'); // Sunday 23:59 PDT
+    nextCost = 2;
+    const sunday = await chat(OWNER, HOLD); // admitted in the old week, opens a session
+    assert.equal(sunday.status, 200);
+    await setClock('2027-04-19T07:00:01Z'); // the next week, same session
+    nextCost = 0.5;
+    await ok(await chat(OWNER));
+    await weeklyUsed(OWNER, 0.5);
+    holds.shift()(); await sunday.text();
+    await sleep(150);
+    m = await meters(OWNER);
+    // The admitting session is still open across Monday 00:00, so it is charged; the new week is not.
+    assert.deepEqual([m.weekly.used, m.session.used], [0.5, 2.5], 'the new week is not charged the old week\'s request');
+    // The cursor still moved: the next settlement debits only its own cost.
+    nextCost = 0.125;
+    await ok(await chat(OWNER));
+    await weeklyUsed(OWNER, 0.625);
+  });
+
   await check('the Sealed relay never read a request body before relaying it', async () => {
     assert.deepEqual(await (await request('/__harness-guard')).json(), { earlyReads: 0 });
   });
