@@ -52,7 +52,10 @@ export const AllowanceResetsCard: FC<{ available: number; expiries: string[]; me
       if (left !== null) document.getElementById('reset-count').textContent = 'You have ' + left + ' allowance ' + (left === 1 ? 'reset' : 'resets') + '.';
       const m = body.meters, line = document.getElementById('reset-meters');
       if (line) line.textContent = 'Now: session ' + money(m.session.used) + ' of ' + money(m.session.limit) + ', week ' + money(m.weekly.used) + ' of ' + money(m.weekly.limit) + '.';
-      status.textContent = 'Reset redeemed. Both meters are empty. ' + (left === 0 ? 'No resets remain.' : left === null ? '' : left + ' remaining.');
+      // The page does not follow later spending, so a remaining reset needs a reload to redeem.
+      status.textContent = 'Reset redeemed. Both meters are empty. ' + (left === 0 ? 'No resets remain.'
+        : left === null ? 'Reload the page to see your remaining resets.'
+        : left + ' remaining: reload the page to redeem another once you have used your meters.');
     } catch { status.textContent = 'Could not reach BayLeaf. Reload the page to see whether the reset was used.'; button.disabled = false; }
   };
 })();

@@ -171,6 +171,10 @@ try {
   await db.prepare('UPDATE user_keys SET account_generation=? WHERE email=?').bind(crypto.randomUUID(),expired).run();
   await db.prepare('UPDATE user_keys SET or_key_hash=?,tinfoil_key=? WHERE email=?').bind('new-or','tk_new',expired).run();
   failTinfoil=false;
+  await request({mode:'delete'});
+  const retainedMeter=await query('SELECT * FROM user_retention_outbox WHERE allowance_object=?',expiredMeter);
+  assert.ok(retainedMeter,'a pending meter erase alone keeps its outbox row');
+  assert.equal(retainedMeter.or_key_hash,null); assert.equal(retainedMeter.tinfoil_key,null);
   await meter(expired,'heal');
   report=await request({mode:'delete'});
   assert.equal(report.retired,0);

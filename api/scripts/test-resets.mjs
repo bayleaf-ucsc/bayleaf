@@ -49,8 +49,20 @@ const bundle = await build({ absWorkingDir: root, stdin: { resolveDir: root, con
           { method: 'POST', body: request.body });
       }
       const mode = request.headers.get('X-Harness-Allowances');
+      // D1 faults: 'claimthrow' commits the redemption claim, then reports an
+      // error (an ambiguous outcome); 'undofail' (with the meters unavailable)
+      // fails every undo of a claim.
+      const faulty = (match, fault) => ({ prepare: sql => {
+        const stmt = env.DB.prepare(sql);
+        return sql.startsWith(match) ? { bind: (...args) => fault(stmt.bind(...args)) } : stmt;
+      }, batch: statements => env.DB.batch(statements) });
       const effective = mode === 'off' ? { ...env, ALLOWANCES_ENABLED: 'false' }
-        : mode === 'unbound' ? { ...env, ACCOUNT_ALLOWANCES: undefined } : env;
+        : mode === 'unbound' ? { ...env, ACCOUNT_ALLOWANCES: undefined }
+        : mode === 'claimthrow' ? { ...env, DB: faulty('UPDATE quota_resets SET redeemed_at = ?',
+            bound => ({ first: async () => { await bound.first(); throw new Error('D1 timeout after commit'); } })) }
+        : mode === 'undofail' ? { ...env, ACCOUNT_ALLOWANCES: undefined, DB: faulty('UPDATE quota_resets SET redeemed_at = NULL',
+            () => ({ run: async () => { throw new Error('D1 unavailable'); } })) }
+        : env;
       return app.fetch(request, effective, ctx);
     },
     scheduled: (event, env, ctx) => worker.scheduled(event, env, ctx),
@@ -213,6 +225,27 @@ try {
     assert.equal(await active(OWNER), 1);
   });
 
+  await check('a claim D1 committed but reported as failed is undone: 503, and the reset is still there', async () => {
+    await expectError(await request('/dashboard/resets/redeem', { method: 'POST', cookie: OWNER_COOKIE,
+      headers: { ...REDEEM, 'X-Harness-Allowances': 'claimthrow' } }), 503, 'allowances_unavailable');
+    assert.equal((await row('later')).redeemed_at, null);
+    assert.equal(await active(OWNER), 1);
+    assert.deepEqual(await meterState(OWNER), SPENT);
+  });
+
+  await check('when an undo cannot be confirmed, the response says the reset may be spent, never that it was kept', async () => {
+    const STUCK = 'stuck@example.test';
+    await grant('stuck', STUCK, '2027-03-20T07:00:00Z');
+    await seedMeter(STUCK, SPENT);
+    const res = await request('/dashboard/resets/redeem', { method: 'POST', cookie: jwt(STUCK),
+      headers: { ...REDEEM, 'X-Harness-Allowances': 'undofail' } });
+    assert.equal(res.status, 503);
+    const body = await res.json();
+    assert.equal(body.error, 'reset_state_unknown');
+    assert.doesNotMatch(body.message, /not used|kept/);
+    assert.notEqual((await row('stuck')).redeemed_at, null, 'state and message agree: the claim stands');
+  });
+
   await check('the dashboard card shows counts and dates, never reasons, and only to someone holding a reset', async () => {
     const page = await (await request('/dashboard', { cookie: OWNER_COOKIE })).text();
     assert.match(page, /<h2>Allowance resets<\/h2>/);
@@ -255,7 +288,7 @@ try {
     for (const id of ['sooner', 'used']) assert.equal(rows[id].expired_at, null, 'redeemed rows stay redeemed: ' + id);
     assert.equal(rows.swept.expired_at, at('2027-03-09T08:17:00Z'), 'already-marked rows keep their date');
     assert.deepEqual([rows.r1, rows.r2].map(r => r.redeemed_at === null ? r.expired_at : 'redeemed').sort(), [swept, 'redeemed']);
-    assert.equal(Object.keys(rows).length, 8, 'the ledger keeps every row');
+    assert.equal(Object.keys(rows).length, 9, 'the ledger keeps every row');
     // The hourly cron leaves resets alone.
     await worker.scheduled({ cron: '0 * * * *', scheduledTime: new Date('2027-04-02T09:00:00Z') });
   });
@@ -277,7 +310,7 @@ try {
       assert.ok(left.includes(id), 'an account keeps its ledger until retirement: ' + id);
     await worker.scheduled({ cron: '17 8 * * *', scheduledTime: new Date('2027-05-02T08:17:00Z') });
     assert.ok(!(await ids()).includes('orphan-recent'));
-    assert.equal((await ids()).length, 7);
+    assert.equal((await ids()).length, 8);
   });
 
   console.log('All allowance reset checks passed; synthetic accounts and meters, no live traffic.');

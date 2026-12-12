@@ -63,7 +63,24 @@ export type Redemption =
   | { status: 'none' }      // no active reset
   | { status: 'busy' }      // another redemption was claimed moments ago
   | { status: 'empty' }     // both meters already at $0; the reset is kept
-  | { status: 'unavailable' };
+  | { status: 'unavailable' } // the meters could not be emptied; the reset is kept
+  | { status: 'unknown' };  // as either, but the claim could not be confirmed undone
+
+/**
+ * Undo this person's claim made at `at`, retried once. Matching on the claim
+ * time is exact: CLAIM_GAP_S lets only one claim per person exist in that
+ * second. Undoing a claim that never committed changes nothing and succeeds.
+ * False when D1 could not confirm the undo, so the reset may be spent.
+ */
+async function releaseClaim(env: Bindings, email: string, at: number): Promise<boolean> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      await env.DB.prepare('UPDATE quota_resets SET redeemed_at = NULL WHERE email = ? AND redeemed_at = ?').bind(email, at).run();
+      return true;
+    } catch { /* retry once */ }
+  }
+  return false;
+}
 
 /** Redeem the soonest-expiring active reset for `email`: claim it, then empty both meters. */
 export async function redeemReset(env: Bindings, email: string, now = Date.now()): Promise<Redemption> {
@@ -83,16 +100,16 @@ export async function redeemReset(env: Bindings, email: string, now = Date.now()
         .bind(email, at - CLAIM_GAP_S).first();
       return { status: recent ? 'busy' : 'none' };
     }
-  } catch { return { status: 'unavailable' }; }
+  } catch {
+    // D1 may have committed the claim before the error reached us; undo it.
+    return { status: await releaseClaim(env, email, at) ? 'unavailable' : 'unknown' };
+  }
   const result = await resetMeters(env, email);
   if (result && !result.empty) return { status: 'redeemed', expires_at: iso(claimed.expires_at), meters: result.meters };
-  // Undo only this claim (retried once); the daily sweep handles it if it expired meanwhile.
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      await env.DB.prepare('UPDATE quota_resets SET redeemed_at = NULL WHERE id = ? AND redeemed_at = ?').bind(claimed.id, at).run();
-      break;
-    } catch { /* a failed undo leaves the reset spent; the person can ask an operator for another */ }
-  }
+  // Undo only this claim; the daily sweep handles it if it expired meanwhile.
+  // If the undo cannot be confirmed the reset may stay spent, and the
+  // response says so rather than claiming it was kept.
+  if (!await releaseClaim(env, email, at)) return { status: 'unknown' };
   return { status: result ? 'empty' : 'unavailable' };
 }
 

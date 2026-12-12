@@ -42,6 +42,8 @@ resetDashboardRoutes.post('/redeem', async c => {
     return fail(c, 409, 'meters_empty', 'Both of your meters are already at $0.00, so your reset was kept for later.');
   if (result.status === 'unavailable')
     return fail(c, 503, 'allowances_unavailable', 'Allowances are temporarily unavailable. Your reset was not used; please retry shortly.');
+  if (result.status === 'unknown')
+    return fail(c, 503, 'reset_state_unknown', 'BayLeaf could not confirm whether your reset was used. Reload the page in a minute: if your meters were not emptied and the reset is gone, ask BayLeaf support for a replacement.');
   const [resets, expiries] = await Promise.all([resetSummary(c.env, session.email), activeResetExpiries(c.env, session.email)]);
   return c.json({ redeemed: { expires_at: result.expires_at }, meters: result.meters, resets, expiries });
 });
