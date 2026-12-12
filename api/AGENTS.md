@@ -487,12 +487,15 @@ by counter change: about 4 s after the ciphertext response ends or is
 cancelled, the Worker reads the user's key with
 `POST /api/billing/usage/key?time=all` (admin key, this one key only), converts
 dollars to integer nanodollars (`Math.round(cost * 1e9)`) and debits the change
-since the stored reading. The first admission on a key baselines it. The body is
+since the stored reading. The first admission on a key baselines it, and is
+refused with 503 if the baseline cannot be read or stored. The body is
 piped through unread; admission needs only the caller and the key. Deleting a
 Tinfoil key erases its spend from every billing view, so `provision.ts` settles a
 key immediately before a heal deletes it (bounded, never blocking the delete).
-Spend posting after that read, or on a key Tinfoil invalidated first, is lost
-and bounded by the concurrency limit. Account retirement does not settle: its
+Spend posting after that read, or on a key Tinfoil invalidated first, is lost,
+with no dollar bound: the concurrency limit caps requests in flight, but a slot
+frees when a body ends, before its charge posts, so several finished requests
+can still be unposted when the key is deleted. Account retirement does not settle: its
 outbox is identity-free and the account is gone. Evidence:
 `evidence/2026-12-11-tinfoil-billing-settlement.md`. The weekly-reset,
 admit-then-settle shape supersedes the daily-controller analysis in

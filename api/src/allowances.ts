@@ -26,13 +26,16 @@
  * settlement self-correcting: a missed or late cost is picked up by the next
  * settlement for that key. A key with no cursor (existing keys at rollout, a
  * freshly minted or healed key) is baselined before forwarding, so historical
- * spend is never debited. A healed key can lose one request's cost.
+ * spend is never debited. If that baseline cannot be read and stored, the
+ * request is refused (503) rather than relayed unmetered.
  *
  * Deleting a Tinfoil key erases its spend from every billing view, so BayLeaf
  * settles a Tinfoil key immediately before any delete it performs itself
  * (`settleBeforeDelete`, called from `provision.ts` when a heal supersedes a
- * key). Spend that posts after the delete, or on a key Tinfoil invalidated
- * first, is lost; the concurrency limit bounds it.
+ * key). Spend that posts after that read, or on a key Tinfoil invalidated
+ * first, is lost. This is not bounded in dollars: the concurrency limit caps
+ * requests in flight, but a lease is freed when a body ends, before its charge
+ * posts, so several finished requests can still be unposted at the delete.
  *
  * Data posture: the Durable Object stores dollars, window timestamps, lease ids
  * and a SHA-256 of each provider key with its last counter reading. Never
@@ -62,7 +65,10 @@ const LEASE_MS = 15 * 60 * 1000;
 const SETTLE_DELAY_MS = { openrouter: 2000, tinfoil: 4000 } as const;
 /** Settle-before-delete must not hold up a heal for long. */
 const PRE_DELETE_READ_MS = 3000;
+/** Per backend, so churn on one backend's keys cannot evict the other's live cursor. */
 const CURSORS_KEPT = 8;
+/** Prefix of Tinfoil cursor keys; OpenRouter keeps part 1's bare hashes. */
+const TINFOIL_CURSOR = 'tinfoil:';
 const WEEK_ZONE = 'America/Los_Angeles';
 
 export function allowancesEnabled(env: Bindings): boolean {
@@ -234,12 +240,17 @@ export class AccountAllowance {
     return Response.json({ error: 'unknown op' }, { status: 400 });
   }
 
-  /** Insertion order is recency; old keys (healed away) age out. */
+  /**
+   * Insertion order is recency; old keys (healed away) age out, counted per
+   * backend. Each backend has one live key per account, refreshed on every
+   * settlement, so only superseded keys are evicted.
+   */
   private setCursor(s: MeterState, keyHash: string, reading: number) {
     delete s.cursors[keyHash];
     s.cursors[keyHash] = reading;
-    const hashes = Object.keys(s.cursors);
-    for (const old of hashes.slice(0, Math.max(0, hashes.length - CURSORS_KEPT))) delete s.cursors[old];
+    const tinfoil = keyHash.startsWith(TINFOIL_CURSOR);
+    const peers = Object.keys(s.cursors).filter(h => h.startsWith(TINFOIL_CURSOR) === tinfoil);
+    for (const old of peers.slice(0, Math.max(0, peers.length - CURSORS_KEPT))) delete s.cursors[old];
   }
 }
 
@@ -261,13 +272,15 @@ async function call<T>(env: Bindings, email: string, op: Op): Promise<T | null> 
   } catch { return null; }
 }
 
-async function keyHash(secret: string): Promise<string> {
-  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret));
-  return Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join('');
-}
-
 /** Which provider key a reading comes from; each has its own counter and unit. */
 export type MeteredBackend = 'openrouter' | 'tinfoil';
+
+/** The cursor's name for a provider key: its SHA-256, never the secret. */
+async function keyHash(secret: string, backend: MeteredBackend): Promise<string> {
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret));
+  const hex = Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join('');
+  return backend === 'tinfoil' ? TINFOIL_CURSOR + hex : hex;
+}
 
 /** Reading units per dollar: OpenRouter reports USD, Tinfoil is read as nanodollars. */
 const PER_USD: Record<MeteredBackend, number> = { openrouter: 1, tinfoil: 1e9 };
@@ -325,16 +338,21 @@ async function admit(
   const unavailable = () => c.json({ error: { code: 503,
     message: 'Usage allowances are temporarily unavailable. This is a BayLeaf-side problem; please retry shortly.', ...lane } }, 503);
   if (!limits || !c.env.ACCOUNT_ALLOWANCES) return unavailable();
-  const email = auth.userKeyRow!.email, hash = await keyHash(secret), now = Date.now();
+  const email = auth.userKeyRow!.email, hash = await keyHash(secret, backend), now = Date.now();
   const admitted = await call<{ lease?: string; needsBaseline?: boolean; rejection?: Rejection }>(
     c.env, email, { op: 'admit', now, keyHash: hash, limits });
   if (!admitted) return unavailable();
   if (admitted.rejection) return rejectionResponse(c, auth, admitted.rejection, limits, now, lane);
   if (admitted.needsBaseline) {
-    // Read before forwarding so earlier spend on this key is never debited. If
-    // the read fails, the first settlement baselines instead (losing one cost).
+    // Read before forwarding so earlier spend on this key is never debited.
+    // Fail closed: relaying without a baseline would leave every request made
+    // until the counter is readable again unmetered (a zero reading is valid).
     const reading = await readCounter(c.env, backend, secret);
-    if (reading !== null) await call(c.env, email, { op: 'baseline', keyHash: hash, reading });
+    const stored = reading !== null && await call(c.env, email, { op: 'baseline', keyHash: hash, reading });
+    if (!stored) {
+      await call(c.env, email, { op: 'release', lease: admitted.lease! });
+      return unavailable();
+    }
   }
   return { email, lease: admitted.lease!, backend };
 }
@@ -371,7 +389,7 @@ function settleDelay(env: Bindings, backend: MeteredBackend): number {
 }
 
 async function settleReading(env: Bindings, email: string, backend: MeteredBackend, secret: string, reading: number | null) {
-  await call(env, email, { op: 'settle', now: Date.now(), keyHash: await keyHash(secret), reading, perUsd: PER_USD[backend] });
+  await call(env, email, { op: 'settle', now: Date.now(), keyHash: await keyHash(secret, backend), reading, perUsd: PER_USD[backend] });
 }
 
 async function settle(env: Bindings, lease: AllowanceLease, secret: string) {
@@ -416,17 +434,21 @@ export async function releaseLease(env: Bindings, lease: AllowanceLease | null):
 
 /**
  * Debit a Tinfoil key's unsettled spend immediately before BayLeaf deletes it,
- * because deletion erases the key from every billing view. One bounded read, no
- * settle delay, never throws: a failure loses that spend but must not hold up
+ * because deletion erases the key from every billing view. No settle delay,
+ * never throws, and the whole operation (read and debit) is cut off after
+ * PRE_DELETE_READ_MS: a failure or stall loses that spend but must not hold up
  * the delete. A no-op unless allowances are on. Spend posting after this read
  * (a request still finishing on the old key) is lost.
  */
 export async function settleBeforeDelete(email: string, tinfoilSecret: string, env: Bindings): Promise<void> {
   if (!allowancesEnabled(env) || !env.ACCOUNT_ALLOWANCES) return;
-  try {
+  const work = (async () => {
     const reading = await readCounter(env, 'tinfoil', tinfoilSecret, PRE_DELETE_READ_MS);
     if (reading !== null) await settleReading(env, email, 'tinfoil', tinfoilSecret, reading);
-  } catch { /* the delete proceeds regardless */ }
+  })().catch(() => { /* the delete proceeds regardless */ });
+  let timer = 0;
+  await Promise.race([work, new Promise<void>(resolve => { timer = setTimeout(resolve, PRE_DELETE_READ_MS) as unknown as number; })]);
+  clearTimeout(timer);
 }
 
 /** `/usage` meters. Read-only: no lease, baseline or write. Null when unknown. */

@@ -142,7 +142,8 @@ prompt=47,completion=93,total=140,cached_prompt_tokens=0,uncached_prompt_tokens=
   - read the counter immediately before any BayLeaf-initiated delete;
   - accept the loss where Tinfoil itself invalidated the key (the 401/403 heal path).
 
-  Concurrency limits bound the loss. Separately, Tinfoil's own aggregate views
+  Concurrency limits cap requests in flight, not this loss: requests that have
+  finished but whose charges have not yet posted are lost too. Separately, Tinfoil's own aggregate views
   understate the org's historical spend once keys are deleted. Billing reconciliation
   should not rely on them across key churn.
 

@@ -54,7 +54,8 @@ const bundle = await build({ absWorkingDir: root, stdin: { resolveDir: root, con
     const mode = request.headers.get('X-Harness-Allowances');
     const effective = mode === 'off' ? { ...env, ALLOWANCES_ENABLED: 'false' }
       : mode === 'infinite' ? { ...env, ACCOUNT_WEEKLY_USD: 'Infinity' }
-      : mode === 'unbound' ? { ...env, ACCOUNT_ALLOWANCES: undefined } : env;
+      : mode === 'unbound' ? { ...env, ACCOUNT_ALLOWANCES: undefined }
+      : mode === 'production-delay' ? { ...env, ALLOWANCE_SETTLE_DELAY_MS: undefined } : env;
     if (url.pathname === '/__harness-cancel') {
       // Stands in for a client disconnect, which Miniflare's dispatch does not propagate:
       // cancel the relayed body inside workerd, as the runtime does when a client goes away.
@@ -82,7 +83,7 @@ const encoder = new TextEncoder();
 
 // Mock Tinfoil: lifetime cost per key in integer nanodollars, charged when a
 // ciphertext body ends; a deleted key vanishes from billing (as measured).
-const tinfoilNanos = { 'tk_sealed': 50e9, 'campus-sealed-key': 0 }; // historical spend that must never be debited
+const tinfoilNanos = { 'tk_sealed': 50e9, 'campus-sealed-key': 0, 'tk_nobill': 7e9 }; // historical spend that must never be debited
 const deletedTinfoil = new Set(), rejectTinfoil = new Set(), failBilling = new Set(), tinfoilEvents = [];
 let nextSealedNanos = 0, tinfoilMints = 0, billingReads = 0, sealedUpstream = 0, lastCiphertext = null, lastSealedAuth = null;
 const NONCE = 'cd'.repeat(32), CIPHERTEXT = new Uint8Array([0, 0, 0, 5, 1, 2, 3, 4, 5, 0x1f, 0x8b]);
@@ -115,7 +116,9 @@ async function tinfoil(req, url) {
   const cost = nextSealedNanos, accept = req.headers.get('Accept') ?? '';
   const headers = { 'Content-Type': 'application/json', ...(accept.includes('no-nonce') ? {} : { 'Ehbp-Response-Nonce': NONCE }) };
   if (!accept.includes('event-stream')) {
-    tinfoilNanos[secret] += cost;
+    // `late`: billing posts 1 s after the response ends, as measured in production.
+    if (accept.includes('late')) setTimeout(() => { tinfoilNanos[secret] += cost; }, 1000);
+    else tinfoilNanos[secret] += cost;
     return new Response(CIPHERTEXT, { headers: { ...headers, 'X-Tinfoil-Usage-Metrics': `prompt=1,completion=1,total=2,model=m,cost_usd=${cost / 1e9}` } });
   }
   let release; const held = new Promise(resolve => { release = resolve; });
@@ -241,6 +244,8 @@ try {
     db.prepare('INSERT INTO user_keys(email,bayleaf_token) VALUES (?,?)').bind('fresh@example.test', 'sk-bayleaf-fresh'),
     db.prepare('INSERT INTO user_keys(email,bayleaf_token,or_key_secret,or_key_hash,tinfoil_key,tinfoil_key_name) VALUES (?,?,?,?,?,?)')
       .bind('sealed@example.test', 'sk-bayleaf-sealed', 'sealed-or-key', 'sealed-or-hash', 'tk_sealed', 'Synthetic sealed_example.test'),
+    db.prepare('INSERT INTO user_keys(email,bayleaf_token,tinfoil_key,tinfoil_key_name) VALUES (?,?,?,?)')
+      .bind('nobill@example.test', 'sk-bayleaf-nobill', 'tk_nobill', 'Synthetic nobill_example.test'),
   ]);
   await setClock('2027-03-10T20:00:00Z'); // Wednesday noon Pacific
 
@@ -522,6 +527,21 @@ try {
     assert.equal(sealedUpstream, calls);
   });
 
+  await check('a key whose baseline cannot be read is refused with 503, not relayed unmetered, and frees its slot', async () => {
+    failBilling.add('tk_nobill');
+    const calls = sealedUpstream;
+    for (let i = 0; i < 3; i++) { // three in a row: a leaked slot would refuse the third with 429
+      const res = await sealed('sk-bayleaf-nobill');
+      assert.equal(res.status, 503, await res.clone().text());
+      assert.equal((await res.json()).error.lane, 'sealed');
+    }
+    assert.equal(sealedUpstream, calls, 'nothing relayed without a baseline');
+    failBilling.delete('tk_nobill');
+    nextSealedNanos = 0.5e9;
+    await relayed(await sealed('sk-bayleaf-nobill'));
+    await weeklyUsed('sk-bayleaf-nobill', 0.5); // the historical $7 is not debited
+  });
+
   await check('a 2xx without Ehbp-Response-Nonce fails closed with 502, is still settled and frees its slot', async () => {
     nextSealedNanos = 0.0625e9;
     for (let i = 0; i < 3; i++) { // three in a row: a leaked slot would refuse the third
@@ -571,6 +591,31 @@ try {
     nextSealedNanos = 0.0625e9;
     await relayed(await sealed(SEALED)); // slot freed, new key baselined
     await weeklyUsed(SEALED, 0.875);
+  });
+
+  await check('with the production 4 s delay, a charge that posts 1 s after the response is settled without another request', async () => {
+    nextSealedNanos = 0.125e9;
+    await relayed(await sealed(SEALED, { accept: 'application/json; late', headers: { 'X-Harness-Allowances': 'production-delay' } }));
+    await sleep(2000);
+    assert.equal((await meters(SEALED)).weekly.used, 0.875, 'not settled before the delay elapses');
+    for (let i = 0; i < 60 && (await meters(SEALED)).weekly.used !== 1; i++) await sleep(100);
+    assert.equal((await meters(SEALED)).weekly.used, 1);
+  });
+
+  await check('Tinfoil key churn cannot evict the cursor of an OpenRouter stream still in flight', async () => {
+    nextCost = 0.5;
+    const held = await chat(SEALED, HOLD); // admitted with an existing OpenRouter cursor
+    assert.equal(held.status, 200);
+    const heldBody = held.text(); // keep draining while the stream is held open
+    nextSealedNanos = 0;
+    for (let i = 0; i < 9; i++) { // more Tinfoil keys than cursors kept per backend
+      const { tinfoil_key } = await sealedRow();
+      rejectTinfoil.add(tinfoil_key);
+      const healed = await sealed(SEALED); assert.equal(healed.status, 503); await healed.text();
+      await relayed(await sealed(SEALED)); // baselines the replacement key
+    }
+    holds.shift()(); await heldBody;
+    await weeklyUsed(SEALED, 1.5);
   });
 
   await check('settle-before-delete is a no-op with the flag off', async () => {
