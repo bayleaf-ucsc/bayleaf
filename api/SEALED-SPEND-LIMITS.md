@@ -7,9 +7,10 @@
 > key (`src/allowances.ts`, part 2). Admit-then-settle removes the rollover and
 > exact-ceiling problems below; a heal settles the old key before deleting it.
 > Campus Pass Sealed draws on its network address's dollar meters (part 3),
-> charged per request from Tinfoil's `cost_usd` usage header, or a fixed marked
-> estimate (`SEALED_STREAM_ESTIMATE_USD`) when a successful response shows no
-> cost (streams, or an unpriced response). With the flag off, this
+> charged per request from Tinfoil's `cost_usd` usage header, or a cautious
+> marked estimate by size or duration (`CAMPUS_ESTIMATE_USD_PER_MB`,
+> `CAMPUS_ESTIMATE_USD_PER_MINUTE`) when a successful response shows no cost
+> (streams, or an unpriced response). With the flag off, this
 > decision still describes production. Evidence:
 > [`evidence/2026-12-11-tinfoil-billing-settlement.md`](evidence/2026-12-11-tinfoil-billing-settlement.md).
 

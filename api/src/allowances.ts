@@ -63,8 +63,10 @@
  * Pass" below). Its callers share one provider key per backend, so a counter
  * change cannot be attributed and each request is charged its own cost:
  * `usage.cost` as an OpenRouter response passes through, or `cost_usd` from
- * Tinfoil's plaintext usage header (a fixed, marked estimate when Sealed
- * streams, because the trailer carrying it never reaches the Worker).
+ * Tinfoil's plaintext usage header. When neither is available (a Sealed
+ * stream, whose trailer never reaches the Worker; an OpenRouter stream cut
+ * off whose generation lookup fails), a cautious estimate by size or duration
+ * is charged and marked as one.
  *
  * Disabled unless ALLOWANCES_ENABLED is exactly "true"; then every helper here
  * is a no-op and the request path is unchanged.
@@ -171,7 +173,7 @@ export function weekWindow(now: number): { id: string; start: number; end: numbe
 
 interface MeterState {
   session: { start: number | null; usd: number };
-  /** `estimated_usd`: the part of `usd` charged as a fixed estimate (Campus Pass Sealed streams). */
+  /** `estimated_usd`: the part of `usd` charged as a cautious estimate (Campus Pass responses of unknown cost). */
   week: { id: string; usd: number; estimated_usd?: number };
   /** Lease id -> expiry (ms). */
   leases: Record<string, number>;
@@ -246,7 +248,7 @@ type Op =
   | { op: 'settle'; now: number; keyHash: string; reading: number | null; perUsd: number; admitted?: Admitted; generation?: string }
   /**
    * Charge a known per-request cost (Campus Pass) to the windows the request
-   * was admitted in (`week`, `sessionStart`); `estimated` marks a fixed estimate.
+   * was admitted in (`week`, `sessionStart`); `estimated` marks a cautious estimate.
    */
   | { op: 'debit'; now: number; usd: number; estimated: boolean; week: string; sessionStart: number | null }
   | { op: 'inspect'; now: number; generation?: string }
@@ -1122,7 +1124,42 @@ function meterView(s: Inspected, limits: Limits) {
 // there is no identity to grant them to.
 
 const CAMPUS_METER_GRACE_MS = 60 * 60 * 1000;
-const DEFAULT_SEALED_STREAM_ESTIMATE_USD = 0.02;
+/**
+ * A Campus Pass response whose cost is unknown (a Sealed stream, whose usage
+ * trailer never reaches the Worker, or an OpenRouter stream cut off before its
+ * final chunk whose `GET /generation` lookup also fails) is charged a cautious
+ * estimate, marked as one. It applies when the provider answered with HTTP 2xx,
+ * since the provider may then have billed, even if BayLeaf then refuses to
+ * relay the answer (a Sealed 2xx without its nonce, a decision it cannot use);
+ * a non-2xx answer, or none at all, is charged nothing. The estimate is the
+ * larger of a charge by size (request and response bytes) and a charge by
+ * duration (request sent to body end), kept between a floor and a cap. Bytes
+ * are counted as they pass and never read.
+ *
+ * It is a heuristic, not a bound on provider spend: hidden work (reasoning,
+ * prompt processing, work a provider continues after a cancellation) is
+ * visible only through duration, and nothing here sees a provider's bill. The
+ * defaults price every byte as the costliest model either lane offers (Sealed's
+ * Kimi K3.1 Pro on 2026-12-12: $4 per million input and $20 per million output
+ * tokens, 1,048,576-token context): prompt text at about 3 bytes per token is
+ * $1.33 per MB, streamed output in events of at least about 20 bytes per token
+ * is $1 per MB, so $1.50 per MB of either overstates both. Duration charges 25
+ * output tokens a second at $20 per million, $0.03 per minute. The floor is
+ * the flat $0.02 charged before, so no estimate is lower than it was. Streamed
+ * events and base64 media carry far more bytes per token, so the size charge
+ * often overstates by an order of magnitude or more; the cap, about the
+ * costliest single request that model allows (a full context and a 32k-token
+ * reply, $4.85), keeps one attachment from costing more than a request can.
+ * Overrides: CAMPUS_ESTIMATE_USD_PER_MB, CAMPUS_ESTIMATE_USD_PER_MINUTE,
+ * CAMPUS_ESTIMATE_MAX_USD (each positive and bounded, else Campus Pass fails
+ * closed).
+ */
+const DEFAULT_ESTIMATE_USD_PER_MB = 1.5;
+const DEFAULT_ESTIMATE_USD_PER_MINUTE = 0.03;
+const DEFAULT_ESTIMATE_MAX_USD = 5;
+const ESTIMATE_MIN_USD = 0.02;
+/** Upper bounds that keep a misconfigured rate from overflowing a debit. */
+const ESTIMATE_RATE_LIMITS = { perMb: 1000, perMinute: 100, max: 100 };
 
 /** Session and weekly limits default to the account values; concurrency is shared. */
 function parseCampusLimits(env: Bindings): Limits | null {
@@ -1130,12 +1167,88 @@ function parseCampusLimits(env: Bindings): Limits | null {
     env.CAMPUS_WEEKLY_USD ?? env.ACCOUNT_WEEKLY_USD, env.INFERENCE_CONCURRENCY);
 }
 
-/** The fixed charge for a Sealed response whose cost the Worker cannot see; null if misconfigured. */
-function sealedStreamEstimate(env: Bindings): number | null {
-  const raw = env.SEALED_STREAM_ESTIMATE_USD?.trim();
-  if (!raw) return DEFAULT_SEALED_STREAM_ESTIMATE_USD;
-  const value = Number(raw);
-  return Number.isFinite(value) && value >= 0 ? value : null;
+/** The estimate's rates (see DEFAULT_ESTIMATE_USD_PER_MB); null if misconfigured. */
+function estimateRates(env: Bindings): { perMb: number; perMinute: number; max: number } | null {
+  // Positive and bounded: zero would silently stop estimating, and an
+  // extreme value could overflow a debit.
+  const rate = (raw: string | undefined, fallback: number, limit: number) => {
+    if (!raw?.trim()) return fallback;
+    const value = Number(raw);
+    return Number.isFinite(value) && value > 0 && value <= limit ? value : null;
+  };
+  const perMb = rate(env.CAMPUS_ESTIMATE_USD_PER_MB, DEFAULT_ESTIMATE_USD_PER_MB, ESTIMATE_RATE_LIMITS.perMb);
+  const perMinute = rate(env.CAMPUS_ESTIMATE_USD_PER_MINUTE, DEFAULT_ESTIMATE_USD_PER_MINUTE, ESTIMATE_RATE_LIMITS.perMinute);
+  const max = rate(env.CAMPUS_ESTIMATE_MAX_USD, DEFAULT_ESTIMATE_MAX_USD, ESTIMATE_RATE_LIMITS.max);
+  return perMb === null || perMinute === null || max === null || max < ESTIMATE_MIN_USD ? null : { perMb, perMinute, max };
+}
+
+/** What the Worker saw of a request it cannot price: bytes each way, and when it was sent. */
+export interface Exchange { requestBytes: number | (() => number); responseBytes: number; sentAt: number }
+
+/** The cautious charge for an exchange of unknown cost (see DEFAULT_ESTIMATE_USD_PER_MB). */
+function estimateCost(env: Bindings, x: Exchange, now: number): number {
+  const rates = estimateRates(env)
+    ?? { perMb: DEFAULT_ESTIMATE_USD_PER_MB, perMinute: DEFAULT_ESTIMATE_USD_PER_MINUTE, max: DEFAULT_ESTIMATE_MAX_USD };
+  // A size that cannot be measured counts as 0, leaving duration and the
+  // floor: settlement must still charge and free the slot.
+  let requestBytes = 0;
+  try { requestBytes = typeof x.requestBytes === 'function' ? x.requestBytes() : x.requestBytes; } catch { /* 0 */ }
+  if (!Number.isFinite(requestBytes)) requestBytes = 0;
+  const bySize = (Math.max(0, requestBytes) + Math.max(0, x.responseBytes)) / 1e6 * rates.perMb;
+  const byDuration = Math.max(0, now - x.sentAt) / 60_000 * rates.perMinute;
+  return round(Math.min(rates.max, Math.max(ESTIMATE_MIN_USD, bySize, byDuration)));
+}
+
+/** The UTF-8 size of a string, counted without allocating an encoded copy. */
+export function utf8Bytes(text: string): number {
+  let bytes = 0;
+  for (let i = 0; i < text.length; i++) {
+    const unit = text.charCodeAt(i);
+    if (unit < 0x80) bytes += 1;
+    else if (unit < 0x800) bytes += 2;
+    else if (unit >= 0xd800 && unit <= 0xdbff && i + 1 < text.length
+      && (text.charCodeAt(i + 1) & 0xfc00) === 0xdc00) { bytes += 4; i++; }
+    else bytes += 3; // other BMP units, and lone surrogates (encoded as U+FFFD)
+  }
+  return bytes;
+}
+
+/** A request body's declared size from its `Content-Length` header (the body is never touched); 0 when absent. */
+export function declaredBytes(headers: Headers): number {
+  const length = Number(headers.get('Content-Length'));
+  return Number.isSafeInteger(length) && length > 0 ? length : 0;
+}
+
+/**
+ * A request body to forward and its size so far: the body itself, untouched,
+ * when `Content-Length` declares the size, otherwise (a chunked upload) a
+ * pass-through that counts each chunk's bytes as the upstream fetch pulls it.
+ * It reads only when pulled (nothing before the relay starts), never parses,
+ * buffers or keeps a chunk, and passes cancellation back to the source.
+ */
+export function countedRequestBody(body: ReadableStream<Uint8Array> | null, headers: Headers) {
+  const declared = declaredBytes(headers);
+  if (!body || declared > 0) return { body, bytes: () => declared };
+  const reader = body.getReader();
+  let bytes = 0;
+  const counted = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const { done, value } = await reader.read();
+      if (done) controller.close();
+      else { bytes += value.byteLength; controller.enqueue(value); }
+    },
+    cancel(reason) { return reader.cancel(reason); },
+  }, { highWaterMark: 0 });
+  return { body: counted, bytes: () => bytes };
+}
+
+/** An identity stream that counts the bytes passing through it, without reading them. */
+function byteCounter() {
+  let bytes = 0;
+  const stream = new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) { bytes += chunk.byteLength; controller.enqueue(chunk); },
+  });
+  return { stream, bytes: () => bytes };
 }
 
 async function hmac(key: BufferSource, data: string): Promise<Uint8Array> {
@@ -1174,7 +1287,7 @@ function campusRejection(c: Context<AppEnv>, rejection: Rejection, limits: Limit
  * Admit a Campus Pass request against its address meters, or return the
  * 429/503 to send. Null when allowances are off or the caller is keyed. Fails
  * closed (503) when enabled without the binding, valid limits, the meter
- * secret, or (on the Sealed lane) a valid stream estimate.
+ * secret, or valid estimate rates.
  */
 export async function admitCampus(
   c: Context<AppEnv>, auth: AuthResult, lane: 'standard' | 'sealed',
@@ -1186,7 +1299,7 @@ export async function admitCampus(
   const unavailable = () => c.json({ error: { code: 503,
     message: 'Usage allowances are temporarily unavailable. This is a BayLeaf-side problem; please retry shortly.', ...extra } },
     503, { 'Access-Control-Allow-Origin': '*' });
-  if (!limits || !c.env.ACCOUNT_ALLOWANCES || !meter || (lane === 'sealed' && sealedStreamEstimate(c.env) === null)) return unavailable();
+  if (!limits || !c.env.ACCOUNT_ALLOWANCES || !meter || estimateRates(c.env) === null) return unavailable();
   const admitted = await call<{ lease?: string; week?: string; sessionStart?: number | null; rejection?: Rejection }>(c.env, meter,
     { op: 'admit', now, keyHash: null, limits, expiresAt: weekWindow(now).end + CAMPUS_METER_GRACE_MS });
   if (!admitted) return unavailable();
@@ -1203,47 +1316,51 @@ async function chargeCampus(env: Bindings, lease: CampusLease, cost: number | nu
 
 /**
  * Free a Campus Pass slot for a request whose response is not relayed,
- * charging `cost` when the provider may still have billed it.
+ * charging `cost` when the provider may still have billed it: a reported cost,
+ * or `estimate`, an exchange to charge cautiously (see `estimateCost`).
  */
 export function releaseCampus(
-  c: Context<AppEnv>, lease: CampusLease | null, cost: { usd: number; estimated: boolean } | null = null,
+  c: Context<AppEnv>, lease: CampusLease | null, cost: { usd: number } | { estimate: Exchange } | null = null,
 ): void {
-  if (lease) background(c, chargeCampus(c.env, lease, cost?.usd ?? null, cost?.estimated ?? false).catch(() => {}));
+  if (!lease) return;
+  const usd = cost === null ? null : 'usd' in cost ? cost.usd : estimateCost(c.env, cost.estimate, Date.now());
+  background(c, chargeCampus(c.env, lease, usd, cost !== null && 'estimate' in cost).catch(() => {}));
 }
 
 /**
- * The cost of a Campus Pass Sealed response, from Tinfoil's plaintext usage
- * header (never the ciphertext body): `cost_usd` when present, otherwise the
- * fixed SEALED_STREAM_ESTIMATE_USD, marked as an estimate. A stream's usage
- * arrives in a trailer the Worker never sees; a non-streaming response omits
- * `cost_usd` when Tinfoil cannot price it. A failed response is charged only a
- * cost it reports.
+ * A Campus Pass Sealed response's reported cost, from Tinfoil's plaintext
+ * usage header (never the ciphertext body): `cost_usd` when present. Null when
+ * a successful response reports none (a stream's usage arrives in a trailer
+ * the Worker never sees; a non-streaming response omits `cost_usd` when
+ * Tinfoil cannot price it): it is then estimated (`settleCampusSealed`). A
+ * failed response is charged only a cost it reports.
  */
-export function campusSealedCost(env: Bindings, ok: boolean, usageHeader: string | null): { usd: number; estimated: boolean } {
-  let reported: number | null = null;
+export function campusSealedCost(ok: boolean, usageHeader: string | null): { usd: number } | null {
   for (const part of usageHeader?.split(',') ?? []) {
     const [name, value] = part.split('=', 2).map(s => s.trim());
-    if (name === 'cost_usd' && value && Number.isFinite(Number(value)) && Number(value) >= 0) reported = Number(value);
+    if (name === 'cost_usd' && value && Number.isFinite(Number(value)) && Number(value) >= 0) return { usd: Number(value) };
   }
-  if (reported !== null) return { usd: reported, estimated: false };
-  if (!ok) return { usd: 0, estimated: false };
-  return { usd: sealedStreamEstimate(env) ?? DEFAULT_SEALED_STREAM_ESTIMATE_USD, estimated: true };
+  return ok ? null : { usd: 0 };
 }
 
 /**
  * Charge a Campus Pass Sealed request once its ciphertext finishes or is
- * cancelled. The body is piped through unread, as in `settleOnCompletion`;
- * the cost was fixed from headers before the first byte.
+ * cancelled: its reported cost, or (null) a cautious estimate from the
+ * request's declared size, the response bytes that passed and the time since
+ * the request was sent, marked as an estimate. The body is piped through a
+ * byte counter, never read, parsed or retained, as in `settleOnCompletion`.
  */
 export function settleCampusSealed(
-  c: Context<AppEnv>, lease: CampusLease | null, response: Response, cost: { usd: number; estimated: boolean },
+  c: Context<AppEnv>, lease: CampusLease | null, response: Response, reported: { usd: number } | null,
+  request: { requestBytes: number | (() => number); sentAt: number },
 ): Response {
   if (!lease) return response;
-  const run = () => chargeCampus(c.env, lease, cost.usd, cost.estimated).catch(() => {});
+  const counter = byteCounter();
+  const run = () => chargeCampus(c.env, lease,
+    reported?.usd ?? estimateCost(c.env, { ...request, responseBytes: counter.bytes() }, Date.now()), reported === null).catch(() => {});
   if (!response.body) { background(c, run()); return response; }
-  const { readable, writable } = new TransformStream();
-  background(c, response.body.pipeTo(writable).catch(() => {}).then(run));
-  return new Response(readable, response);
+  background(c, response.body.pipeTo(counter.stream.writable).catch(() => {}).then(run));
+  return new Response(counter.stream.readable, response);
 }
 
 /**
@@ -1275,6 +1392,7 @@ const CAPTURE_MAX = 160;
  */
 function costTap() {
   const decoder = new TextDecoder();
+  let bytes = 0;
   const stack: { array: boolean; key: string | null }[] = [];
   let inString = false, escaped = false, isKey = false, expectKey = false;
   let captured: string | null = null, number: string | null = null;
@@ -1324,10 +1442,10 @@ function costTap() {
     }
   };
   const stream = new TransformStream<Uint8Array, Uint8Array>({
-    transform(chunk, controller) { controller.enqueue(chunk); scan(decoder.decode(chunk, { stream: true })); },
+    transform(chunk, controller) { controller.enqueue(chunk); bytes += chunk.byteLength; scan(decoder.decode(chunk, { stream: true })); },
     flush() { scan(decoder.decode()); },
   });
-  return { stream, seen: () => ({ cost, id }) };
+  return { stream, seen: () => ({ cost, id }), bytes: () => bytes };
 }
 
 /**
@@ -1350,16 +1468,21 @@ async function generationCost(env: Bindings, poolKey: string, id: string): Promi
 /**
  * Charge a Campus Pass OpenRouter request its own cost once the body ends or
  * is cancelled (see `costTap`). Without a final cost but with a generation id,
- * try `GET /generation` twice after the settle delay; if the cost is still
- * unknown the request is charged nothing (the pool key's provider budget is
- * the backstop). Without a lease the response is returned unchanged.
+ * try `GET /generation` twice after the settle delay. If a successful
+ * response's cost is still unknown, it is charged a cautious estimate from the
+ * request's declared size, the response bytes that passed and the time since
+ * the request was sent (`estimateCost`), marked as one; a failed response
+ * without a cost is charged nothing. Without a lease the response is returned
+ * unchanged.
  */
 export function settleCampusOpenRouter(
   c: Context<AppEnv>, lease: CampusLease | null, response: Response, poolKey: string,
+  request: { requestBytes: number | (() => number); sentAt: number },
 ): Response {
   if (!lease) return response;
   const tap = costTap();
   const run = async () => {
+    const endedAt = Date.now(); // the duration ends with the body, not after the lookups below
     let { cost, id } = tap.seen();
     const lookup = cost === null && id !== null;
     if (lookup) {
@@ -1371,7 +1494,9 @@ export function settleCampusOpenRouter(
         cost = await generationCost(c.env, poolKey, id!);
       }
     }
-    await chargeCampus(c.env, lease, cost, false, lookup);
+    const estimated = cost === null && response.ok;
+    if (estimated) cost = estimateCost(c.env, { ...request, responseBytes: tap.bytes() }, endedAt);
+    await chargeCampus(c.env, lease, cost, estimated, lookup);
   };
   if (!response.body) { background(c, run().catch(() => {})); return response; }
   background(c, response.body.pipeTo(tap.stream.writable).catch(() => {}).then(run).catch(() => {}));
@@ -1382,7 +1507,7 @@ export function settleCampusOpenRouter(
 export async function inspectCampusMeters(env: Bindings, ip: string) {
   const limits = parseCampusLimits(env), now = Date.now();
   const meter = await campusMeterName(env, ip, now);
-  if (!limits || !env.ACCOUNT_ALLOWANCES || !meter) return null;
+  if (!limits || !env.ACCOUNT_ALLOWANCES || !meter || estimateRates(env) === null) return null;
   const s = await call<Inspected>(env, meter, { op: 'inspect', now });
   return s && { meters: meterView(s, limits), estimated_usd: s.week.estimated_usd ?? 0 };
 }

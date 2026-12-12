@@ -379,10 +379,10 @@ With it on:
   the response in flight for that field and the generation id, which is used
   to look the cost up with `GET /generation` if a stream is cut short (nothing
   is stored or logged), or
-  Tinfoil's plaintext `cost_usd` usage header, with a fixed marked estimate for
-  successful Sealed responses whose cost the Worker cannot see (streams, or
-  unpriced responses); an OpenRouter request whose cost cannot be found is
-  charged nothing.
+  Tinfoil's plaintext `cost_usd` usage header, with a cautious marked estimate
+  by size or duration for successful responses whose cost the Worker cannot see
+  (Sealed streams or unpriced responses, and OpenRouter streams cut off whose
+  cost cannot be found).
 - **Provider caps become circuit breakers:** OpenRouter per-key caps and the
   pool keys' provider-side limits stay in place as a backstop, not the
   allowance.

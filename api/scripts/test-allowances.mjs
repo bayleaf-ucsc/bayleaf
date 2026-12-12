@@ -93,14 +93,19 @@ const bundle = await build({ absWorkingDir: root, stdin: { resolveDir: root, con
       const ns = env.ACCOUNT_ALLOWANCES;
       return ns.get(ns.idFromName(url.searchParams.get('email'))).fetch('https://allowance/__harness-' + url.searchParams.get('op'));
     }
-    if (url.pathname.startsWith('/sealed/v1/') && request.body) request = guardSealed(request);
+    // The guard's stream body drops Content-Length (and Miniflare sends one only
+    // when set explicitly); an X-Harness-Declared request keeps it, to test the
+    // estimate's request size. The relay still never reads that body.
+    if (url.pathname.startsWith('/sealed/v1/') && request.body && !request.headers.has('X-Harness-Declared')) request = guardSealed(request);
     const mode = request.headers.get('X-Harness-Allowances');
     const effective = mode === 'off' ? { ...env, ALLOWANCES_ENABLED: 'false' }
       : mode === 'infinite' ? { ...env, ACCOUNT_WEEKLY_USD: 'Infinity' }
       : mode === 'unbound' ? { ...env, ACCOUNT_ALLOWANCES: undefined }
       : mode === 'production-delay' ? { ...env, ALLOWANCE_SETTLE_DELAY_MS: undefined }
       : mode === 'nosecret' ? { ...env, CAMPUS_ALLOWANCE_SECRET: undefined }
-      : mode === 'badestimate' ? { ...env, SEALED_STREAM_ESTIMATE_USD: 'lots' } : env;
+      : mode === 'badestimate' ? { ...env, CAMPUS_ESTIMATE_USD_PER_MB: 'lots' }
+      : mode === 'badminute' ? { ...env, CAMPUS_ESTIMATE_USD_PER_MINUTE: '-1' }
+      : mode === 'zerocap' ? { ...env, CAMPUS_ESTIMATE_MAX_USD: '0' } : env;
     if (url.pathname === '/__harness-cancel') {
       // Stands in for a client disconnect, which Miniflare's dispatch does not propagate:
       // cancel the relayed body inside workerd, as the runtime does when a client goes away.
@@ -203,7 +208,7 @@ async function tinfoil(req, url) {
 // never be mistaken for it, wherever they appear.
 const FORGED = '{"usage": {"cost": 99}} "cost": 99';
 const ECHO = { format: { schema: { cost: 0, properties: { usage: { default: { cost: 0 } } } } }, usage: { cost: 0 }, cost: 0 };
-let generationSerial = 0, generationLookups = 0, generationsKnown = true;
+let generationSerial = 0, generationLookups = 0, generationsKnown = true, lastForwardedBytes = 0;
 const generations = {}; // id -> what the pool was billed, for GET /generation
 function completion(secret, stream, cost, path, terminal = 'response.completed') {
   upstreamCalls++;
@@ -232,7 +237,8 @@ const mf = new Miniflare(convertV4MiniflareOptions({ port: 0, workers: [{ name: 
     OPENROUTER_PROVISIONING_KEY: 'synthetic-management-key', KEY_NAME_TEMPLATE: 'Synthetic {email}',
     ALLOWED_EMAIL_DOMAIN: 'example.test', RECOMMENDED_MODEL: model, CAMPUS_IP_RANGES: '192.0.2.0/24,2001:db8::/32',
     CAMPUS_POOL_KEY: 'campus-pool-key', CAMPUS_RPD_LIMIT: '100', SEALED_ENABLED: 'true', SEALED_RPD_LIMIT: '500',
-    CAMPUS_SESSION_USD: '2', CAMPUS_WEEKLY_USD: '4', SEALED_STREAM_ESTIMATE_USD: '0.02',
+    // Estimate rates far above production's, so a few synthetic bytes make legible cents.
+    CAMPUS_SESSION_USD: '2', CAMPUS_WEEKLY_USD: '4', CAMPUS_ESTIMATE_USD_PER_MB: '100', CAMPUS_ESTIMATE_USD_PER_MINUTE: '0.06', CAMPUS_ESTIMATE_MAX_USD: '1',
     CAMPUS_ALLOWANCE_SECRET: 'synthetic-campus-allowance-secret',
     TINFOIL_ADMIN_KEY: 'synthetic-tinfoil-admin', CAMPUS_SEALED_KEY: 'campus-sealed-key',
     VERTEX_ENABLED: 'false', BEDROCK_ENABLED: 'false', SPENDING_LIMIT_DOLLARS: '5', SPENDING_LIMIT_RESET: 'daily',
@@ -285,7 +291,8 @@ const mf = new Miniflare(convertV4MiniflareOptions({ port: 0, workers: [{ name: 
         usage: { input_tokens: 1, output_tokens: 0, cost: nextCost }, echo: { probabilities: { cost: 0.5 }, usage: { cost: 50 } } });
     }
     assert.ok(['/api/v1/chat/completions', '/api/v1/responses', '/api/v1/completions'].includes(url.pathname), url.pathname);
-    const body = await req.json();
+    const raw = await req.text(), body = JSON.parse(raw);
+    lastForwardedBytes = encoder.encode(raw).length;
     assert.equal(body.provider?.zdr, true);
     if (rejectOR.has(secret)) return Response.json({ error: { code: 401, message: 'User not found.' } }, { status: 401 });
     // OpenRouter's refusal when a key's own cap is spent (see utils/backend.ts).
@@ -967,7 +974,7 @@ try {
     assert.equal((await campusReport('2001:db8:0:2::5')).meters.weekly.used, 0);
   });
 
-  await check('a disconnect before the final chunk is charged from GET /generation; still unknown is charged nothing', async () => {
+  await check('a disconnect before the final chunk is charged from GET /generation; still unknown, a cautious estimate by size', async () => {
     const ip = '192.0.2.22', hold = { model, messages: [{ role: 'user', content: 'synthetic' }], ...HOLD };
     nextCost = 0.375;
     let lookups = generationLookups;
@@ -977,8 +984,12 @@ try {
     generationsKnown = false; lookups = generationLookups;
     assert.equal(await (await request('/__harness-cancel?read=1', { headers: at(ip), json: hold })).text(), '200');
     await waitFor(async () => generationLookups - lookups === 2, 'two generation lookups');
-    await sleep(100);
-    assert.equal((await campusReport(ip)).meters.weekly.used, 0.375, 'an unknown cost is never guessed');
+    // The JSON body forwarded and the response bytes that passed (its first event), at $100 per MB.
+    const sent = lastForwardedBytes;
+    const seen = encoder.encode(`: OPENROUTER PROCESSING\n\ndata: ${JSON.stringify({ id: 'gen-' + generationSerial, choices: [] })}\n\n`).length;
+    const estimate = Math.round(Math.max(0.02, (sent + seen) * 1e-4) * 1e8) / 1e8;
+    await campusUsed(ip, Math.round((0.375 + estimate) * 1e8) / 1e8);
+    assert.equal((await campusReport(ip)).estimated_usd, estimate, 'an unknown cost is charged cautiously, marked estimated');
     generationsKnown = true;
     holds.splice(0).forEach(release => release());
     // Both cancelled requests freed their slots: the address can hold two again.
@@ -1024,21 +1035,49 @@ try {
     await relayed(keyed);
   });
 
-  await check('a Campus Pass Sealed stream, or a response without cost_usd, is charged the estimate, marked estimated', async () => {
+  await check('a Campus Pass Sealed stream, or a response without cost_usd, is charged a cautious estimate by size, marked estimated', async () => {
     nextSealedNanos = 0.5e9;
     const res = await sealed(undefined, { accept: 'text/event-stream', headers: at(S) });
     assert.equal(res.status, 200); assert.equal(res.headers.get('X-Tinfoil-Usage-Metrics'), null);
     assert.deepEqual(new Uint8Array(await res.arrayBuffer()), CIPHERTEXT);
-    await campusUsed(S, 0.145);
+    await campusUsed(S, 0.145); // 11 bytes sent (chunked, counted as relayed) and 11 relayed: under the $0.02 floor
     const unpriced = await sealed(undefined, { accept: 'application/json; no-cost', headers: at(S) });
     assert.equal(unpriced.headers.get('X-Tinfoil-Usage-Metrics'), 'prompt=1,completion=1,total=2,cached_prompt_tokens=1,uncached_prompt_tokens=0,model=m');
     await relayed(unpriced);
     await campusUsed(S, 0.165);
     assert.equal((await campusReport(S)).estimated_usd, 0.04);
-    const calls = sealedUpstream;
+    const calls = sealedUpstream, relays = upstreamCalls;
     const bad = await sealed(undefined, { headers: { ...at(S), 'X-Harness-Allowances': 'badestimate' } });
     assert.equal(bad.status, 503); assert.equal((await bad.json()).error.lane, 'sealed');
-    assert.equal(sealedUpstream, calls, 'a misconfigured estimate fails closed before relaying');
+    const badChat = await campusChat(S, {}, { 'X-Harness-Allowances': 'badestimate' });
+    assert.equal(badChat.status, 503); await badChat.text();
+    for (const mode of ['badminute', 'zerocap']) { // a zero rate would silently stop estimating
+      const res = await campusChat(S, {}, { 'X-Harness-Allowances': mode });
+      assert.equal(res.status, 503, mode); await res.text();
+    }
+    assert.deepEqual([sealedUpstream, upstreamCalls], [calls, relays], 'a misconfigured estimate fails closed before relaying, on both lanes');
+    assert.equal((await campusReport(S, { 'X-Harness-Allowances': 'badestimate' })).meters, null, 'and /campus-pass reports no meters');
+  });
+
+  await check('the estimate scales with the bytes a request sends and with how long its stream runs', async () => {
+    const ip = '192.0.2.31', h = { 'Ehbp-Encapsulated-Key': 'ab'.repeat(32), 'X-Tinfoil-Enclave-Url': 'https://inference.tinfoil.sh',
+      'Content-Type': 'application/json', Accept: 'text/event-stream', 'X-Harness-Declared': '1', 'Content-Length': '4000', ...at(ip) };
+    const big = await request('/sealed/v1/chat/completions', { method: 'POST', headers: h, body: new Uint8Array(4000) });
+    assert.equal(big.status, 200); await big.arrayBuffer();
+    assert.equal(lastCiphertext.length, 4000, 'relayed whole');
+    await campusUsed(ip, 0.4011); // 4000 bytes declared, 11 relayed: by size
+    const long = await sealed(undefined, { accept: 'text/event-stream; hold', headers: at(ip) });
+    assert.equal(long.status, 200);
+    const body = long.arrayBuffer();
+    await setClock('2027-03-22T07:05:00Z'); // the stream runs five minutes
+    holds.shift()(); await body;
+    await campusUsed(ip, 0.7011); // 5 minutes at $0.06 a minute outweighs 22 bytes
+    assert.equal((await campusReport(ip)).estimated_usd, 0.7011);
+    await setClock('2027-03-22T07:00:00Z');
+    // A large attachment cannot use up a session alone: one estimate is capped (here $1).
+    const huge = await request('/sealed/v1/chat/completions', { method: 'POST', headers: { ...h, 'Content-Length': '20000' }, body: new Uint8Array(20000) });
+    assert.equal(huge.status, 200); await huge.arrayBuffer();
+    await campusUsed(ip, 1.7011);
   });
 
   await check('/v1/auth/key adds the address meters beside the request counter', async () => {
@@ -1101,7 +1140,7 @@ try {
       headers: { ...at(ip), 'Ehbp-Encapsulated-Key': 'ab'.repeat(32), 'X-Tinfoil-Enclave-Url': 'https://inference.tinfoil.sh',
         'Content-Type': 'application/json', Accept: 'text/event-stream; hold' } });
     assert.equal(await cut.text(), '200');
-    await campusUsed(ip, 0.27); // a cancelled stream is still charged the estimate
+    await campusUsed(ip, 0.27); // a cancelled stream is still estimated: 15 bytes, so the $0.02 floor
     assert.equal((await campusReport(ip)).estimated_usd, 0.02);
     holds.splice(0).forEach(release => release());
     // Every failure freed its slot: two streams can still be held at once.
@@ -1206,6 +1245,8 @@ try {
           assert.doesNotMatch(legacy, /OpenRouter/);
         }
       }
+      await sleep(100);
+      assert.equal((await campusReport('192.0.2.40')).estimated_usd, 0, 'a refused response of unknown cost is never estimated');
       // A lifetime cap and other 403s pass through untouched.
       for (const message of ['Key limit exceeded (total limit).', 'Model is not allowed for this key']) {
         keyCapDenial = message;

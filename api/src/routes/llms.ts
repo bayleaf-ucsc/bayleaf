@@ -721,10 +721,10 @@ ${input.allowancesEnabled ? `- The network allowance is shared: IPv4 per address
   (a 5-hour session from the first request, a week from Monday 00:00 Pacific) and
   no resets. Any session still open at Monday 00:00 Pacific resets early with the
   new week. Each request is charged its own cost when its response ends. The
-  allowance covers Campus Pass inference through Sealed too; a successful Sealed
-  response whose cost BayLeaf cannot see (a stream, or one without ${bt}cost_usd${bt}) is
-  charged a fixed estimate
-  (${bt}estimated_usd${bt}). This endpoint does not assess Sealed readiness. Shared
+  allowance covers Campus Pass inference through Sealed too; a successful
+  response whose cost BayLeaf cannot see (a Sealed stream, one without
+  ${bt}cost_usd${bt}, or a stream cut off whose cost cannot be found) is charged a
+  cautious estimate by its size or duration (${bt}estimated_usd${bt}). This endpoint does not assess Sealed readiness. Shared
   provider readings may be up to 15 seconds old.` : `- The network request allowance is approximate and shared: IPv4 per address, IPv6 per /64.
   Users behind the same NAT may share it. It resets at midnight UTC and includes
   Campus Pass inference through Sealed too; this endpoint does not assess Sealed

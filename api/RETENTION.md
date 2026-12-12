@@ -142,8 +142,11 @@ With dollar allowances on, a keyed Sealed request's cost comes from the user's
 Tinfoil key billing counter, read after the response ends; the ciphertext body is
 never read. A Campus Pass Sealed request is charged `cost_usd` from the plaintext
 usage header, or, when a successful response shows none (a stream, whose usage
-arrives in a trailer the Worker never sees, or an unpriced response), a fixed
-estimate (`SEALED_STREAM_ESTIMATE_USD`). BayLeaf relays that header unchanged to every
+arrives in a trailer the Worker never sees, or an unpriced response), a cautious
+estimate from the request's size (declared, or its chunks counted as they are
+relayed), the response bytes relayed (counted, never read) and the time from sending to the end of the stream
+(`CAMPUS_ESTIMATE_USD_PER_MB`, `CAMPUS_ESTIMATE_USD_PER_MINUTE`); nothing about the
+exchange is stored beyond the charge. BayLeaf relays that header unchanged to every
 caller, Campus Pass included, so `cost_usd`, `cached_prompt_tokens` and
 `uncached_prompt_tokens` pass through as Tinfoil reports them. Campus Pass callers
 share one Tinfoil key, and so one prompt-cache namespace unless their client sends its
