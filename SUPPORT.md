@@ -9,7 +9,7 @@ and other duties: your patience is appreciated.
 
 ## Public Issues (GitHub)
 
-The best way to request features, report bugs, ask for spend limit increases,
+The best way to request features, report bugs, ask for allowance resets or increases,
 or ask general questions is through a public GitHub issue. Issues are tracked,
 searchable, and visible to the whole community, so others can see if their
 question has already been answered.
@@ -22,7 +22,7 @@ Common reasons to file an issue:
 
 - Bug reports (API errors, unexpected behavior in Chat)
 - Feature requests and enhancements
-- API key requests or daily spend limit increases
+- API key requests, allowance resets or allowance increases
 - Integration help for coding agents and other API clients
 - Questions about privacy, data retention, or available models (see
   [PRIVACY.md](PRIVACY.md))

@@ -33,6 +33,8 @@ This is a Cloudflare Worker (Hono) with a D1 database:
 
 A single `sk-bayleaf-` token authenticates plaintext and Sealed inference and the sandbox service. D1 stores the key mapping and caches provider credentials and the Daytona sandbox ID. `MODEL_STATUS` KV stores only plaintext model-policy verdicts, never prompts or completions.
 
+With `ALLOWANCES_ENABLED` on, the `AccountAllowance` Durable Object (`src/allowances.ts`) is the system of record for inference allowances: one object per account holds its session and weekly dollar meters, in-flight leases, and a SHA-256 of each provider key with its last lifetime-spend reading (never content, never a provider secret); Campus Pass gets one per network address per week under an HMAC name. Requests are admitted while neither meter is used up and settled afterwards from the provider key's spend counter (keyed) or the response's own cost (Campus Pass; a successful Sealed response whose cost is not visible, such as a stream, is charged the fixed `SEALED_STREAM_ESTIMATE_USD`, and an OpenRouter response whose cost cannot be found is charged nothing). The D1 table `quota_resets` records operator-granted, expiring allowance resets (`scripts/grant-resets.mjs`), which only the person can redeem on the dashboard. OpenRouter key caps (`SPENDING_LIMIT_*`) become circuit breakers.
+
 ### D1 Schema
 
 ```
@@ -113,8 +115,17 @@ Then configure `OIDC_ISSUER` and related vars in `wrangler.jsonc`, and set `OIDC
 
 | Variable | Description | Example |
 |----------|-------------|---------|
-| `SPENDING_LIMIT_DOLLARS` | Daily spending limit per user | `1.0` |
-| `SPENDING_LIMIT_RESET` | Limit reset period | `daily` |
+| `SPENDING_LIMIT_DOLLARS` | Spend cap stamped on each new per-user OpenRouter key. With allowances off it is the standard allowance; with them on, a circuit breaker (rollout: about 2x `ACCOUNT_WEEKLY_USD`, weekly) | `5.0` |
+| `SPENDING_LIMIT_RESET` | Reset period of that cap | `daily` |
+| `ALLOWANCES_ENABLED` | Dollar allowances (issue #194). Exactly `"true"` turns on the shared standard and Sealed meters for accounts and Campus Pass; anything else keeps the legacy limits | `false` |
+| `ACCOUNT_SESSION_USD` | Per-account dollar allowance for a 5-hour session (uncalibrated placeholder; may change) | `7.50` |
+| `ACCOUNT_WEEKLY_USD` | Per-account dollar allowance for the week from Monday 00:00 Pacific (uncalibrated placeholder; may change) | `25` |
+| `INFERENCE_CONCURRENCY` | Inference requests in flight per account or Campus Pass address | `4` |
+| `CAMPUS_SESSION_USD` | Campus Pass 5-hour session allowance per network address (defaults to the account value) | `7.50` |
+| `CAMPUS_WEEKLY_USD` | Campus Pass weekly allowance per network address (defaults to the account value) | `25` |
+| `SEALED_STREAM_ESTIMATE_USD` | Fixed charge for a Campus Pass Sealed response whose cost the Worker cannot see (streams), counted as `estimated_usd` | `0.02` |
+| `CAMPUS_RPD_LIMIT` | Per-address daily request limit for Campus Pass inference while allowances are off; with them on, only `vertex:`/`bedrock:` (resets midnight UTC) | `100` |
+| `DIRECTORY_RPD_LIMIT` | Per-account daily campus directory lookups (unaffected by allowances) | `200` |
 | `KEY_NAME_TEMPLATE` | Template for key names (`$email` replaced) | `BayLeaf API for $email` |
 | `ALLOWED_EMAIL_DOMAIN` | Restrict to this email domain | `ucsc.edu` |
 | `OIDC_ISSUER` | OIDC provider issuer URL (endpoints discovered via .well-known) | `https://cilogon.org` |
@@ -127,7 +138,7 @@ Then configure `OIDC_ISSUER` and related vars in `wrangler.jsonc`, and set `OIDC
 | `DAYTONA_V2_IMAGE` | Verified Daytona image for new sandboxes | See `wrangler.jsonc` |
 | `DAYTONA_DEPLOYMENT_LABEL` | Label prefix for sandbox tagging. Shared with chat.bayleaf.dev's Lathe so a user has one sandbox across both services (issue #14). | `chat.bayleaf.dev` |
 | `SEALED_ENABLED` | Master kill-switch for Sealed. Must be exactly `"true"`; anything else 503s all of `/sealed/*`. | `true` |
-| `SEALED_RPD_LIMIT` | Per-user daily request guardrail for keyed Sealed traffic | `500` |
+| `SEALED_RPD_LIMIT` | Per-user daily request guardrail for keyed Sealed traffic while allowances are off (the dollar meters replace it) | `500` |
 | `SEALED_RECOMMENDED_MODEL` | Recommended Sealed model (bare Tinfoil ID) | `deepseek-v4-1-flash` |
 | `SEALED_CURATED_MODELS` | Comma-separated companion Sealed models (bare Tinfoil IDs) | `glm-5-3,kimi-k3-1-pro` |
 
@@ -144,7 +155,9 @@ omits deprecated or non-chat entries, and includes available per-million-token
 pricing. It never silently substitutes another default if the recommendation
 disappears. This is discovery, not an inference allowlist: the relay cannot
 inspect encrypted model IDs. GLM 5.3 costs substantially more per token than
-Flash and does not accept images; the 500-request guardrail is **not a dollar cap**.
+Flash and does not accept images. With allowances on, Sealed draws on the same
+dollar meters as standard inference, so pricier models use them up faster; with
+them off, the 500-request guardrail is **not a dollar cap**.
 For an encrypted ordinary-response and full tool-use canary, export
 `BAYLEAF_API_KEY` and run `uv run --script scripts/sealed/canary.py`;
 `SEALED_CANARY_MODEL` optionally selects another bare model ID.
@@ -164,6 +177,7 @@ For an encrypted ordinary-response and full tool-use canary, export
 | `TINFOIL_ADMIN_KEY` | Sealed: mints and deletes per-user Tinfoil keys. Higher blast radius than the OpenRouter provisioning key, because Tinfoil re-reveals key secrets on read. |
 | `TINFOIL_API_KEY` | Sealed: org key, used only for the plaintext catalog at `/sealed/models` |
 | `CAMPUS_SEALED_KEY` | Sealed: shared pool key for Campus Pass, which has no email and so cannot hold a per-user key. Its limit is set by the operator in the Tinfoil console, not by code; values are not recorded here |
+| `CAMPUS_ALLOWANCE_SECRET` | 32 random bytes keying the weekly salt that names Campus Pass address meters, so no raw address is stored. Required before `ALLOWANCES_ENABLED`; without it Campus Pass inference fails closed (503). Rotating it mid-week gives every address a fresh meter |
 
 ## Campus Pass
 
@@ -173,7 +187,7 @@ Campus Pass allows users on the UC Santa Cruz campus network to access inference
 
 1. When a supported request arrives with no API key (or `Bearer campus`), the system checks the client IP
 2. If the IP matches a configured campus CIDR range, inference requests are proxied using a shared pool key
-3. Inference requests count against a shared per-network-address daily limit
+3. Inference requests draw on dollar meters shared by everyone on that network address (IPv4 address or IPv6 /64): a 5-hour session, a week from Monday 00:00 Pacific, and a concurrency limit, with standard and Sealed in one pool. The meter is named by a keyed HMAC of the address under a weekly salt, never the raw address, and is erased an hour after the week ends. With `ALLOWANCES_ENABLED` off, a per-address daily request limit (`CAMPUS_RPD_LIMIT`) applies instead
 4. Sandbox requests return `403`; users can provision a free API key for sandbox access
 
 ### Configuration

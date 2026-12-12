@@ -131,7 +131,12 @@ not be the mechanism that silently decides the monitor's budget.
 Provider-side spend limits are not durable across genuine credential self-heal.
 After a heal, rerun the spend-limit tool for this identity. A 429 can therefore
 mean either a correctly exhausted synthetic budget or cap drift, not necessarily
-a general API outage.
+a general API outage. With the API's `ALLOWANCES_ENABLED` on, the probe account
+draws on its own dollar meters like any account (standard and Sealed probes in
+one pool, no exemption), so a 429 can also mean its session or weekly meter is
+used up or its concurrency limit is reached; the message names which. Read its
+`GET /usage` `meters` before suspecting an outage. A heal does not touch the
+meters, and the OpenRouter cap is then only a circuit breaker.
 
 ## Implementation and Verification
 

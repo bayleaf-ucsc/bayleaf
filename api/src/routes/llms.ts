@@ -47,6 +47,7 @@ llmsRoutes.get('/llms.txt', async (c) => {
     inboxesEnabled: c.env.INBOXES_ENABLED === 'true',
     inboxesPilot: !!c.env.INBOXES_PILOT_OWNER,
     roomsEnabled: c.env.ROOMS_ENABLED === 'true',
+    allowancesEnabled: c.env.ALLOWANCES_ENABLED === 'true',
     hfEnabled: c.env.HF_GATEWAY_ENABLED === 'true',
     standardBackends: ALT_BACKENDS.map(b => ({ prefix: b.prefix, label: b.label, enabled: isBackendEnabled(c.env, b.key) })),
   });
@@ -68,6 +69,8 @@ interface LlmsTxtInput {
   inboxesEnabled: boolean;
   inboxesPilot?: boolean;
   roomsEnabled?: boolean;
+  /** Dollar allowances (issue #194): account and Campus Pass meters, resets. */
+  allowancesEnabled?: boolean;
   hfEnabled?: boolean;
   standardBackends: { prefix: string; label: string; enabled: boolean }[];
 }
@@ -657,16 +660,29 @@ ${bt}{"credential": "key" | "sandbox" | "grant" | "campus", "email": ...}${bt}, 
 Campus Pass, and has no side effects. App tokens are refused unless they hold
 ${bt}identity.read${bt}, which reveals the grantor's email to whoever holds the token.
 
-BayLeaf applies a daily limit to each backend: some are price-based and others
+${input.allowancesEnabled ? `Each account has one dollar allowance, shared by Standard and Sealed inference,
+with two meters: a 5-hour session that starts at your first request, and a week
+that resets Monday 00:00 Pacific time for all of campus. A request goes through
+while neither meter is used up; its actual provider price is charged after it
+ends, so cheaper models stretch the allowance further. Because the cost is known
+only afterwards, a meter can end over its limit, by as much as the requests that
+were already admitted cost. A few requests may run at once per account. The dollars are
+allowance units, not a bill, and their amounts may change. Read your meters with
+${bt}GET /usage${bt} (${bt}meters${bt}) or on the [dashboard](https://api.bayleaf.dev/dashboard).
+Operators can grant expiring allowance resets, which only you can redeem, on the
+dashboard; ${bt}GET /usage${bt} counts them (${bt}resets${bt}). Resets and increased limits are
+[available upon request](https://github.com/bayleaf-ucsc/bayleaf/blob/main/SUPPORT.md).` : `BayLeaf applies a daily limit to each backend: some are price-based and others
 are request-based. Your current limits and remaining allowance are shown in the
 [dashboard](https://api.bayleaf.dev/dashboard). Standard-backend allowance is also
 available through ${bt}GET /v1/auth/key${bt}.
-Increased limits are [available upon request](https://github.com/bayleaf-ucsc/bayleaf/blob/main/SUPPORT.md).
+Increased limits are [available upon request](https://github.com/bayleaf-ucsc/bayleaf/blob/main/SUPPORT.md).`}
 
-${bt}GET /v1/auth/key${bt} reports the OpenRouter-shaped spend fields plus
+${input.allowancesEnabled ? `${bt}GET /v1/auth/key${bt} reports the OpenRouter-shaped fields of your provider key plus
+${bt}data.bayleaf${bt}, and a Campus Pass block with that network address's meters when
+applicable. The provider key's own cap is a backstop, not your allowance. App tokens` : `${bt}GET /v1/auth/key${bt} reports the OpenRouter-shaped spend fields plus
 ${bt}data.bayleaf${bt}: OpenRouter spend, per-account request allowances for enabled alternate
 standard backends, and a Campus Pass counter when applicable. Read the backend
-blocks rather than treating OpenRouter dollars as a universal allowance. App tokens
+blocks rather than treating OpenRouter dollars as a universal allowance. App tokens`}
 cannot inspect this endpoint; use ${bt}GET /usage${bt} with the ${bt}usage.read${bt} scope.
 
 ### Build browser apps with Campus Pass
@@ -678,9 +694,11 @@ location. A VPN or proxy can change that address.
 
 Start with ${bt}GET https://api.bayleaf.dev/campus-pass${bt}, omitting cookies and
 Authorization. It returns a structured assessment even off-campus: campus network
-membership, remaining daily requests for the visitor's network bucket, and shared
+${input.allowancesEnabled ? `membership, the session and weekly meters of the visitor's network address, and
+shared OpenRouter credit availability without dollar amounts. The check spends no
+allowance. The exact schema and reason codes are maintained in` : `membership, remaining daily requests for the visitor's network bucket, and shared
 OpenRouter credit availability without dollar amounts. The check spends no
-inference request. The exact schema and reason codes are maintained in
+inference request. The exact schema and reason codes are maintained in`}
 [the API reference](https://api.bayleaf.dev/docs#tag/meta) and
 [OpenAPI](https://api.bayleaf.dev/docs/openapi.json), operation ${bt}inspectCampusPass${bt}.
 
@@ -691,10 +709,17 @@ If you are an agent building a demo:
 - ${bt}inference.status === "available"${bt} means no known blocker for standard
   OpenRouter inference, not a guarantee or reservation. ${bt}unknown${bt} means a
   check failed, not that the allowance is exhausted. Offer a manual retry.
-- The network request allowance is approximate and shared: IPv4 per address, IPv6 per /64.
+${input.allowancesEnabled ? `- The network allowance is shared: IPv4 per address, IPv6 per /64, so users
+  behind the same NAT share it. It has the same two dollar meters as an account
+  (a 5-hour session from the first request, a week from Monday 00:00 Pacific) and
+  no resets. It covers Campus Pass inference through Sealed too; a successful Sealed
+  response whose cost BayLeaf cannot see (a stream, or one without ${bt}cost_usd${bt}) is
+  charged a fixed estimate
+  (${bt}estimated_usd${bt}). This endpoint does not assess Sealed readiness. Shared
+  provider readings may be up to 15 seconds old.` : `- The network request allowance is approximate and shared: IPv4 per address, IPv6 per /64.
   Users behind the same NAT may share it. It resets at midnight UTC and includes
   Campus Pass inference through Sealed too; this endpoint does not assess Sealed
-  readiness. Shared provider readings may be up to 15 seconds old.
+  readiness. Shared provider readings may be up to 15 seconds old.`}
 - Trigger inference only after an explicit user action, not automatically on page
   load. Do not poll aggressively. Recheck after an inference failure or on demand.
 - Use ${bt}GET /recommended-model${bt} rather than hardcoding today's default.
@@ -756,8 +781,10 @@ Status: ${input.grantsEnabled ? 'enabled' : 'not enabled on this deployment'}.
 
 An app token represents one **grant**: a set
 of scopes until an explicit deadline. BayLeaf issues and validates it. It is not an upstream provider key. All tokens belonging
-to an owner share that owner's existing backend allowance with their ordinary API
-key. Creating more tokens does not increase or reset the account’s allowances.
+${input.allowancesEnabled ? `to an owner share that owner's account allowance with their ordinary API
+key. Creating more tokens does not increase or reset the account’s allowance, and
+app tokens cannot redeem allowance resets.` : `to an owner share that owner's existing backend allowance with their ordinary API
+key. Creating more tokens does not increase or reset the account’s allowances.`}
 
 Two workflows produce the same token type:
 
@@ -1291,7 +1318,7 @@ Lifecycle (API key or sandbox credential; the dashboard offers the same controls
 
 Browser access (when enabled; API keys only):
 
-- ${bt}GET /usage${bt} reports personal inference allowances without provisioning keys or spending allowance. USD and request-count budgets are separate; null means unknown. Disabled providers are omitted.
+${input.allowancesEnabled ? `- ${bt}GET /usage${bt} reports the account's 5-hour session and weekly dollar meters (${bt}meters${bt}) and redeemable resets (${bt}resets${bt}) without provisioning keys or spending allowance. Null means unknown, not zero or unlimited. Provider budgets under ${bt}budgets${bt} are backstops; one marked ${bt}enforced: false${bt} no longer limits anything.` : `- ${bt}GET /usage${bt} reports personal inference allowances without provisioning keys or spending allowance. USD and request-count budgets are separate; null means unknown. Disabled providers are omitted.`}
 - ${bt}POST /sandbox/expose${bt} accepts ${bt}{"port":8000,"access":"private"}${bt}. Private is the default and strongly recommended; public must be explicitly requested. Ports used by managed services are reserved. Bind the service to 0.0.0.0 first.
 - Optional ${bt}upstream_headers${bt} supplies fixed application headers in either access mode, including Authorization/Basic. Nonempty headers require exact ${bt}upstream_headers_applied: true${bt} in the response. Maximum 16 headers, 64-byte HTTP-token names, 4096-byte printable ASCII values and 8192 total bytes; routing/transport/browser-security/provider headers and platform credentials are rejected. Public visitors can exercise injected credentials. Injection is not needed for forwarding: same-origin app requests already pass every non-reserved browser header (for example an app's own CSRF header), and injecting a CSRF marker would disable the app's own check. Upstream 4xx/5xx bodies pass through unless large or naming the upstream. Values remain in tool history and may be reflected by the app; an assertion alone does not identify visitors or prevent direct-upstream spoofing.
 
@@ -1405,7 +1432,7 @@ set ${bt}env.remoteHost = 'https://api.bayleaf.dev/hf/'${bt}. Exact contracts ar
 
 - All inference uses zero-data-retention (ZDR) providers. Conversations are never used for training. BayLeaf retains no copy of your prompts or completions and has no standing operator access to your request content in flight: only minimal request metadata (model, token counts, timestamps) is observable (see https://github.com/bayleaf-ucsc/bayleaf/blob/main/api/RETENTION.md).
 - The ${bt}sk-bayleaf-...${bt} token is yours to manage. Both OpenCode configurations use the same token. Revoking it from https://api.bayleaf.dev/ invalidates it across all configured agents at once.
-- Increased limits are [available upon request](https://github.com/bayleaf-ucsc/bayleaf/blob/main/SUPPORT.md).
+${input.allowancesEnabled ? `- Allowance resets and increased limits are [available upon request](https://github.com/bayleaf-ucsc/bayleaf/blob/main/SUPPORT.md).` : `- Increased limits are [available upon request](https://github.com/bayleaf-ucsc/bayleaf/blob/main/SUPPORT.md).`}
 - This service is operated by Adam Smith (Computational Media, UCSC). Source on GitHub: https://github.com/bayleaf-ucsc/bayleaf.
 `;
 }

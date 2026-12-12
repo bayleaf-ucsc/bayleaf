@@ -167,13 +167,21 @@ costs or what deleting an account removes.
 
 ## Allowance, limits and cost
 
-**Allowance.** What a person may spend per period on a metered surface, in the unit
-that surface counts (dollars on Standard, requests on Sealed). Shown with what
-remains, when it resets, and what still works when it runs out
-(journey:allowance-visible). Show dollars for Standard when explaining spending;
-say explicitly that they are units of the allowance, not a bill to the reader.
-Show requests for Sealed. Distinguish Campus Pass's request allowance per network
-address from the shared upstream pool, whose dollar amount is not shown.
+**Allowance.** What a person may spend per period on a metered surface. On the
+API, one allowance per account covers Standard and Sealed inference, counted in
+dollars, with two meters: a **5-hour session** that starts at the first request,
+and a **week** that resets Monday 00:00 Pacific time for all of campus. Shown with
+what remains, when each meter resets, and what still works when it runs out
+(journey:allowance-visible). Say explicitly that the dollars are units of the
+allowance, not a bill to the reader, and do not present the amounts as settled.
+Distinguish Campus Pass's allowance per network address (same two meters, shared by
+everyone behind that address, no resets) from a personal account's, and both from
+the shared upstream pool, whose dollar amount is not shown. Where a cost is a fixed
+estimate rather than a reported price (Campus Pass Sealed responses whose cost is not visible, such as streams), say so.
+
+**Reset.** An operator-granted, expiring right to empty both of a person's meters
+at once, which only that person redeems, on the API dashboard. Not a refund and not
+a larger allowance.
 
 **Limit.** A fixed cap that is not spending: how many rooms, inboxes, credentials,
 participants, files or bytes; how long something lives. Chat's per-turn waits are a

@@ -7,7 +7,7 @@ import { DEFAULTS, Vfs } from '../vfs.ts';
 import defaults from '../defaults.ts';
 import { $, el } from '../dom.ts';
 import { createLayout } from '../layout.ts';
-import { createLedger, createUsage, renderMeter } from '../usage.ts';
+import { createLedger, createUsage, ledgerDay, renderMeter } from '../usage.ts';
 import { createFollow } from '../follow.ts';
 import { dismissible, guardDialog } from '../dismiss.ts';
 import type { App } from './app.ts';
@@ -60,10 +60,10 @@ export function createStateRegion(app: App): StateRegion {
 
   // ── Frame: sidebar, rail and panels (layout.ts) ─────────────────────
   const usage = createUsage({ getKey: () => app.auth.key }); // called late: auth is created after state
-  // Every Sealed request of the allowance day, by session (usage.ts); the day is
-  // the allowance's own (it ends at resetsAt).
+  // Every Sealed request of the day, by session (usage.ts); the day is the
+  // request count's own (it ends at resetsAt), or the calendar day with dollar meters.
   const ledger = createLedger({ get: () => store.getSetting<Ledger>('requestLedger'), set: async (v) => { await store.setSetting('requestLedger', v); } },
-    () => usage.state.resetsAt?.toISOString() ?? null);
+    () => ledgerDay(usage.state));
   // The allowance badge, its tooltip split into this browser's count and the allowance.
   const meter = async () => renderMeter(usage.state, await ledger.snapshot().catch(() => null));
   // Follow new content only while following (src/follow.ts, README "Scrolling").

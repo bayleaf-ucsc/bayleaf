@@ -348,7 +348,7 @@ proxyRoutes.openapi(responsesRoute, async (c) => {
 
   const response = await sendMetered(c, auth, cred, (secret) =>
     forwardJson(`${OPENROUTER_API}/responses`, `Bearer ${secret}`, body));
-  return explainStandardAllowance(response, auth) as any;
+  return explainStandardAllowance(response, auth, c.env) as any;
 }, (result, c) => {
   if (!result.success) {
     // Hook return type is not modeled by the library's generics
@@ -512,7 +512,7 @@ proxyRoutes.openapi(chatCompletionsRoute, async (c) => {
 
     const response = await sendMetered(c, auth, cred, (secret) =>
       forwardJson(`${OPENROUTER_API}/chat/completions`, `Bearer ${secret}`, body));
-    return explainStandardAllowance(response, auth) as any;
+    return explainStandardAllowance(response, auth, c.env) as any;
   }
 }, (result, c) => {
   if (!result.success) {
@@ -866,7 +866,7 @@ async function handleProxy(c: Context<AppEnv>): Promise<Response> {
     // /decisions).
     const response = await sendMetered(c, auth, cred,
       (secret) => forwardJson(openRouterUrl, `Bearer ${secret}`, body), false);
-    return explainStandardAllowance(response, auth);
+    return explainStandardAllowance(response, auth, c.env);
   }
 
   // GET passthroughs have no request body and need no model-policy decision.

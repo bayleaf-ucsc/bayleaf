@@ -1,7 +1,7 @@
 // Session titles (story D8). One tool-less completion on the session's own
 // provider and model (agent.complete), so the digest goes exactly where the
 // session's turns already go: BayLeaf Sealed encrypts it to the attested
-// enclave (one request from the daily allowance); Localhost sends it to the
+// enclave (one request, spending from the BayLeaf allowance); Localhost sends it to the
 // user's loopback server; Transformers.js generates it in this page. There is
 // no fallback: if the session's provider is unavailable, there is no title,
 // and no other provider is asked. costNote() words what a call costs and
@@ -14,7 +14,7 @@ export const providerOf = (modelId: unknown) => isLocal(modelId) ? 'Transformers
 export function costNote(modelId: unknown) {
   if (isLocal(modelId)) return 'runs in this browser (Transformers.js), no allowance';
   if (isLocalhost(modelId)) return 'runs on your machine (Localhost), no allowance';
-  return '1 request from today\'s BayLeaf Sealed allowance';
+  return '1 BayLeaf Sealed request, from the allowance';
 }
 // New tokens per title: a reasoning model may think first (Sealed, Localhost);
 // the in-browser model answers directly and must stay short.

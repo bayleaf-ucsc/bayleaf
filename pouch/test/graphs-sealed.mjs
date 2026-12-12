@@ -58,7 +58,7 @@ async function stopEverything() {
 const read = { name: 'read', label: 'Read', description: 'Read a file by absolute path.', parameters: Type.Object({ path: Type.String() }),
   execute: async ({ path }) => { if (!(path in files)) throw new Error(`ENOENT: ${path}`); return files[path]; } };
 const prompt = `You are BayLeaf Pouch, a coding agent running inside the user's web browser. You work on files with the read tool (read-only in this run).
-The subagent tool runs a self-contained task in a background subagent while you keep talking with the user. Each subagent step costs a request from the same daily allowance; its report arrives later as a message, so do not poll for it.
+The subagent tool runs a self-contained task in a background subagent while you keep talking with the user. Each subagent step is one request, spending from the same allowance as yours; its report arrives later as a message, so do not poll for it.
 ${GRAPH_GLOSS} You are main (a1); only you spawn and stop subagents.
 Be concise.
 

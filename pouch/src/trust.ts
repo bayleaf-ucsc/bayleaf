@@ -40,9 +40,20 @@ export interface SealedHandle { ready(): Promise<void>; getVerificationDocument(
 // ── Account plane: metadata only (src/bayleaf-api.ts) ──
 export interface ClaimStart { device_code: string; user_code: string; claim_url: string; expires_in: number; poll_interval?: number }
 export interface ClaimPollReply { key?: string; status?: string }
-export interface Budget { provider: string; status?: string; remaining?: number | null; limit?: number | null; used?: number | null; unit?: string; resets_at?: string | null }
-export interface UsageReply { budgets?: Budget[] }
-export interface CampusPassReply { campus_network?: boolean; enabled?: boolean; quota?: { remaining?: number | null; limit?: number | null; used?: number | null; resets_at?: string | null; approximate?: boolean } }
+// enforced: false marks a budget the dollar meters replaced (it limits nothing).
+export interface Budget { provider: string; status?: string; remaining?: number | null; limit?: number | null; used?: number | null; unit?: string; resets_at?: string | null; enforced?: boolean }
+// The dollar allowance (issue #194): a 5-hour session meter, opened by the
+// first request (started_at null until then), and a campus-wide weekly one.
+// Present only while BayLeaf enables dollar allowances; null when unavailable.
+export interface MeterReading { unit?: string; used?: number | null; limit?: number | null; status?: string; started_at?: string | null; resets_at?: string | null }
+export interface MetersReply { session?: MeterReading; weekly?: MeterReading }
+// resets: allowance resets the person can redeem on the API dashboard (never with a key).
+export interface UsageReply { budgets?: Budget[]; meters?: MetersReply | null; resets?: { available?: number; next_expiry?: string | null } | null }
+// estimated_usd: the part of the week charged as a fixed estimate (Sealed streams).
+export interface CampusPassReply {
+  campus_network?: boolean; enabled?: boolean; meters?: MetersReply | null; estimated_usd?: number | null;
+  quota?: { remaining?: number | null; limit?: number | null; used?: number | null; resets_at?: string | null; approximate?: boolean } | null;
+}
 export interface SealedModel {
   id: string; name?: string; tool_calling?: boolean; endpoints?: string[]; context_window?: number; reasoning?: boolean; multimodal?: boolean;
   pricing?: { inputTokenPricePer1M?: number; outputTokenPricePer1M?: number };

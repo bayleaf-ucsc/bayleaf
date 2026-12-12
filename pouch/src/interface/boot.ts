@@ -12,6 +12,7 @@ import { MAX_WAKES, baseOf, createWatches, isGlob, watchTool } from '../ns/watch
 import { parseSpecs } from '../ns/namespace.ts';
 import { why } from '../ns/control.ts';
 import { LOCAL, localWorker } from '../local/host.ts';
+import { requestsLeft } from '../usage.ts';
 import type { App } from './app.ts';
 import type { ConversationId } from '@earendil-works/pi-durable';
 import type { SessionId } from '../agent-types.ts';
@@ -112,7 +113,7 @@ export function createBootRegion(app: App): BootRegion {
   // the transformersjs profile keeps its four qualified tools).
   const withWatch = (list: ToolList) => { list.push(watchTool({ Type, watches, callerOf: watchCaller })); return list; };
   (async () => {
-    app.state.usage.subscribe(async (st) => { await app.state.ledger.observe(st.remaining); app.state.meter(); if (app.state.layout.current() === 'usage') app.meters.renderUsagePanel(); if (!app.auth.key && app.connection.verified && /^Not signed in/.test($('status').textContent)) app.state.status(app.auth.campusLine(st)); });
+    app.state.usage.subscribe(async (st) => { await app.state.ledger.observe(requestsLeft(st)); app.state.meter(); if (app.state.layout.current() === 'usage') app.meters.renderUsagePanel(); if (!app.auth.key && app.connection.verified && /^Not signed in/.test($('status').textContent)) app.state.status(app.auth.campusLine(st)); });
     if (location.hash === '#erased') { history.replaceState(null, '', location.pathname + location.search); $('erased').hidden = false; }
     navigator.storage.persist?.().catch(() => {});
     // This build's shared lock, for the page's lifetime: another tab's sweep waits while it is open.

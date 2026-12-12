@@ -1,5 +1,5 @@
 name: "BayLeaf API"
-description: "Bug reports, feature requests, API key requests, spend limit increases, or anything else about the API at api.bayleaf.dev"
+description: "Bug reports, feature requests, API key requests, allowance resets or increases, or anything else about the API at api.bayleaf.dev"
 labels: ["api"]
 body:
   - type: markdown
@@ -7,7 +7,7 @@ body:
       value: |
         Thanks for taking the time to file an issue about the [BayLeaf API](https://api.bayleaf.dev)!
 
-        This covers API keys, daily spend limits, building apps on top of the API,
+        This covers API keys, inference allowances, building apps on top of the API,
         configuring coding agents and other API clients to use BayLeaf,
         and anything else related to the API service. Bug reports, feature requests,
         and clarifying questions are all welcome.
@@ -20,7 +20,7 @@ body:
         - Bug report
         - Feature request / enhancement
         - API key request
-        - Spend limit increase
+        - Allowance reset or increase
         - Coding-agent integration help
         - General question
         - Other

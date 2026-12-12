@@ -385,7 +385,7 @@ replace one module at a time, starting with egress.
 | Composer | one card: activity tray (running subagents and `run` calls, approvals waiting, steering not yet read and the follow-up or paused message; Stop, Stop all, Cancel, Edit, Steer now), `@` path / `$` skill / `/` command autocomplete, the shield popover (provider, egress grants), Usage count, model picker, Send / Stop with the Steer-or-Follow-up split button while Pouch works; the turn footer (model, duration, time) is the transcript region's | `src/composer.ts`, `src/interface/transcript.ts` |
 | Preferences / attachments | local display defaults; one ingest path for Attach, composer drop and image paste | `src/settings.ts`, `src/attachments.ts` |
 | Titles | a session is named after its first turn by one tool-less completion on the session's own provider and model; the sparkle beside the title field, the session menu and `/rename` alone suggest another; never a different provider | `src/naming.ts` |
-| Usage | today's Sealed allowance (`/usage` with a key, `/campus-pass` without), checked on load, sign-in and after each run, never polled; tokens per session | `src/usage.ts` |
+| Usage | the BayLeaf allowance (`/usage` with a key, `/campus-pass` without): dollar meters when BayLeaf has them on, otherwise the daily Sealed request count; checked on load, sign-in and after each run, never polled; tokens per session | `src/usage.ts` |
 
 The filesystem the agent, the file browser and the editor share:
 
@@ -457,14 +457,35 @@ image-bearing session to a text-only model replaces earlier images with pi-ai's 
 omitted: model does not support images)", so pixels never go to a model that cannot take them.
 Subagents get `look` too, judged by their own model.
 
-Every model step of a BayLeaf Sealed session is one Sealed request from a daily allowance:
-each tool round, each compaction summary and each automatic or suggested title. Titles
-and compaction run on the session's own provider, so on Localhost or Transformers.js they
-cost no allowance and send BayLeaf nothing; every label that states a cost is worded from
-the session's provider (`costNote()` in `src/naming.ts`). The Usage panel shows what is
-left (with a key, your own; under Campus Pass, an approximate bucket shared by everyone
-behind the same campus network address) and when it resets; a send refused for quota
-says so, with the reset time. A title you type is never replaced automatically; an
+Every model step of a BayLeaf Sealed session is one Sealed request, spending from the BayLeaf
+allowance: each tool round, each compaction summary and each automatic or suggested title.
+Titles and compaction run on the session's own provider, so on Localhost or Transformers.js
+they cost no allowance and send BayLeaf nothing; every label that states a cost is worded
+from the session's provider (`costNote()` in `src/naming.ts`).
+
+BayLeaf measures the allowance one of two ways, and `src/usage.ts` reads whichever the API
+reports. With dollar allowances on (`meters` in `/usage` and `/campus-pass`, issue #194), one
+allowance is shared by Standard and Sealed models: a 5-hour session meter that opens at the
+first request and a weekly meter that resets Monday 00:00 Pacific for all of campus. Requests
+are charged at their reported prices after each response ends, so the meters can trail by a
+few seconds and can go past their limit by what requests already running cost. Two
+exceptions, both under Campus Pass only: a successful Sealed response whose cost BayLeaf
+cannot see (a stream, or a response without a reported cost) is charged a fixed estimate,
+and an OpenRouter request whose cost cannot be found afterwards is charged nothing. With a
+key, the cost comes from the key's spend counter, and a late cost is picked up by the next reading. The Usage panel shows each meter's dollars
+left of its limit and its reset time (or that no session is open yet), the rail and composer
+badges show the share left of the meter with the lower percentage remaining (not
+necessarily the one that runs out first), and with a key it counts the
+allowance resets you can redeem on the API dashboard (only you can redeem one, there, never
+Pouch or a key). Under Campus Pass the meters belong to the network address (IPv4 address,
+IPv6 /64), shared by everyone behind it, with no resets; Sealed requests whose cost BayLeaf cannot see (streams, or responses without a reported cost) are
+charged a fixed estimate each there, and the panel says how much of the week was estimated. With dollar
+allowances off (no `meters`), it is the older daily count of Sealed requests: your own with a
+key, an approximate bucket per network address under Campus Pass. Either way: `meters: null`
+or a failed check is unknown ("?"), never used up and never unlimited; a budget the API marks
+`enforced: false` is never shown as a limit, and with meters OpenRouter's dollar budget is a
+provider safeguard, not your allowance. A send refused for the allowance says which meter ran
+out and when it resets. A title you type is never replaced automatically; an
 automatic one is asked for once, after the session's first turn that ends well, even if a
 steer or a detach made that turn several messages.
 
@@ -485,13 +506,15 @@ figures, how they were counted, and a Compact now button with its cost. A phone 
 count and the bar and drops the window. The meter is main's: a subagent's view hides it.
 
 **The allowance is outside state.** The same key works in other tools and on other
-devices, and a top-up or a daily reset raises it, so it can move either way under Pouch.
+devices, and a reset or top-up raises it, so it can move either way under Pouch.
 Pouch never reconciles it with its own count (no "Other" row, nothing negative, no
 warnings). The Usage table counts what this browser sent today, by session, and the
 allowance box shows BayLeaf's own figure; when the allowance moved between two checks by
 more or less than this browser sent then, the box says plainly "Changed outside this
 browser: down N and up M". A request counted as it left but not yet booked is carried to
-the next check, not reported. The badge's tooltip splits the same two figures.
+the next check, not reported. With dollar meters there is no such note (requests and dollars
+do not compare), and the table's day is the calendar day. The badge's tooltip splits the
+same two figures.
 
 **Subagents** (`src/subagents.ts`): the `subagent` tool lets the main agent hand a
 self-contained task (web research through `bayleaf`, exploring `/work` or a mounted folder)
@@ -507,7 +530,7 @@ opening a session aborts any run a reload cut off (parent or child), marks it in
 (the parent is told with a write, not a request) and offers **Resume**.
 The child's card at the spawn point shows its status, time, requests, a live read-only
 transcript, Stop, Message and the files it changed (Diff, Undo); approvals it asks for say
-"Subagent <name> wants to ...". Its steps spend the same daily allowance.
+"Subagent <name> wants to ...". Its steps spend from the same allowance.
 Expanding the card shows its transcript compactly (one line per tool call, the final
 answer set apart) and **Open** fills the chat pane with the child's own view, as do its
 tray row and its row nested under the session in the sidebar (state: working, waiting for
@@ -796,7 +819,7 @@ Stop clicked in the tray is in the events log.
 /session/current                    the session open in the Interface (an agent: its own)
 /session/<sid>/title, status        status: "<main state> agents=<n> running=<k>"
 /session/<sid>/ctl                  stop (main and all its subagents), detach
-/session/<sid>/usage                read: allowance left, requests this turn and today (counts only)
+/session/<sid>/usage                read: allowance (meters or requests left), requests this turn and today
 /session/<sid>/changes              read: "<op> <refs> <path>" per path the agents changed this turn
 /session/<sid>/agents/a<n>/status   "<state> <seconds> <kind> <name>[: task]"
 /session/<sid>/agents/a<n>/ctl      stop (or kill); a1 also "stop all"; detach
@@ -824,7 +847,9 @@ the tray follows), while a 9P writer gets the usual byte count.
 **Reading itself: usage and changes.** Two read-only files let the main agent plan and
 check its own work without asking the person. `usage` (story AG35) is `key: value` lines:
 `allowance: 412 of 500 requests left today (...)`, `resets:` (ISO time, when known),
-`requests-this-turn:` and `requests-today-this-session:`. The allowance is BayLeaf's figure and
+`requests-this-turn:` and `requests-today-this-session:`. With dollar meters it reads
+`allowance: dollars (...)`, then `session:` and `weekly:` lines (`$1.20 of $5.00 used, resets
+<ISO>`, or `session: not started`), and with a key `allowance-resets:` when there are any. The allowance is BayLeaf's figure and
 lives outside Pouch (the same key is spent by other tools and devices, and a reset or top-up
 raises it), so the file says whose it is, and an unknown allowance reads `unknown`, never 0.
 The counts come from the same ledger as the Usage panel. Context fill joins it once

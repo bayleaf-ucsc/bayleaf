@@ -42,6 +42,39 @@ exercise cross-origin JS. Generating deliberately consumes allowance; initial
 page load and Check again do not. Provider readings are advisory, not proof of
 model health or a reservation of funds.
 
+With `ALLOWANCES_ENABLED` on, `GET /campus-pass` also returns `meters`
+(`session` and `weekly`: `used`, `limit`, `status`, `resets_at`) and
+`estimated_usd`, the address's own dollar meters, which are the only dollar
+amounts it may disclose. `quota_exhausted`/`quota_unknown` then come from the
+meters, not the daily request counter in `quota`.
+
+## Dollar allowances (issue #194)
+
+```bash
+npm run test:allowances    # meters, admission, settlement, Campus Pass, real workerd/D1/DO
+npm run test:resets        # quota_resets ledger, redemption, /usage resets, dashboard cards
+npm run test:grant-resets  # scripts/grant-resets.mjs argument parsing and SQL
+npx tsc --noEmit
+```
+
+All three are credential-free: synthetic accounts, mock OpenRouter and Tinfoil,
+no live traffic. The dollar values in `wrangler.jsonc` are uncalibrated
+placeholders, so the tests set their own limits; do not read them as targets.
+
+After a deploy with the flag on, check with your own key (never the probe's):
+
+- `GET /usage` returns `meters` (`session`, `weekly`) and `resets`
+  (`available`, `next_expiry`), and the `sealed` budget has `enforced: false`.
+  Reading it twice in a row changes nothing (no session opens).
+- `/dashboard` shows the "Your Inference Allowance" card with session and weekly
+  meters for every keyed account; the Standard card shows OpenRouter spend
+  labelled as a backstop, and the Sealed card hides its request stats.
+- One small standard request, then a few seconds later `/usage`: the session
+  opened (`started_at` set) and both meters rose by the request's price.
+- With a reset granted (`node scripts/grant-resets.mjs --email=... --expires-in=1d
+  --by=... --apply`), the dashboard's "Allowance resets" card redeems it once
+  meters are above $0. Redeeming with an `Authorization` header is refused.
+
 ## Local: transient preview harness
 
 ```bash
@@ -598,11 +631,15 @@ curl -s https://api.bayleaf.dev/v1/auth/key \
   `openrouter:` prefix
 - One block per *enabled* alternate backend (`bedrock`, `vertex`) with
   `requests_today` / `limit` / `resets_at`. A disabled backend must be absent.
+- With `ALLOWANCES_ENABLED` on, `data.limit` is the OpenRouter key's circuit
+  breaker, not the allowance; the account's dollar meters are in `GET /usage`
+  (see "Dollar allowances" above).
 
-Dashboard render for a signed-in user (browser, or with a session cookie):
+Dashboard render for a signed-in user (browser, or with a session cookie). With
+allowances off:
 
 ```bash
-curl -s https://api.bayleaf.dev/dashboard -H "Cookie: $SESSION_COOKIE" | rg -o 'Daily spend[^<]*'
+curl -s https://api.bayleaf.dev/dashboard -H "Cookie: $SESSION_COOKIE" | rg -o 'Daily limit[^<]*'
 ```
 
 **Check:**
@@ -613,13 +650,20 @@ curl -s https://api.bayleaf.dev/dashboard -H "Cookie: $SESSION_COOKIE" | rg -o '
   not a page break.
 - No `sk-` value appears anywhere in the HTML (see the "Don'ts" in AGENTS.md).
 
+With allowances on, grep for `Your Inference Allowance` instead: the card shows
+the session and weekly meters ("$X of $Y"), or says the meters cannot be read
+(never that they are used up). The Standard card then shows today's and this
+month's OpenRouter spend, labelled as a backstop, with no "Daily limit" line.
+
 **Self-heal (destructive to the upstream OR key, safe for the user).** Delete
 the user's key on OpenRouter, then load the dashboard. A new OR key should be
 created, the D1 row updated in place, and the user's `sk-bayleaf-` token should
 keep working unchanged. Confirm the token still authenticates afterward with the
 `/v1/auth/key` call above, and note that the new key carries the *global*
 `SPENDING_LIMIT_DOLLARS`, not any cohort limit previously set via
-`scripts/spend-limits.mjs`.
+`scripts/spend-limits.mjs`. With allowances on, the account's meters are
+unchanged by the heal: the new key is baselined on its first request, so its
+earlier spend is never charged.
 
 ---
 
@@ -640,11 +684,21 @@ BayLeaf layout (header, footer, API Reference link).
 
 ---
 
-## 12. Campus Pass — RPD counter (campus-only)
+## 12. Campus Pass: address meters or RPD counter (campus-only)
 
-**Run only from a UCSC IP or `127.0.0.1`.** Verifies the unified per-IP
-daily request counter that gates `/v1/chat/completions` and `/v1/responses`
-for Campus Pass users.
+**Run only from a UCSC IP or `127.0.0.1`.**
+
+**With `ALLOWANCES_ENABLED` on**, Campus Pass standard and Sealed inference
+draw on the address's dollar meters. Inspect them with `GET /campus-pass` or
+`GET /v1/auth/key` (no key): `data.bayleaf.campus` adds `meters` and
+`estimated_usd`, and its `applies_to` says the request counter now covers only
+`vertex:`/`bedrock:`. Make the billable call below, wait a few seconds, and
+re-inspect: `meters.session.used` and `meters.weekly.used` rose by the
+response's `usage.cost`, and `requests_today` did not change. No raw IP appears.
+
+**With the flag off**, the steps below verify the unified per-IP daily request
+counter that gates `/v1/chat/completions` and `/v1/responses` for Campus Pass
+users.
 
 Inspect the current counter without consuming a request:
 
@@ -713,10 +767,13 @@ Visit `https://api.bayleaf.dev/` from a campus IP in a browser.
 
 **Check:**
 
-- The Campus Pass card shows a usage line: "**N** of 100 requests used
+- With allowances on, the Campus Pass card shows the address's meters: "This
+  5-hour session: **$X** of $Y ... This week: **$X** of $Y (resets <time>)",
+  and a refresh after a Campus Pass call shows them risen by that call's price.
+- With allowances off, the Campus Pass card shows a usage line: "**N** of 100 requests used
   today by your network address. Resets <time>."
 - No raw IP address appears anywhere on the page.
-- After making a Campus Pass call, refreshing the page shows the count
+- Flag off: after making a Campus Pass call, refreshing the page shows the count
   bumped by one.
 
 ---
@@ -844,6 +901,12 @@ If clipboard permission/read access is unavailable, mark exact-copy qualificatio
 clipboard stub, DOM emulator or string inspection as proof.
 
 ### Sealed: labels are part of the UI contract
+
+These states describe the card with `ALLOWANCES_ENABLED` off. With it on, the
+Sealed card hides the request-count stats (the dollar meters on the "Your
+Inference Allowance" card are the limit) and keeps only Tinfoil spend and tokens;
+`npm run test:resets` checks that server-rendered page, not this browser
+fixture.
 
 Open each URL in the real browser and inspect the Sealed card's rendered text
 and native metric containers, not just unrelated occurrences of numbers in HTML:

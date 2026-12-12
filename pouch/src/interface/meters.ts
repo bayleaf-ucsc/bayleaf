@@ -52,7 +52,7 @@ export function createMetersRegion(app: App): MetersRegion {
     const live = [...app.subagents.kids.entries()].flatMap(([sid, l]) => l.filter((c) => c.status === 'running').map((c) => ({ sid, c })));
     if (live.length) {
       $('usage-body').querySelector('.quota')?.after(el('p', { className: 'sa-usage', role: 'status', textContent:
-        `${live.length} subagent${live.length > 1 ? 's are' : ' is'} running (${live.map(({ c }) => c.name).join(', ')}). Each of their steps uses a request too, so the number above is still going down.` }));
+        `${live.length} subagent${live.length > 1 ? 's are' : ' is'} running (${live.map(({ c }) => c.name).join(', ')}). Each of their steps is a request from the same allowance, so the figures above are still going down.` }));
     }
   }
   $('usage-refresh').onclick = () => app.state.usage.refresh();

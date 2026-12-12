@@ -25,7 +25,9 @@ sandbox credential requests fail. This never wakes compute or refreshes activity
 
 Standard inference/models, Sealed, web tools, usage, sandbox operations and remote
 configuration use the ordinary keyed routes and their existing policies. All
-credentials share the owner's provider keys and account counters. Backend mint/heal
+credentials share the owner's provider keys and account counters, and, with
+`ALLOWANCES_ENABLED` on, the owner's dollar meters and concurrency limit. They
+can read the owner's `/usage` `resets` but never redeem one. Backend mint/heal
 compare-and-swap and counter writes recheck the caller's specific authority.
 They can work while the ordinary key is revoked without reviving it. Ordinary
 provider-healing policy remains in force, including its documented budget reset

@@ -69,7 +69,7 @@ decisionsRoutes.openapi(createRoute({
     void response.body?.cancel(); // Ends the metered pipe so settlement runs now.
     return c.json({ error: { code: 502, message: 'Unexpected upstream redirect.' } }, 502) as any;
   }
-  const explained = await explainStandardAllowance(response, auth);
+  const explained = await explainStandardAllowance(response, auth, c.env);
   if (explained !== response) return explained as any;
   if (!response.ok) return new Response(response.body, { status: response.status,
     headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } }) as any;

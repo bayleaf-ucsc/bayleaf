@@ -231,26 +231,51 @@ heals without retrying, and only on its fixed inference paths
 (`/v1/chat/completions`, `/v1/responses`, `/v1/decisions`; any other
 caller-chosen path relays the 401/403 unchanged), then asks the client to retry, because
 Sealed is the only consumer of Tinfoil credentials and would otherwise
-dead-end). OpenRouter heals only on 401: its 403 can mean a daily key cap was
+dead-end). OpenRouter heals only on 401: its 403 can mean the key's spend cap was
 reached, and healing that would mint a fresh budget. Tinfoil heals on 401/403.
 Re-minting on 429/5xx would churn keys under load and, since a fresh key resets
 to the global spend default, hand out budget as a side effect of provider trouble.
 
-**Spend limits are not mirrored in D1.** OpenRouter is the system of record for
-a key's daily cap. `createKey()` stamps the global `SPENDING_LIMIT_DOLLARS` at
-creation time; per-user or per-cohort caps are set OR-side with
-`scripts/spend-limits.mjs`. This means a heal returns a key to the global
-default, which is the accepted cost of having one source of truth rather than
-two that disagree. Dashboard revoke/re-provision rotates only the BayLeaf token
-and retains backend keys, so it does not reset provider-side spend. Do not add
-a D1 limit column.
+**BayLeaf is the system of record for inference allowances; provider caps are
+circuit breakers** (issue #194, with `ALLOWANCES_ENABLED` `"true"`). Each
+account has one dollar allowance shared by standard (OpenRouter) and Sealed
+(Tinfoil) inference: a 5-hour session from the first admitted request, a week
+from Monday 00:00 America/Los_Angeles (`ACCOUNT_SESSION_USD`,
+`ACCOUNT_WEEKLY_USD`), and at most `INFERENCE_CONCURRENCY` requests in flight.
+The meters live in the account's `AccountAllowance` Durable Object
+(`src/allowances.ts`), not in D1 and not in a provider cap. A request is admitted
+while neither meter is used up and settled after its response ends by the change
+in the provider key's lifetime spend counter (see "Cost accounting" below). App
+tokens and sandbox credentials draw on their owner's meters. Expiring resets,
+granted by operators and redeemed only by the person, live in D1
+(`quota_resets`, "Allowance resets" below). The dollar values are uncalibrated
+placeholders and may change. Do not add a per-key D1 limit column: the meters
+are per account and already have one home.
+
+`createKey()` still stamps `SPENDING_LIMIT_DOLLARS`/`SPENDING_LIMIT_RESET` on
+each OpenRouter key, and per-user or per-cohort caps are still set OR-side with
+`scripts/spend-limits.mjs`. With the meters on, that cap is a circuit breaker,
+not the allowance: the rollout step is to change it to a weekly cap of about
+2x `ACCOUNT_WEEKLY_USD`, in two parts: set `SPENDING_LIMIT_DOLLARS`/
+`SPENDING_LIMIT_RESET` in `wrangler.jsonc` (stamped only on newly minted or healed
+keys), and sweep existing keys with `scripts/spend-limits.mjs`, once per existing
+cap: for the current $5 daily default, `node scripts/spend-limits.mjs --from=5
+--limit=50 --reset=weekly` (a dry run), then the same with `--apply`; repeat
+with `--from=<n>` for any per-user or per-cohort cap, or `--roster=<file>` for a
+cohort. Until swept, an existing key keeps its old daily cap, which can refuse
+requests before the meters do. A heal replaces a confirmed-missing OpenRouter key
+with a new one at the global cap, so provider-side spend starts again from zero
+while the account meters persist. Dashboard revoke/re-provision rotates only the
+BayLeaf token and retains backend keys, so it resets neither provider-side spend
+nor the meters.
 Tinfoil credentials are minted without a provider-side lifetime token cap.
-With `ALLOWANCES_ENABLED` off, BayLeaf enforces `SEALED_RPD_LIMIT` against the
-keyed user's D1 row instead; with it on, keyed Sealed draws on the account
-dollar meters (issue #194, part 2) and the D1 counter is neither checked nor
-written. Campus Pass uses the shared per-IP `CAMPUS_RPD_LIMIT` with the flag off
-and its network address's dollar meters with it on (part 3; see "Campus Pass
-meters" below).
+
+With the flag off, the legacy limits apply: OpenRouter's per-key cap is the
+standard allowance (OpenRouter is its system of record, daily as configured),
+keyed Sealed is limited by `SEALED_RPD_LIMIT` on the user's D1 row, and Campus
+Pass by the shared per-IP `CAMPUS_RPD_LIMIT`. With the flag on, keyed Sealed's
+D1 counter is neither checked nor written, and Campus Pass draws on its network
+address's dollar meters (see "Campus Pass meters" below).
 
 **Key names are provider-constrained, and Tinfoil's are lossy.** Tinfoil rejects
 `@ : + ( ) , / '` in key names (`400 "must not contain special characters"`;
@@ -386,23 +411,29 @@ if Tinfoil adds a proprietary model, policy must be revisited before exposing it
     metered by the OR dollar budget. A per-key daily counter (`bedrock_rpd_count`
     / `bedrock_rpd_date`, migration `0004`, limit `BEDROCK_RPD_LIMIT`) mirrors
     Vertex's. Campus Pass users are covered by the unified per-IP counter.
-    Surfaced under `data.bayleaf.bedrock` in `GET /v1/auth/key`.
+    Surfaced under `data.bayleaf.bedrock` in `GET /v1/auth/key`. These daily
+    request counters stay in force with `ALLOWANCES_ENABLED` on, because the
+    dollar meters have no cost source for `vertex:`/`bedrock:`. Moving either
+    backend onto the meters when re-enabling it needs a per-request or per-key
+    cost source first.
 
 ## BayLeaf Sealed (`/sealed/*`, issue #55)
 
 **Status: enabled in production.** The relay and attestation-mutation harnesses
-pass against `api.bayleaf.dev`, including per-user Tinfoil key minting. Keyed
-users are limited to 500 Sealed requests per day by default, unless
-`ALLOWANCES_ENABLED` is `"true"`: then keyed Sealed shares the account's dollar
-meters with standard inference (see the cost accounting section). Campus Pass has
-its shared 100 inference requests per day per IP bucket, including Sealed, or with
-the flag on, the per-address dollar meters (see "Campus Pass meters" below).
-Tinfoil credentials have no provider-side lifetime token cap.
+pass against `api.bayleaf.dev`, including per-user Tinfoil key minting. With
+`ALLOWANCES_ENABLED` `"true"`, keyed Sealed shares the account's dollar meters
+with standard inference (see the cost accounting section), and Campus Pass
+Sealed shares its network address's meters (see "Campus Pass meters" below).
+With the flag off, the legacy request counts apply: `SEALED_RPD_LIMIT` (500)
+Sealed requests per day per keyed user, and Campus Pass's shared
+`CAMPUS_RPD_LIMIT` (100) inference requests per day per IP bucket, including
+Sealed. Tinfoil credentials have no provider-side lifetime token cap.
 
-The keyed limit was raised from 100 to 500 on 2026-09-29 after a representative
-GLM-5.3 agentic task used 91 requests and cost $1.88. At that observed average,
-500 requests would cost about $10.33, not the standard lane's $5 daily budget.
-This is deliberate agentic-task headroom, not dollar-denominated enforcement.
+History of the legacy count: the keyed limit was raised from 100 to 500 on
+2026-09-29 after a representative GLM-5.3 agentic task used 91 requests and cost
+$1.88. At that observed average, 500 requests would cost about $10.33, not the
+standard lane's then $5 daily budget. This was deliberate agentic-task headroom,
+not dollar-denominated enforcement.
 
 **Testing the lane requires keyed auth off-campus.** `scripts/harness-sealed.py`
 honours `SEALED_AUTH`, defaulting to `campus`. Campus Pass only resolves from a
@@ -490,6 +521,16 @@ POST     /sealed/v1/*          EHBP ciphertext relay. POST only. Includes decisi
 
 ### Cost accounting: reconciliation, not request counting
 
+With `ALLOWANCES_ENABLED` `"true"`, Sealed spend is enforced in dollars by
+BayLeaf's own meters (issue #194). Keyed requests settle from the user's
+Tinfoil key billing counter; Campus Pass Sealed shares one key, so each request
+is charged `cost_usd` from the usage header, or a fixed estimate
+(`SEALED_STREAM_ESTIMATE_USD`) when a successful response shows none. The
+measurements and the reconciliation design further down (2026-07-29 to
+2026-10-22) are the historical investigation that led there; keep them as
+evidence, not as instructions. With the flag off, Sealed is still limited by
+request count (`SEALED_RPD_LIMIT`, Campus Pass `CAMPUS_RPD_LIMIT`).
+
 **Issue #194, part 2 (behind `ALLOWANCES_ENABLED`):** keyed Sealed requests are
 admitted against the account's 5-hour session, weekly and concurrency meters
 (`src/allowances.ts`), shared with standard inference. Each request is settled
@@ -519,8 +560,10 @@ names one key and never enumerates.
 
 The dashboard now reads the existing user's key with `POST /api/billing/usage/key`
 for explicit UTC day-to-date and calendar-month-to-date ranges. It displays
-spending and today's total tokens (including streaming) separately from the D1
-daily request allowance. These are read-only, uncached metadata lookups, not spend
+spending and today's total tokens (including streaming) separately from the
+allowance: with the flag on, the "Your Inference Allowance" card's meters, and
+the Sealed card drops its D1 request stats; with it off, the D1 daily request
+allowance. These are read-only, uncached metadata lookups, not spend
 enforcement or a reconciler. No key is minted/healed for billing; unavailable
 readings are never shown as zero. `npm run test:sealed-dashboard` covers the
 provider helper and synthetic rendering; append `-- --serve` for a local preview.
@@ -560,11 +603,13 @@ One call returns org-wide spend broken down **per key, then per model**, with
 - `POST /api/billing/usage/key?time=<window>` with `{"key":"tk_..."}` gives the
   same for a single key, if per-user granularity is ever needed on demand.
 
-**Tinfoil is the system of record for Sealed spend**, exactly as OpenRouter is
-for the proxy lane. The historical proposal was to cache a recent *reading* in
-D1 for the fast path; that cache is not implemented. Tinfoil's lifetime cap is
-not a daily policy: a future BayLeaf-managed daily allowance would need its own
-authoritative policy and an explicit revision of the no-local-limit rule.
+**Tinfoil is the system of record for Sealed spend** (what a key cost), as
+OpenRouter is for the proxy lane; with the flag on, BayLeaf's meters are the
+system of record for the *allowance* (how much more may be spent). The
+historical proposal was to cache a recent *reading* in D1 for the fast path;
+that was never built. Issue #194 instead keeps one settlement cursor per key in
+the account's Durable Object, and is the explicit revision of the earlier
+no-local-limit rule that a BayLeaf-managed allowance required.
 
 **Do not also debit from the response header.** Two accounting paths that can
 disagree is the failure this file already warns about for spend limits. Use
@@ -659,7 +704,9 @@ checkbox, so it is recorded rather than deleted.
 
 1. **Per-user Tinfoil keys: DONE (migration `0005`).** One Tinfoil key per user
    email, minted on **first use of the lane** and stored in `tinfoil_key`, so
-   usage is attributable per user and BayLeaf enforces a per-user RPD limit.
+   usage is attributable per user and BayLeaf can meter each user (a per-user
+   RPD limit, or with `ALLOWANCES_ENABLED` on, settlement by that key's
+   billing counter).
    Campus Pass has no email and so shares `CAMPUS_SEALED_KEY`,
    mirroring `CAMPUS_POOL_KEY`; pool credentials live in env and are therefore
    not healable from the request path.
@@ -677,15 +724,17 @@ checkbox, so it is recorded rather than deleted.
    Note this makes `TINFOIL_ADMIN_KEY` more dangerous than
    `OPENROUTER_PROVISIONING_KEY`: Tinfoil re-reveals secrets on read, so a leak
    of the admin key exposes every user's inference credential.
-2. **Dollar-denominated spend enforcement: DEFERRED (2026-10-05); built for
-   keyed accounts behind `ALLOWANCES_ENABLED` by issue #194 part 2**, which
-   supersedes the analysis below while the flag is on. See
-   `SEALED-SPEND-LIMITS.md` and issue #82. A daily controller would need durable
-   policy, accounting lineage, rollover/recovery coordination, and verified
-   provider semantics. The lane uses `SEALED_RPD_LIMIT` alone, so today exposure
-   is constrained by request count rather than by a dollar budget. A concurrency
-   cap would constrain in-flight request count, but would not itself establish a
-   dollar overshoot bound without a defensible maximum request cost.
+2. **Dollar-denominated spend enforcement: DEFERRED (2026-10-05); built behind
+   `ALLOWANCES_ENABLED` by issue #194** (keyed accounts in part 2, Campus Pass
+   in part 3), which supersedes the analysis below while the flag is on. See
+   `SEALED-SPEND-LIMITS.md` and issue #82. The 2026-10-05 reasoning: a daily
+   controller would need durable policy, accounting lineage, rollover/recovery
+   coordination, and verified provider semantics. With the flag off the lane
+   still uses `SEALED_RPD_LIMIT` alone, so exposure is constrained by request
+   count rather than by a dollar budget. With it on, `INFERENCE_CONCURRENCY`
+   caps requests in flight, but, as predicted, does not by itself establish a
+   dollar overshoot bound: a meter can end over its limit by what admitted
+   requests cost.
 3. **`/sealed/policy`: DROPPED as a prerequisite.** The original plan was to
    publish the C1–C6 rubric plus a pinned enclave measurement allowlist. The
    reason it was dropped is that a BayLeaf-served trust policy is circular: the
@@ -728,8 +777,10 @@ heading links and alternate deployment settings without live traffic.
 
 `GET /campus-pass` (`routes/campusPass.ts`) is unauthenticated, read-only, and
 OpenAPI-documented. It separates trusted campus-network membership from service
-configuration and returns the caller's approximate per-network daily quota (and,
-with dollar allowances on, the address's `meters` and `estimated_usd`) plus
+configuration and returns the caller's approximate per-network daily `quota`
+(the legacy request counter; with dollar allowances on it no longer limits
+standard or Sealed inference, and the address's `meters` and `estimated_usd`
+decide `quota_exhausted`/`quota_unknown` instead) plus
 standard OpenRouter availability. Shared credit combines pool-key budget layers
 (`/key`) with account credit (`/credits`, existing management credential); only
 reduced status metadata is cached for 15 seconds per isolate. Never expose
@@ -836,7 +887,13 @@ during production evaluation. The build refuses a checkout behind or diverged
 from the recorded pointer (run `git submodule update` after pulling). Skills register directly from the installed V2
 package. See `sandbox-plugin/README.md`.
 `/usage` is personal-key, read-only budget
-inspection: no provisioning/healing, inference calls, or counter mutation.
+inspection: no provisioning/healing, inference calls, or counter mutation. With
+`ALLOWANCES_ENABLED` on it also returns `meters` (the account's `session` and
+`weekly` dollar meters, shared by standard and Sealed: `used`, `limit`,
+`status`, `resets_at`; null when unreadable) and `resets` (`available`,
+`next_expiry`), and marks the `sealed` request budget `enforced: false`.
+Inspection never opens a session, takes a lease or moves a cursor, and a key or
+app token can read `resets` but never redeem one.
 
 GET status must never call Toolbox, start compute, refresh activity, or install
 anything. Setup alarms have a bounded deadline; owner-edited breadcrumbs are

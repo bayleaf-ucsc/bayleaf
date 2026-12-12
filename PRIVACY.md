@@ -183,6 +183,35 @@ ITS-operated or ITS-supported one.
   [zero-operator-access](https://aws.amazon.com/blogs/machine-learning/exploring-the-zero-operator-access-design-of-mantle/)
   designs. Chat is the exception: to let you carry conversations between
   devices, it stores your message history (see below).
+- **API allowance meters (API):** BayLeaf enforces each account's inference
+  allowance itself. For each account it keeps one small record in a Cloudflare
+  Durable Object: the dollars used in the current 5-hour session and the current
+  week, when the session started, short-lived markers for requests in progress,
+  and, for each provider key, a SHA-256 hash of the key (never the key) with the
+  key's last lifetime spend reading. BayLeaf keeps no series of past windows: the
+  last recorded session and week stay until the next request overwrites them, or
+  until the record is erased at account retirement, so there is no usage history
+  at BayLeaf.
+  Spend is read from the provider's billing counters after a request ends, not
+  from your prompts or completions. **Campus Pass** has the same meters per network
+  address, but the record is named by a keyed hash of the address that changes
+  every week, so it stores no raw IP address and one week's record cannot be linked
+  to another's without BayLeaf's secret; each week's record is erased an hour after
+  the week ends. Campus Pass shares one provider key, so BayLeaf reads each
+  request's own cost instead: as an OpenRouter response passes through, the Worker
+  scans it for its `usage.cost` field (and the generation id, to look the cost up
+  if a stream is cut short), keeping only that number and id; for Sealed it reads
+  `cost_usd` from Tinfoil's plaintext usage header, never the encrypted body, and
+  charges a fixed estimate when a successful response shows no cost (as with streams). On Campus Pass only,
+  BayLeaf also removes Tinfoil's cached and uncached prompt-token counts from that header before
+  relaying it, because callers sharing one key could otherwise use them to test
+  guesses about each other's prompts. None of this stores or logs prompt or
+  completion content: zero data retention and the API's no-standing-access posture
+  are unchanged.
+- **Allowance resets (API):** when an operator grants you an allowance reset,
+  BayLeaf records your email, who granted it, an optional reason, and when it was
+  granted, expires, is redeemed or is marked expired. You see only how many resets
+  you have and when they expire; the grantor and reason stay with operators.
 - **Web search and page fetch (Chat and API):** queries and URLs you ask
   BayLeaf to look up are forwarded to Tavily and not retained by BayLeaf.
   Tavily does not receive your identity.
@@ -347,7 +376,14 @@ version-controlled alongside the code that enforces them:
   access dependencies to clear; persistent sandboxes have their separate **30-day**
   inactivity policy. Account retirement removes local account/key and associated
   authorization/session records, with upstream key revocations retried if a provider
-  is unavailable. Permanent preview-name reservations remain to prevent origin
+  is unavailable. Account retirement also deletes the account's allowance-reset
+  records and erases its allowance meter record (retried until confirmed); while an
+  account exists, its reset records are kept as an audit log. Resets granted to an
+  email that has no account (it never signed in) are deleted once they have
+  expired unredeemed for more than 30 days. Campus Pass
+  meters are erased an hour after each week ends. Cloudflare keeps recovery
+  history for up to **30 days** after either kind of meter is erased, and for
+  deleted reset records. Permanent preview-name reservations remain to prevent origin
   reassignment; provider billing history and backups are not erased by this job.
   There is no extra rollout grace period or automated advance-warning email.
 - **Operational telemetry:** all five classes have a **90-day maximum
@@ -492,6 +528,17 @@ Material changes to this notice are announced via the BayLeaf source repository
 and (for changes that meaningfully affect existing data) by email to affected
 users. The full revision history of this notice and of the retention policies
 is public in this repository ([commit history](https://github.com/bayleaf-ucsc/bayleaf/commits/main/PRIVACY.md)).
+
+### Changelog
+
+- **2026-12-11:** added API allowance meters and allowance resets (issue
+  [#194](https://github.com/bayleaf-ucsc/bayleaf/issues/194)): what the per-account
+  and Campus Pass meters store, how long they last, the per-request cost reading
+  and cache-count removal on Campus Pass, and the reset ledger and its retention
+  (kept while the account exists; for an email with no account, deleted 30 days
+  after the reset expires unredeemed).
+  No change to how prompts and completions are handled. This change was recorded
+  here and not announced by email.
 
 Questions about your data, this notice, or BayLeaf's privacy posture are best
 routed through [SUPPORT.md](SUPPORT.md): file a public GitHub issue if it is a
