@@ -326,8 +326,22 @@ With the flag off, #209 or later keeps each account's session and week totals;
 an account alarm processing a due read while the flag is off discards the
 account's pending reads and key cursors.
 
-**Re-enabling:** allow about 90 s after the last flag-off OpenRouter response
-finishes, then set the flag back on (restoring the weekly breaker defaults and
+**Re-enabling:** first confirm the flag-off epoch was recorded. The write is
+best effort: flag-off keyed requests attempt it in the background, and the
+hourly cron also attempts it after service-session cleanup succeeds. From
+`api/`:
+
+```bash
+npx wrangler d1 execute bayleaf-keys --remote \
+  --command "SELECT disabled_seen_at FROM allowance_epoch WHERE id = 1"
+```
+
+`disabled_seen_at` is in Unix milliseconds. If the query fails, the row is
+missing, or `disabled_seen_at` is not later than the flag-off deploy, leave the
+flag off and check again. Without a newer epoch, an account that retains an old
+cursor can be charged flag-off spend by a later settlement.
+Then allow about 90 s after the last flag-off OpenRouter response
+finishes, and set the flag back on (restoring the weekly breaker defaults and
 forward-sweeping keys if returning to the rollout configuration) and deploy.
 The 90 s is BayLeaf's normal delay before reading the counter, not a guarantee
 that every cost has posted. The first keyed admission that sees the newer epoch
@@ -370,7 +384,8 @@ keyed admission that sees the newer epoch drops the account's cursors and
 pending reads, and each key is baselined before its own next admitted request
 is forwarded. The baseline excludes flag-off cost already visible in the
 provider's counter; cost posted later can still be charged, so allow about 90 s
-after the last flag-off OpenRouter response before re-enabling. Roll back by
+after the last flag-off OpenRouter response, and confirm the epoch row is newer
+than the flag-off deploy, before re-enabling. Roll back by
 setting the flag off on #209 or later, not by deploying an older version
 (which records no epoch); see "Rolling back" above. `npm run test:allowances`, `test:resets` and
 `test:user-retention` hold the fault-injection checks; `KEEP_GOING=1` reports
