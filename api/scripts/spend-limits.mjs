@@ -135,7 +135,7 @@ async function listAllKeys(auth) {
   let offset = 0;
   const pageSize = 100;
   while (true) {
-    const res = await fetch(`${OPENROUTER_API}/keys?offset=${offset}&limit=${pageSize}`, {
+    const res = await fetchRetrying(`${OPENROUTER_API}/keys?offset=${offset}&limit=${pageSize}`, {
       headers: { Authorization: `Bearer ${auth}`, 'Content-Type': 'application/json' },
     });
     if (!res.ok) throw new Error(`list keys: ${res.status} ${await res.text()}`);
@@ -147,12 +147,26 @@ async function listAllKeys(auth) {
   return keys;
 }
 
-export async function patchKeyLimit(auth, hash, newLimit, reset) {
-  const res = await fetch(`${OPENROUTER_API}/keys/${hash}`, {
+/**
+ * fetch, retried on 429 for idempotent calls (list, PATCH). A whole-platform
+ * sweep trips OpenRouter's management rate limit after about 140 PATCHes.
+ * Never used for key creation, which is not idempotent.
+ */
+export async function fetchRetrying(url, init, { attempts = 5, baseMs = 2000 } = {}) {
+  for (let i = 1; ; i++) {
+    const res = await fetch(url, init);
+    if (res.status !== 429 || i >= attempts) return res;
+    const after = Number(res.headers?.get?.('retry-after'));
+    await new Promise((r) => setTimeout(r, Number.isFinite(after) && after > 0 ? after * 1000 : baseMs * 2 ** (i - 1)));
+  }
+}
+
+export async function patchKeyLimit(auth, hash, newLimit, reset, retry) {
+  const res = await fetchRetrying(`${OPENROUTER_API}/keys/${hash}`, {
     method: 'PATCH',
     headers: { Authorization: `Bearer ${auth}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ limit: newLimit, limit_reset: reset }),
-  });
+  }, retry);
   if (!res.ok) throw new Error(`patch ${hash}: ${res.status} ${await res.text()}`);
 }
 

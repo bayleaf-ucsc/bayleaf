@@ -51,6 +51,23 @@ await check('PATCH and create send the chosen limit_reset', async () => {
   ]);
 });
 
+await check('PATCH retries an OpenRouter 429 and then succeeds; create never retries', async () => {
+  const real = globalThis.fetch, calls = [];
+  let throttle = 2;
+  globalThis.fetch = async (url, init = {}) => {
+    calls.push(init.method ?? 'GET');
+    if (throttle-- > 0) return Response.json({ error: { code: 429 } }, { status: 429 });
+    return Response.json({ data: { hash: 'h' }, key: 'k' });
+  };
+  try {
+    await patchKeyLimit('synthetic-auth', 'abc', 50, 'weekly', { baseMs: 1 });
+    assert.deepEqual(calls, ['PATCH', 'PATCH', 'PATCH']);
+    throttle = 1; calls.length = 0;
+    await assert.rejects(createKeyAtLimit('synthetic-auth', 'BayLeaf API for a@example.test', 50, 'weekly'), /429/);
+    assert.deepEqual(calls, ['POST']);
+  } finally { globalThis.fetch = real; }
+});
+
 await check('a key at the target dollars but another period still needs a change', () => {
   const args = parseArgs(['--from=50', '--limit=50', '--reset=weekly']);
   assert.equal(isCurrent({ limit: 50, limit_reset: 'daily' }, args), false);

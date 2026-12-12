@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["tinfoil", "certifi", "httpx"]
+# dependencies = ["tinfoil<0.16", "certifi", "httpx"]  # 0.16 removed TinfoilAI and SecureClient
 # ///
 """
 BayLeaf Sealed conformance harness (issue #55).

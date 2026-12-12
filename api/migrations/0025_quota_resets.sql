@@ -29,4 +29,4 @@ CREATE INDEX quota_resets_expiry_sweep ON quota_resets(expires_at)
 -- Account retirement also erases the person's AccountAllowance Durable Object.
 -- The outbox keeps it by its opaque object id (hex), never the email, and
 -- retries until the erase is confirmed.
-ALTER TABLE user_retention_outbox ADD COLUMN allowance_object TEXT
+ALTER TABLE user_retention_outbox ADD COLUMN allowance_object TEXT;
