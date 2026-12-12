@@ -5,7 +5,7 @@
 // OpenRouter's dollar budget is not the user's allowance.
 // Run: node test/usage-node.mjs
 import assert from 'node:assert/strict';
-import { createUsage, fromUsage, fromCampusPass, binding, exhaustedText, allowanceText, resetWhen, ledgerDay, requestsLeft, fraction, DASHBOARD } from '../src/usage.ts';
+import { createUsage, fromUsage, fromCampusPass, binding, exhaustedText, allowanceText, resetWhen, dateText, resetText, ledgerDay, requestsLeft, fraction, DASHBOARD } from '../src/usage.ts';
 
 let passed = 0;
 async function test(name, fn) { await fn(); passed++; console.log('ok', name); }
@@ -112,6 +112,14 @@ await test('a reset on another day reads "resets Mon 12:00 AM", today\'s "resets
   const week = exhaustedText(fromUsage({ meters: meters({}, { used: 10.3, status: 'exhausted', resets_at: later.toISOString() }) }));
   assert.match(week, /It resets (?!at )\S+ .* \(your time\)/);
   assert.equal(resetWhen(null), null);
+});
+
+await test('a reset\'s expiry, months ahead, shows its full date; meter rollovers stay compact', () => {
+  const far = new Date(Date.now() + 300 * 86400e3);
+  assert.match(dateText(far), new RegExp(String(far.getFullYear())));
+  assert.match(dateText(far), /\d{1,2}:\d{2}/);
+  assert.doesNotMatch(resetText(new Date(Date.now() + 3 * 86400e3)), /\d{4}/);
+  assert.equal(dateText(null), null);
 });
 
 await test('Campus Pass: per-address meters replace the request quota; estimates are carried; no resets', () => {

@@ -71,7 +71,7 @@ technical enablement checklist for that lane.
 | Uploaded files | DigitalOcean Spaces (S3-compatible) | [Encrypted at rest (AES-256)](https://www.digitalocean.com/security/shared-responsibility-model-spaces) | System administrator only |
 | API account and credential mappings (email, BayLeaf token, cached OpenRouter/Tinfoil credentials, quota counters, sandbox ID) | Cloudflare D1 | [Encrypted at rest](https://developers.cloudflare.com/d1/reference/data-security/) | System administrator only |
 | API allowance resets (email, grant and expiry times, redemption or expiry time, operator label and optional operator-only reason; `quota_resets`) | Cloudflare D1 | [Encrypted at rest](https://developers.cloudflare.com/d1/reference/data-security/) | System administrator only; kept as the audit log while the account exists, deleted with it; resets granted to an email with no account are deleted once expired unredeemed for more than 30 days (see `api/RETENTION.md`) |
-| API inference allowance meters (dollars used per 5-hour session and week, window timestamps, in-flight lease ids, SHA-256 of each provider key with its last lifetime-spend reading; no request content, no provider secret) | Cloudflare Durable Objects (`AccountAllowance`), one per account, or one per campus network address per week named by a keyed HMAC, never the raw address | [Encrypted at rest](https://developers.cloudflare.com/durable-objects/reference/data-security/) | System administrator only; account meters erased with the account, Campus Pass meters an hour after their week ends |
+| API inference allowance meters (dollars used per 5-hour session and week, window timestamps, in-flight lease ids, SHA-256 of each provider key with its last lifetime-spend reading; no request content, no provider secret) | Cloudflare Durable Objects (`AccountAllowance`), one per account, or one per campus network address per week named by a keyed HMAC, never the raw address | [Encrypted at rest](https://developers.cloudflare.com/durable-objects/reference/data-security/) | System administrator only; account meters erased after account retirement (asynchronously, retried until confirmed), Campus Pass meters an hour after their week ends; Cloudflare keeps 30 days of recovery history after erasure |
 | API model-eligibility verdicts (model identifier and provenance result; no request content) | Cloudflare KV | [Encrypted at rest](https://developers.cloudflare.com/kv/reference/data-security/) | System administrator only; definite verdicts cached for 24 hours, unknown verdicts not cached |
 | Sandbox file contents | Daytona sandbox VM filesystem (no separate persistent volume) | Daytona-managed storage | Per-user isolation; destroyed with sandbox |
 
@@ -364,7 +364,9 @@ With it on:
   price after the response ends, read as the change in that user's provider-key
   spend counter. App tokens and sandbox credentials draw on their owner's
   allowance. The dollar amounts are uncalibrated and may change. Because cost
-  posts after admission, a meter can end slightly over its limit.
+  posts after admission, a meter can end over its limit, by as much as the
+  requests already admitted cost; the concurrency limit bounds how many, not
+  how much.
 - **Resets:** the operator can grant a person expiring allowance resets; only
   that person can redeem one, signed in on the API dashboard. API keys, app
   tokens and agents cannot.
@@ -378,7 +380,9 @@ With it on:
   to look the cost up with `GET /generation` if a stream is cut short (nothing
   is stored or logged), or
   Tinfoil's plaintext `cost_usd` usage header, with a fixed marked estimate for
-  Sealed streams whose cost the Worker cannot see.
+  successful Sealed responses whose cost the Worker cannot see (streams, or
+  unpriced responses); an OpenRouter request whose cost cannot be found is
+  charged nothing.
 - **Provider caps become circuit breakers:** OpenRouter per-key caps and the
   pool keys' provider-side limits stay in place as a backstop, not the
   allowance.

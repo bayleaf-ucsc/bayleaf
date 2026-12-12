@@ -34,7 +34,7 @@ export interface Allowance {
   meters?: Meters | null;
   // Allowance resets the person can redeem on the API dashboard (keyed only).
   resets?: { available: number; nextExpiry: Date | null } | null;
-  // Campus Pass: the part of the week charged as a fixed estimate (streaming Sealed requests).
+  // Campus Pass: the part of the week charged as a fixed estimate (Sealed requests whose cost BayLeaf cannot see (streams, or responses without a reported cost)).
   estimatedUsd?: number | null;
 }
 // Today's request ledger (createLedger).
@@ -205,6 +205,11 @@ export function resetText(d: Date | null | undefined) {
   const today = d.toDateString() === new Date().toDateString();
   return d.toLocaleString([], today ? { hour: 'numeric', minute: '2-digit' } : { weekday: 'short', hour: 'numeric', minute: '2-digit' });
 }
+// "Mar 3, 2027, 5:00 PM": a full date, for what can lie months ahead (a reset's expiry).
+export function dateText(d: Date | null | undefined) {
+  if (!d || Number.isNaN(d.getTime())) return null;
+  return d.toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
 // "at 5:00 PM" today, "Thu 5:00 PM" on another day: the words after "resets".
 export function resetWhen(d: Date | null | undefined) {
   const t = resetText(d);
@@ -304,13 +309,13 @@ function metersBox(box: HTMLElement, s: Allowance, m: Meters) {
     if (at) box.append(el('p', { className: 'muted', textContent: `Resets ${at} (your time).` }));
   }
   box.append(el('p', { textContent: s.mode === 'campus'
-    ? 'Campus Pass allowance, shared with everyone behind the same campus network address. Standard and Sealed models draw on it at their real prices.'
+    ? 'Campus Pass allowance, shared with everyone behind the same campus network address. Standard and Sealed models draw on it at their reported prices, or a fixed estimate where BayLeaf cannot see the cost.'
     : 'Your BayLeaf allowance, shared by Standard and Sealed models and by every tool and device that uses your key. Each request is charged at its real price.' }));
   box.append(el('p', { className: 'muted', textContent: 'Charged after each response ends, so the meters can trail by a few seconds and can go a little past their limit.'
-    + (s.mode === 'campus' && s.estimatedUsd ? ` ${usd(s.estimatedUsd)} of this week is an estimate: streaming Sealed requests are charged a fixed amount each, because BayLeaf cannot see their cost.` : '') }));
+    + (s.mode === 'campus' && s.estimatedUsd ? ` ${usd(s.estimatedUsd)} of this week is an estimate: Sealed requests whose cost BayLeaf cannot see (streams, or responses without a reported cost) are charged a fixed amount each.` : '') }));
   const reset = resetsLine(s);
   if (reset) {
-    const exp = resetText(s.resets?.nextExpiry);
+    const exp = dateText(s.resets?.nextExpiry);
     box.append(el('p', {}, `You have ${plural(s.resets?.available ?? 0, 'allowance reset')}${exp ? ` (the next expires ${exp})` : ''}. Redeem one on the `,
       el('a', { href: DASHBOARD, target: '_blank', rel: 'noopener noreferrer', textContent: 'API dashboard' }), ' to empty both meters; Pouch cannot redeem it for you.'));
   }

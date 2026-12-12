@@ -257,6 +257,10 @@ await test('usage: the agent reads its own allowance and request counts, read-on
   const t = usageText({ allowance: { mode: 'key', unit: 'usd', remaining: 3.8, limit: 5, meters: { session: meter, weekly }, resets: { available: 2 } }, turn: 1, today: 4 });
   assert.match(t, /^allowance: dollars \(the user's key, also spent by their other tools and devices\)\nsession: \$1\.20 of \$5\.00 used, resets 2026-12-11T22:00:00\.000Z\nweekly: \$4\.00 of \$20\.00 used, resets 2026-12-14T08:00:00\.000Z\nallowance-resets: 2 \(only the user can redeem one, on the API dashboard\)\nrequests-this-turn: 1\n/);
   assert.match(usageText({ allowance: { mode: 'campus', unit: 'usd', meters: { session: { ...meter, startedAt: null }, weekly } } }), /^allowance: dollars \(Campus Pass, shared with everyone on this network\)\nsession: not started/);
+  const campus = usageText({ allowance: { mode: 'campus', unit: 'usd', meters: { session: meter, weekly }, estimatedUsd: 0.42 } });
+  assert.match(campus, /\nweekly: [^\n]*\nestimated-this-week: \$0\.42 \(Sealed requests whose cost BayLeaf cannot see, charged a fixed amount each\)\nrequests-this-turn/);
+  assert.match(campus, /reported price, or a fixed estimate/); assert.doesNotMatch(campus, /real price/);
+  assert.match(t, /real price/); assert.doesNotMatch(t, /estimated-this-week/);
   assert.match(usageText({ allowance: { mode: 'key', unit: 'usd', meters: null, remaining: null } }), /^allowance: unknown \(the meters are unavailable right now; unknown is not zero\)\nrequests-this-turn/);
 });
 

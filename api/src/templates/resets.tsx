@@ -58,6 +58,11 @@ export const AllowanceResetsCard: FC<{ available: number; expiries: string[]; me
       set('allowanceWeekValue', money(m.weekly.used) + ' of ' + money(m.weekly.limit));
       set('allowanceSessionLabel', 'This 5-Hour Session'); set('allowanceWeekLabel', 'This Week');
       if (!m.session.started_at) set('allowanceSessionHint', 'No session is open; your next request starts a 5-hour session. ');
+      // The page may have stayed open across Monday 00:00 Pacific.
+      const weekResets = document.getElementById('allowanceWeekResets');
+      if (weekResets) { weekResets.dateTime = m.weekly.resets_at; weekResets.textContent = new Date(m.weekly.resets_at).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); }
+      // The card could not read the meters when the page loaded; the redemption just did.
+      set('allowanceUnavailable', 'This 5-hour session: ' + money(m.session.used) + ' of ' + money(m.session.limit) + '. This week: ' + money(m.weekly.used) + ' of ' + money(m.weekly.limit) + '. Reload the page to see when each resets.');
       // The page does not follow later spending, so a remaining reset needs a reload to redeem.
       status.textContent = 'Reset redeemed. Both meters are empty. ' + (left === 0 ? 'No resets remain.'
         : left === null ? 'Reload the page to see your remaining resets.'

@@ -188,8 +188,10 @@ ITS-operated or ITS-supported one.
   Durable Object: the dollars used in the current 5-hour session and the current
   week, when the session started, short-lived markers for requests in progress,
   and, for each provider key, a SHA-256 hash of the key (never the key) with the
-  key's last lifetime spend reading. Only the current windows are kept: a new
-  session or week overwrites the old one, so there is no usage history at BayLeaf.
+  key's last lifetime spend reading. BayLeaf keeps no series of past windows: the
+  last recorded session and week stay until the next request overwrites them, or
+  until the record is erased at account retirement, so there is no usage history
+  at BayLeaf.
   Spend is read from the provider's billing counters after a request ends, not
   from your prompts or completions. **Campus Pass** has the same meters per network
   address, but the record is named by a keyed hash of the address that changes
@@ -200,7 +202,7 @@ ITS-operated or ITS-supported one.
   scans it for its `usage.cost` field (and the generation id, to look the cost up
   if a stream is cut short), keeping only that number and id; for Sealed it reads
   `cost_usd` from Tinfoil's plaintext usage header, never the encrypted body, and
-  charges a fixed estimate when a stream hides the cost. On Campus Pass only,
+  charges a fixed estimate when a successful response shows no cost (as with streams). On Campus Pass only,
   BayLeaf also removes Tinfoil's cached and uncached prompt-token counts from that header before
   relaying it, because callers sharing one key could otherwise use them to test
   guesses about each other's prompts. None of this stores or logs prompt or

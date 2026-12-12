@@ -467,14 +467,19 @@ BayLeaf measures the allowance one of two ways, and `src/usage.ts` reads whichev
 reports. With dollar allowances on (`meters` in `/usage` and `/campus-pass`, issue #194), one
 allowance is shared by Standard and Sealed models: a 5-hour session meter that opens at the
 first request and a weekly meter that resets Monday 00:00 Pacific for all of campus. Requests
-are charged at their real prices after each response ends, so the meters can trail by a few
-seconds and can go a little past their limit. The Usage panel shows each meter's dollars
+are charged at their reported prices after each response ends, so the meters can trail by a
+few seconds and can go past their limit by what requests already running cost. Two
+exceptions, both under Campus Pass only: a successful Sealed response whose cost BayLeaf
+cannot see (a stream, or a response without a reported cost) is charged a fixed estimate,
+and an OpenRouter request whose cost cannot be found afterwards is charged nothing. With a
+key, the cost comes from the key's spend counter, and a late cost is picked up by the next reading. The Usage panel shows each meter's dollars
 left of its limit and its reset time (or that no session is open yet), the rail and composer
-badges show the share left of whichever meter binds first, and with a key it counts the
+badges show the share left of the meter with the lower percentage remaining (not
+necessarily the one that runs out first), and with a key it counts the
 allowance resets you can redeem on the API dashboard (only you can redeem one, there, never
 Pouch or a key). Under Campus Pass the meters belong to the network address (IPv4 address,
-IPv6 /64), shared by everyone behind it, with no resets; streaming Sealed requests there are
-charged a fixed estimate each (their cost is not visible to BayLeaf), and the panel says how much of the week was estimated. With dollar
+IPv6 /64), shared by everyone behind it, with no resets; Sealed requests whose cost BayLeaf cannot see (streams, or responses without a reported cost) are
+charged a fixed estimate each there, and the panel says how much of the week was estimated. With dollar
 allowances off (no `meters`), it is the older daily count of Sealed requests: your own with a
 key, an approximate bucket per network address under Campus Pass. Either way: `meters: null`
 or a failed check is unknown ("?"), never used up and never unlimited; a budget the API marks

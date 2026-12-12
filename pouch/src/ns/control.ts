@@ -88,6 +88,7 @@ export interface MeterFacts { used?: number | null; limit?: number | null; exhau
 export interface Allowance {
   mode?: string; offCampus?: boolean; remaining?: number | null; limit?: number | null; resetsAt?: When;
   unit?: string; meters?: { session: MeterFacts; weekly: MeterFacts } | null; resets?: { available: number } | null;
+  estimatedUsd?: number | null; // Campus Pass: the part of the week charged as a fixed estimate
 }
 export interface UsageFacts { allowance?: Allowance; turn?: number | null; today?: number | null } // counts only
 export type ChangeOp = 'created' | 'modified' | 'deleted';
@@ -210,8 +211,9 @@ export function usageText({ allowance: a = {}, turn = null, today = null }: Usag
       : `session: ${usd(m.session.used)} of ${usd(m.session.limit)} used${m.session.exhausted ? ' (used up)' : ''}${iso(m.session.resetsAt)}\n`)
       + `weekly: ${usd(m.weekly.used)} of ${usd(m.weekly.limit)} used${m.weekly.exhausted ? ' (used up)' : ''}${iso(m.weekly.resetsAt)}\n`;
     return `allowance: ${m ? `dollars (${whose})` : 'unknown (the meters are unavailable right now; unknown is not zero)'}\n` + meters
-      + (a.resets?.available ? `allowance-resets: ${a.resets.available} (only the user can redeem one, on the API dashboard)\n` : '') + counts
-      + 'Each model step is one request, charged at its real price after it ends: every tool round, subagent step, compaction and title. Standard and Sealed models share the allowance. Localhost and Transformers.js steps spend none.\n';
+      + (a.resets?.available ? `allowance-resets: ${a.resets.available} (only the user can redeem one, on the API dashboard)\n` : '')
+      + (a.mode === 'campus' && m && a.estimatedUsd ? `estimated-this-week: ${usd(a.estimatedUsd)} (Sealed requests whose cost BayLeaf cannot see, charged a fixed amount each)\n` : '') + counts
+      + `Each model step is one request, charged after it ends${a.mode === 'campus' ? ' at its reported price, or a fixed estimate when BayLeaf cannot see the cost' : ' at its real price'}: every tool round, subagent step, compaction and title. Standard and Sealed models share the allowance. Localhost and Transformers.js steps spend none.\n`;
   }
   const line = a.mode === 'campus' && a.offCampus ? 'none (off campus without a key: Campus Pass does not apply; the user must sign in)'
     : a.remaining == null ? 'unknown (not checked yet, or the check failed; unknown is not zero)'

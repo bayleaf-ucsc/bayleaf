@@ -177,7 +177,7 @@ allowance, not a bill to the reader, and do not present the amounts as settled.
 Distinguish Campus Pass's allowance per network address (same two meters, shared by
 everyone behind that address, no resets) from a personal account's, and both from
 the shared upstream pool, whose dollar amount is not shown. Where a cost is a fixed
-estimate rather than a reported price (Campus Pass Sealed streams), say so.
+estimate rather than a reported price (Campus Pass Sealed responses whose cost is not visible, such as streams), say so.
 
 **Reset.** An operator-granted, expiring right to empty both of a person's meters
 at once, which only that person redeems, on the API dashboard. Not a refund and not

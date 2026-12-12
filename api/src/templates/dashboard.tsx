@@ -111,11 +111,12 @@ const AllowanceCard: FC<AllowanceView> = ({ meters, covers, concurrency }) => (
           ? <>The session resets <time class="allowanceTime" datetime={meters.session.resets_at}>{meters.session.resets_at}</time>. </>
           : <>No session is open; your next request starts a 5-hour session. </>}</span>
         The week resets Monday 00:00 Pacific time
-        (<time class="allowanceTime" datetime={meters.weekly.resets_at}>{meters.weekly.resets_at}</time>).
-        Costs post a few seconds after a response ends, so a meter can end slightly over its limit.
+        (<time class="allowanceTime" id="allowanceWeekResets" datetime={meters.weekly.resets_at}>{meters.weekly.resets_at}</time>).
+        Costs post a few seconds after a response ends, so a meter can end over its limit by what requests
+        already running cost.
       </p>
     </> : (
-      <p>Your meters cannot be read right now. That does not mean your allowance is used up; reload to try again.</p>
+      <p id="allowanceUnavailable">Your meters cannot be read right now. That does not mean your allowance is used up; reload to try again.</p>
     )}
     <p style="font-size: 0.85em; color: #555;">
       {concurrency ? `Up to ${concurrency} requests can run at once. ` : ''}The amounts may change. Allowance resets and

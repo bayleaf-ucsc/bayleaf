@@ -258,11 +258,16 @@ each OpenRouter key, and per-user or per-cohort caps are still set OR-side with
 not the allowance: the rollout step is to change it to a weekly cap of about
 2x `ACCOUNT_WEEKLY_USD`, in two parts: set `SPENDING_LIMIT_DOLLARS`/
 `SPENDING_LIMIT_RESET` in `wrangler.jsonc` (stamped only on newly minted or healed
-keys), and sweep existing keys with `scripts/spend-limits.mjs --reset=weekly`
-(dry run first, then `--apply`). Until swept, an existing key keeps its old daily
-cap, which can refuse requests before the meters do. A heal returns a key to the global
-cap, and dashboard revoke/re-provision rotates only the BayLeaf token and
-retains backend keys, so neither resets provider-side spend or the meters.
+keys), and sweep existing keys with `scripts/spend-limits.mjs`, once per existing
+cap: for the current $5 daily default, `node scripts/spend-limits.mjs --from=5
+--limit=50 --reset=weekly` (a dry run), then the same with `--apply`; repeat
+with `--from=<n>` for any per-user or per-cohort cap, or `--roster=<file>` for a
+cohort. Until swept, an existing key keeps its old daily cap, which can refuse
+requests before the meters do. A heal replaces a confirmed-missing OpenRouter key
+with a new one at the global cap, so provider-side spend starts again from zero
+while the account meters persist. Dashboard revoke/re-provision rotates only the
+BayLeaf token and retains backend keys, so it resets neither provider-side spend
+nor the meters.
 Tinfoil credentials are minted without a provider-side lifetime token cap.
 
 With the flag off, the legacy limits apply: OpenRouter's per-key cap is the
@@ -517,7 +522,10 @@ POST     /sealed/v1/*          EHBP ciphertext relay. POST only. Includes decisi
 ### Cost accounting: reconciliation, not request counting
 
 With `ALLOWANCES_ENABLED` `"true"`, Sealed spend is enforced in dollars by
-BayLeaf's own meters (issue #194), settled from Tinfoil's billing counter. The
+BayLeaf's own meters (issue #194). Keyed requests settle from the user's
+Tinfoil key billing counter; Campus Pass Sealed shares one key, so each request
+is charged `cost_usd` from the usage header, or a fixed estimate
+(`SEALED_STREAM_ESTIMATE_USD`) when a successful response shows none. The
 measurements and the reconciliation design further down (2026-07-29 to
 2026-10-22) are the historical investigation that led there; keep them as
 evidence, not as instructions. With the flag off, Sealed is still limited by

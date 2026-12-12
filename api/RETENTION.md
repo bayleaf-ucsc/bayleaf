@@ -66,8 +66,10 @@ BayLeaf therefore reads each Campus Pass response's own cost as the response pas
 (`costTap` in `src/allowances.ts`): a streaming JSON tokenizer forwards every chunk
 first and unchanged, then scans it character by character, keeping only the
 current key path, the root-level `usage.cost` number and the first root-level
-`gen-` generation id. Text is dropped as it is scanned; nothing is buffered,
-cached, stored or logged. If a stream ends before its cost, the id is used to ask
+`gen-` generation id. Each chunk is decoded in memory while it is scanned, and
+the keys of open JSON objects (at most 160 characters each, possibly from echoed
+caller JSON) are held until their object closes; text is otherwise dropped as it
+is scanned. Nothing is cached, stored or logged. If a stream ends before its cost, the id is used to ask
 OpenRouter's `GET /generation` for the cost. Keyed requests are not scanned: their
 cost comes from the key's lifetime spend counter, read after the response ends.
 This is in-flight processing of response bytes by BayLeaf's own code, which is
@@ -138,8 +140,9 @@ asked is not.
 With dollar allowances on, a keyed Sealed request's cost comes from the user's
 Tinfoil key billing counter, read after the response ends; the ciphertext body is
 never read. A Campus Pass Sealed request is charged `cost_usd` from the plaintext
-usage header, or, when a stream hides it in a trailer, a fixed estimate
-(`SEALED_STREAM_ESTIMATE_USD`). On Campus Pass only, whatever the flag, BayLeaf
+usage header, or, when a successful response shows none (a stream, whose usage
+arrives in a trailer the Worker never sees, or an unpriced response), a fixed
+estimate (`SEALED_STREAM_ESTIMATE_USD`). On Campus Pass only, whatever the flag, BayLeaf
 removes `cached_prompt_tokens` and `uncached_prompt_tokens` from that header before
 relaying it: Campus Pass callers share one Tinfoil credential, so the exact cached
 count could confirm another caller's guessed prompt prefix
