@@ -104,6 +104,7 @@ const bundle = await build({ absWorkingDir: root, stdin: { resolveDir: root, con
 // Mock OpenRouter: lifetime usage per provider secret, charged when a body ends.
 const usage = { 'owner-provider-key': 100, 'campus-pool-key': 0, 'sealed-or-key': 7 };  // historical spend that must never be debited
 let nextCost = 1, upstreamCalls = 0, counterReads = 0, mints = 0;
+let keyCapDenial = ''; // set: OpenRouter refuses with this key-cap message
 const holds = [];
 const encoder = new TextEncoder();
 
@@ -242,6 +243,9 @@ const mf = new Miniflare(convertV4MiniflareOptions({ port: 0, workers: [{ name: 
     assert.ok(['/api/v1/chat/completions', '/api/v1/responses', '/api/v1/completions'].includes(url.pathname), url.pathname);
     const body = await req.json();
     assert.equal(body.provider?.zdr, true);
+    // OpenRouter's refusal when a key's own cap is spent (see utils/backend.ts).
+    if (keyCapDenial) { upstreamCalls++; return Response.json({ error: { code: 403, message: keyCapDenial,
+      metadata: { limit_source: 'openrouter_key_limit' } } }, { status: 403 }); }
     return completion(secret, body.max_tokens === 4242 ? 'hold' : body.stream, nextCost, url.pathname,
       body.max_output_tokens === 1 ? 'response.incomplete' : 'response.completed');
   },
@@ -985,6 +989,35 @@ try {
     nextCost = 0.125;
     await ok(await chat(OWNER));
     await weeklyUsed(OWNER, 0.625);
+  });
+
+  await check('an OpenRouter key-cap refusal is explained: a safety ceiling with the meters on, the allowance with them off', async () => {
+    await setClock('2027-04-26T19:00:00Z'); // Monday noon PDT, a fresh week and no open session
+    try {
+      for (const [period, resets] of [['daily', /resets at midnight UTC/], ['weekly', /resets Monday 00:00 UTC/],
+        ['monthly', /resets on the 1st of the month, 00:00 UTC/]]) {
+        keyCapDenial = `Key limit exceeded (${period} limit). Manage it using https://openrouter.ai/settings/keys`;
+        for (const [key, owner, headers] of [[OWNER, /^Your API account’s/, {}], [undefined, /^The shared Campus Pass pool’s/, at('192.0.2.40')]]) {
+          const on = await chat(key, {}, headers);
+          assert.equal(on.status, 403);
+          const { error } = await on.json();
+          assert.match(error.message, owner);
+          assert.match(error.message, new RegExp(`BayLeaf’s ${period} safety ceiling.*not your allowance`));
+          assert.match(error.message, resets); assert.match(error.message, /web tools still work/i);
+          const off = await chat(key, {}, { ...headers, 'X-Harness-Allowances': 'off' });
+          assert.equal(off.status, 403);
+          const legacy = (await off.json()).error.message;
+          assert.match(legacy, new RegExp(`Standard ${period} spending allowance is used up`)); assert.match(legacy, resets);
+          assert.doesNotMatch(legacy, /OpenRouter/);
+        }
+      }
+      // A lifetime cap and other 403s pass through untouched.
+      for (const message of ['Key limit exceeded (total limit).', 'Model is not allowed for this key']) {
+        keyCapDenial = message;
+        const res = await chat(OWNER);
+        assert.equal(res.status, 403); assert.equal((await res.json()).error.message, message);
+      }
+    } finally { keyCapDenial = ''; }
   });
 
   await check('the Sealed relay never read a request body before relaying it', async () => {

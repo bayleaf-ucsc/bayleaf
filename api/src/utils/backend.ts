@@ -24,6 +24,7 @@
 import type { AuthResult } from './auth';
 import type { Bindings, UserKeyRow } from '../types';
 import { type BackendKind, ensureBackendKey, healBackendKey } from '../provision';
+import { allowancesEnabled } from '../allowances';
 
 /** A credential plus what is needed to replace it if the provider rejects it. */
 export interface BackendCredentialHandle {
@@ -111,16 +112,34 @@ export async function sendWithHeal(
 }
 
 /**
- * Translate the observed OpenRouter daily key-cap response only. A bare 403
- * can also mean a policy denial. Inspect a bounded copy of the error, never a
- * successful completion or stream. Preserve all other responses.
+ * OpenRouter's refusal when a key's own limit is spent: 403 with
+ * `Key limit exceeded (<period> limit)`. The daily form is observed in
+ * production (`evidence/testing.md`); weekly and monthly follow the same shape
+ * in OpenRouter's limits documentation (`limit_reset` is daily, weekly or
+ * monthly; windows are UTC, weeks start Monday). A lifetime cap ("total") is
+ * not a reset window and is left as is.
  */
-export async function explainStandardAllowance(res: Response, auth: AuthResult): Promise<Response> {
+const KEY_CAP = /^Key limit exceeded \((daily|weekly|monthly) limit\)(?:[.!]|\s|$)/i;
+
+/** When an OpenRouter key-cap window rolls over (UTC, per OpenRouter). */
+const CAP_RESET = { daily: 'at midnight UTC', weekly: 'Monday 00:00 UTC', monthly: 'on the 1st of the month, 00:00 UTC' } as const;
+
+/**
+ * Translate OpenRouter's key-cap refusal only. A bare 403 can also mean a
+ * policy denial. Inspect a bounded copy of the error (at most 4 KiB), never a
+ * successful completion or stream. Preserve all other responses.
+ *
+ * With dollar allowances on, the key's cap is BayLeaf's circuit breaker (about
+ * 2x the weekly allowance), not the person's allowance, which the meters
+ * enforce before the request is sent; say so rather than call it the allowance.
+ */
+export async function explainStandardAllowance(res: Response, auth: AuthResult, env: Bindings): Promise<Response> {
   if (res.status !== 403 || !res.body || !res.headers.get('Content-Type')?.includes('application/json')) return res;
   const reader = res.clone().body!.getReader();
   const decoder = new TextDecoder();
   let text = '';
   let bytes = 0;
+  let period: keyof typeof CAP_RESET;
   try {
     for (;;) {
       const { done, value } = await reader.read();
@@ -130,8 +149,9 @@ export async function explainStandardAllowance(res: Response, auth: AuthResult):
       text += decoder.decode(value, { stream: true });
     }
     const error = JSON.parse(text + decoder.decode())?.error;
-    if (error?.code !== 403 || typeof error.message !== 'string'
-      || !/^Key limit exceeded \(daily limit\)(?:[.!]|\s|$)/i.test(error.message)) return res;
+    const match = error?.code === 403 && typeof error.message === 'string' ? KEY_CAP.exec(error.message) : null;
+    if (!match) return res;
+    period = match[1].toLowerCase() as keyof typeof CAP_RESET;
   } catch {
     return res;
   } finally {
@@ -142,8 +162,10 @@ export async function explainStandardAllowance(res: Response, auth: AuthResult):
   const owner = auth.isCampusMode ? 'The shared Campus Pass pool’s'
     : auth.credential === 'grant' ? 'The app token creator’s' : 'Your API account’s';
   const alternative = auth.isCampusMode ? ' Sign in with UCSC for a free API key at https://api.bayleaf.dev/.' : '';
-  return Response.json({ error: {
-    code: 403,
-    message: `${owner} Standard daily spending allowance is used up. It resets at midnight UTC. Web tools still work if your access permits them.${alternative}`,
-  } }, { status: 403, headers: { 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' } });
+  const resets = `It resets ${CAP_RESET[period]}.`;
+  const message = allowancesEnabled(env)
+    ? `${owner} Standard inference reached BayLeaf’s ${period} safety ceiling on its OpenRouter key. This is a backstop against runaway spending, not your allowance. ${resets} Web tools still work if your access permits them.${alternative}`
+    : `${owner} Standard ${period} spending allowance is used up. ${resets} Web tools still work if your access permits them.${alternative}`;
+  return Response.json({ error: { code: 403, message } },
+    { status: 403, headers: { 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' } });
 }
