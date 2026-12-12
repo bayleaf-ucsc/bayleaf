@@ -3,6 +3,7 @@
 import { defaultSubagentNs, describeSpecs } from '../tools.ts';
 import { shownLines } from '../open-cli.ts';
 import { $, el, seeded } from '../dom.ts';
+import { allowanceText } from '../usage.ts';
 import { fold, reduced, snapshot } from '../motion.ts';
 import { MAIN, asRef, refOf } from '../graph.ts';
 import { sameId, titleOf } from '../sessions.ts';
@@ -112,6 +113,8 @@ export function createSubagentsRegion(app: App): SubagentsRegion {
   const lowAllowance = () => {
     const s = app.state.usage.state;
     if (s.remaining == null) return null;
+    // Dollar meters: under a tenth of the binding meter left.
+    if (s.unit === 'usd') return s.limit && s.remaining / s.limit < 0.1 ? `the allowance is nearly used up (${allowanceText(s)}), and a subagent may use much of what is left; tell the user.` : null;
     if (s.remaining <= 15) return `only ${s.mode === 'campus' ? 'about ' : ''}${s.remaining} requests are left today, and a subagent may use many of them; tell the user.`;
     return null;
   };

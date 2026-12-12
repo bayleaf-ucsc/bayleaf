@@ -82,7 +82,13 @@ export type SessionKey = string | number | null | undefined;
 export interface SessionRow { id: string | number; title?: string }
 export interface AgentRow { ref: string; name: string; kind: 'main' | 'subagent'; state: string; since?: number; ended?: number; task?: string; ns?: string[] }
 // src/usage.ts state, as usageText reads it.
-export interface Allowance { mode?: string; offCampus?: boolean; remaining?: number | null; limit?: number | null; resetsAt?: Date | string | number | null } // usage.ts gives a Date
+type When = Date | string | number | null; // usage.ts gives a Date
+export interface MeterFacts { used?: number | null; limit?: number | null; exhausted?: boolean; startedAt?: When; resetsAt?: When }
+// unit 'usd': dollar meters (null when unavailable); otherwise a count of requests.
+export interface Allowance {
+  mode?: string; offCampus?: boolean; remaining?: number | null; limit?: number | null; resetsAt?: When;
+  unit?: string; meters?: { session: MeterFacts; weekly: MeterFacts } | null; resets?: { available: number } | null;
+}
 export interface UsageFacts { allowance?: Allowance; turn?: number | null; today?: number | null } // counts only
 export type ChangeOp = 'created' | 'modified' | 'deleted';
 export interface Change { op: ChangeOp; path: string; by: string[] }
@@ -194,12 +200,25 @@ export function sessionStatus(list: AgentRow[]): string {
 // TODO(#124): add "context: <used> of <window> tokens" from src/context.ts once it is on main.
 export function usageText({ allowance: a = {}, turn = null, today = null }: UsageFacts = {}): string {
   const n = (v: number | null): string => (v == null ? 'unknown' : String(v));
+  const counts = `requests-this-turn: ${n(turn)}\nrequests-today-this-session: ${n(today)}\n`;
+  if (a.unit === 'usd' && !(a.mode === 'campus' && a.offCampus)) {
+    const whose = a.mode === 'campus' ? 'Campus Pass, shared with everyone on this network' : 'the user\'s key, also spent by their other tools and devices';
+    const usd = (v: number | null | undefined): string => (v == null ? 'unknown' : `$${v.toFixed(2)}`);
+    const iso = (v: When | undefined): string => (v == null ? '' : `, resets ${new Date(v).toISOString()}`);
+    const m = a.meters;
+    const meters = !m ? '' : (m.session.startedAt == null ? `session: not started (the next request starts a 5-hour session of ${usd(m.session.limit)})\n`
+      : `session: ${usd(m.session.used)} of ${usd(m.session.limit)} used${m.session.exhausted ? ' (used up)' : ''}${iso(m.session.resetsAt)}\n`)
+      + `weekly: ${usd(m.weekly.used)} of ${usd(m.weekly.limit)} used${m.weekly.exhausted ? ' (used up)' : ''}${iso(m.weekly.resetsAt)}\n`;
+    return `allowance: ${m ? `dollars (${whose})` : 'unknown (the meters are unavailable right now; unknown is not zero)'}\n` + meters
+      + (a.resets?.available ? `allowance-resets: ${a.resets.available} (only the user can redeem one, on the API dashboard)\n` : '') + counts
+      + 'Each model step is one request, charged at its real price after it ends: every tool round, subagent step, compaction and title. Standard and Sealed models share the allowance. Localhost and Transformers.js steps spend none.\n';
+  }
   const line = a.mode === 'campus' && a.offCampus ? 'none (off campus without a key: Campus Pass does not apply; the user must sign in)'
     : a.remaining == null ? 'unknown (not checked yet, or the check failed; unknown is not zero)'
     : a.mode === 'campus' ? `about ${a.remaining} of ${a.limit} requests left today (Campus Pass, shared with everyone on this network)`
     : `${a.remaining} of ${a.limit} requests left today (the user's key, also spent by their other tools and devices)`;
   return `allowance: ${line}\n` + (a.resetsAt ? `resets: ${new Date(a.resetsAt).toISOString()}\n` : '')
-    + `requests-this-turn: ${n(turn)}\nrequests-today-this-session: ${n(today)}\n`
+    + counts
     + 'With BayLeaf Sealed, each model step is one request: every tool round, subagent step, compaction and title. Localhost and Transformers.js steps spend none.\n';
 }
 

@@ -237,9 +237,13 @@ name.
   to 1–16 backend-qualified standard-inference models) until a deadline. One grant corresponds to one bearer token. No renewal.
 - **Token / temporary key:** a signed credential exercising that grant. It is
   transferable, not cryptographically bound to an app or browser origin.
-- **Allowance:** the owner's existing backend-specific budget or request quota,
-  shared by all their grants and ordinary API use. Minting grants never creates
-  provider budgets or resets request counters.
+- **Allowance:** the owner's existing inference allowance, shared by all their
+  grants and ordinary API use: with `ALLOWANCES_ENABLED` on, the account's
+  5-hour session and weekly dollar meters and its concurrency limit (OpenRouter
+  and Sealed in one pool), plus the daily request counters of `vertex:` and
+  `bedrock:`; with it off, the backend-specific budget or request quota. Minting
+  grants never creates provider budgets, resets request counters, or empties
+  meters, and a token can never redeem an allowance reset.
 
 Direct issuance and visitor authorization produce the same token type. Only
 `POST /v1/chat/completions` accepts tokens for all enabled standard backends;
@@ -264,7 +268,9 @@ shorthand and normalized to `openrouter:` before persistence. Stored arrays
 contain qualified IDs exclusively. Matching text after different prefixes does not confer the
 same authority.
 
-- OpenRouter: existing published-weights eligibility and per-owner provider key.
+- OpenRouter: existing published-weights eligibility and per-owner provider key;
+  with `ALLOWANCES_ENABLED` on, admitted against and settled to the owner's
+  dollar meters, like the owner's own requests.
 - Vertex: enabled flag and membership in its supported catalog; existing GCP
   credential and per-user daily request limit.
 - Bedrock: enabled flag and membership in its ZDR-capable live catalog; existing

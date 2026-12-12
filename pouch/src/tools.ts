@@ -662,7 +662,7 @@ ${vfs.seedLayer ? `- ${CWD} is stacked over the read-only seed archive ${vfs.see
 The run tool executes JavaScript (QuickJS) over a copy of the files you name, with no network: use it instead of awk/sed/jq for anything that needs real parsing (quoted CSV, nested JSON) or arithmetic, and to test JavaScript; save reusable scripts in ${CWD} and run them by path. Its file writes are applied to the workspace when it finishes.
 The one exception is the \`bayleaf\` command (web search/fetch, a remote sandbox VM, inboxes): it leaves the pouch and asks the user each time; see the bayleaf-cli skill.
 The look tool shows you image files (PNG, JPEG, GIF, WebP; at most ${LOOK_MAX} per call): use it when the user points at an image, or to check a chart or picture you made, not for text files. Images count toward context; it fails on models without images.
-The subagent tool runs a self-contained task (web research, exploring a codebase) in a background subagent while you keep talking with the user: use it when the user asks for background work or when such a task would take many steps. Each subagent step costs a request from the same daily allowance; its report arrives later as a message, so do not poll for it.
+The subagent tool runs a self-contained task (web research, exploring a codebase) in a background subagent while you keep talking with the user: use it when the user asks for background work or when such a task would take many steps. Each subagent step is one request, spending from the same allowance as yours; its report arrives later as a message, so do not poll for it.
 ${GRAPH_GLOSS} You are main (a1); only you spawn and stop subagents.
 ${WATCH_GLOSS}
 ${UL_GLOSS}

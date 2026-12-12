@@ -85,7 +85,7 @@ try {
   ok('compaction runs on the session\'s provider for all three; zero BayLeaf requests for Localhost and Transformers.js');
 
   // Labels.
-  assert.equal(costNote('glm-5-3'), '1 request from today\'s BayLeaf Sealed allowance');
+  assert.equal(costNote('glm-5-3'), '1 BayLeaf Sealed request, from the allowance');
   assert.equal(costNote('localhost:x'), 'runs on your machine (Localhost), no allowance');
   assert.equal(costNote('local:lfm3'), 'runs in this browser (Transformers.js), no allowance');
   assert.deepEqual(['glm-5-3', 'localhost:x', 'local:y'].map(providerOf), ['BayLeaf Sealed', 'Localhost', 'Transformers.js']);

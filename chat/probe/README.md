@@ -293,8 +293,11 @@ After deployment, Adam adds an ordinary UptimeRobot HTTP(S) monitor at
 `https://probe.bayleaf.dev/api/sealed`, named **BayLeaf Sealed: Attested encrypted
 inference**, with HTTP Basic username `probe`, existing monitoring password,
 15-minute initial interval, 30-second timeout, and existing email alert contact.
-That adds about 96 Sealed requests/day before retries; the 500/day guardrail is
-not a dollar cap. Verify samples, public-page inclusion and failure/recovery alerts
+That adds about 96 Sealed requests/day before retries. With the API's
+`ALLOWANCES_ENABLED` off, they count against the 500/day guardrail, which is not
+a dollar cap; with it on, `probe@bayleaf.dev`'s Sealed traffic draws on that
+account's shared dollar meters (5-hour session and week, together with its
+standard-inference probes), like any other account, with no exemption. Verify samples, public-page inclusion and failure/recovery alerts
 separately. `worker.mjs` exports only the runtime handler; test exports stay in
 `index.mjs`. Crypto dependency upgrades need deliberate review and requalification.
 
@@ -784,9 +787,11 @@ Revoke the dedicated account's API key when retiring the probe. Do not restore
 an old whole-instance configuration blindly: preserve later operator changes.
 
 For the API layer, revoke the `probe@bayleaf.dev` D1 row and remove the Worker's
-`BAYLEAF_API_KEY` secret when retiring it. OpenRouter remains the system of
-record for its daily spend cap; follow the probe-extension playbook rather than
-adding a D1 limit.
+`BAYLEAF_API_KEY` secret when retiring it. With `ALLOWANCES_ENABLED` on, the
+account's `AccountAllowance` Durable Object is the system of record for its
+inference allowance and its OpenRouter cap is a circuit breaker; with it off,
+OpenRouter remains the system of record for its daily spend cap. Either way,
+follow the probe-extension playbook rather than adding a D1 limit.
 
 ## UptimeRobot Setup (By Adam)
 

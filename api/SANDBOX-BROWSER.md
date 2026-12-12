@@ -428,6 +428,9 @@ not durable unattended automation. This scheduler behavior is source-inspected i
 OpenChamber 2.1.1, not a live sleep/scheduling qualification.
 No Python helper invocation is needed.
 `/usage` reports USD and request allowances separately; unknown limits remain null.
+With `ALLOWANCES_ENABLED` on it adds the account's dollar `meters` (5-hour session
+and week, shared by standard and Sealed) and redeemable `resets`; the plugin's
+status tool does not yet surface those two fields.
 
 Historical version `24a3b943-f7f7-4d32-a733-6846beba8790`: production restart reached
 ready, OpenChamber discovered both skills, deletion/restoration of a bundled

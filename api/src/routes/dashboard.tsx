@@ -14,7 +14,7 @@ import { getAccountRow } from '../sandboxCredentials';
 import { LandingPage, type CampusMeters, type CampusUsage } from '../templates/landing';
 import { allowancesEnabled, inspectCampusMeters, inspectMeters } from '../allowances';
 import { activeResetExpiries, resetSummary } from '../resets';
-import { DashboardPage, type AltBackendUsage, type ResetsView } from '../templates/dashboard';
+import { DashboardPage, type AllowanceView, type AltBackendUsage, type ResetsView } from '../templates/dashboard';
 import { renderPage } from '../templates/layout';
 import { ALT_BACKENDS, isBackendEnabled } from '../constants';
 import { isSealedEnabled } from './sealed';
@@ -132,14 +132,20 @@ dashboardRoutes.get('/dashboard', async (c) => {
     month: sealedMonth,
   } : undefined;
 
-  // Allowance resets: a card only for someone holding one (counts and dates, never reasons).
+  // Dollar allowances: the meters card for every account, and a resets card
+  // only for someone holding one (counts and dates, never reasons). Read-only.
   let resets: ResetsView | undefined;
+  let allowance: AllowanceView | undefined;
   if (allowancesEnabled(c.env)) {
-    const [summary, expiries] = await Promise.all([resetSummary(c.env, session.email), activeResetExpiries(c.env, session.email)]);
-    if (summary && summary.available > 0 && expiries) resets = { available: summary.available, expiries,
-      meters: await inspectMeters(c.env, session.email),
+    const [summary, expiries, meters] = await Promise.all([resetSummary(c.env, session.email),
+      activeResetExpiries(c.env, session.email), inspectMeters(c.env, session.email)]);
+    const concurrency = Number(c.env.INFERENCE_CONCURRENCY);
+    // Only for an account that can spend (an API key or a sandbox credential).
+    if (account) allowance = { meters, covers: sealedEnabled ? 'Standard and Sealed inference' : 'Standard inference',
+      concurrency: Number.isInteger(concurrency) && concurrency > 0 ? concurrency : null };
+    if (summary && summary.available > 0 && expiries) resets = { available: summary.available, expiries, meters,
       covers: sealedEnabled ? 'standard and Sealed inference' : 'standard inference' };
   }
 
-  return renderPage(c, <DashboardPage resets={resets} session={session} row={row} orKey={orKey} recommendedModel={c.env.RECOMMENDED_MODEL} sandboxInfo={sandboxInfo} gwsEnabled={gwsEnabled} sealedEnabled={sealedEnabled} sealedUsage={sealedUsage} grantsEnabled={c.env.GRANTS_ENABLED === 'true'} grantMaxSeconds={maxGrantSeconds(c.env)} inboxesEnabled={c.env.INBOXES_ENABLED === 'true' && !!c.env.INBOXES} roomsEnabled={c.env.ROOMS_ENABLED === 'true' && !!c.env.ROOMS} sealedRecommendedModel={c.env.SEALED_RECOMMENDED_MODEL} altBackendUsage={altBackendUsage} />);
+  return renderPage(c, <DashboardPage resets={resets} allowance={allowance} session={session} row={row} orKey={orKey} recommendedModel={c.env.RECOMMENDED_MODEL} sandboxInfo={sandboxInfo} gwsEnabled={gwsEnabled} sealedEnabled={sealedEnabled} sealedUsage={sealedUsage} grantsEnabled={c.env.GRANTS_ENABLED === 'true'} grantMaxSeconds={maxGrantSeconds(c.env)} inboxesEnabled={c.env.INBOXES_ENABLED === 'true' && !!c.env.INBOXES} roomsEnabled={c.env.ROOMS_ENABLED === 'true' && !!c.env.ROOMS} sealedRecommendedModel={c.env.SEALED_RECOMMENDED_MODEL} altBackendUsage={altBackendUsage} />);
 });

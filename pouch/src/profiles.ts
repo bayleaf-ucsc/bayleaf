@@ -6,7 +6,7 @@
 // and this module is the one place that says how they differ:
 //
 //   profile         tools                                   loop               limits
-//   main            every page tool + subagent              multi-step         daily allowance
+//   main            every page tool + subagent              multi-step         BayLeaf allowance
 //   subagent        page tools, subagent swapped for agents multi-step         per-pair message caps
 //   oneshot         none (no extensions, no Pouch prompt)   exactly one call   1 request
 //   transformersjs  4 qualified tools (read/write/edit/bash) multi-step       8 steps, ~4k tokens
@@ -112,7 +112,7 @@ export interface ProfileAgentInput {
   tool: ToolRegistration; peerTool: ToolRegistration;
 }
 export const PROFILES = Object.freeze({
-  main: { name: 'main', tools: 'all', loop: 'multi-step', limits: 'daily allowance' },
+  main: { name: 'main', tools: 'all', loop: 'multi-step', limits: 'BayLeaf allowance' },
   subagent: { name: 'subagent', tools: 'trimmed', loop: 'multi-step', limits: 'per-pair caps',
     agent: ({ model, name, ref, task, ns, tool, peerTool }: ProfileAgentInput): AgentChange => ({ model, modelTools: { remove: [tool], add: [peerTool] }, instructions: instructions(name, ref, task, ns) }) },
   oneshot: { name: 'oneshot', tools: 'none', loop: 'one call', limits: '1 request',

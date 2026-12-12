@@ -98,7 +98,7 @@ campusPassRoutes.openapi(createRoute({
   method: 'get', path: '/campus-pass', tags: ['Meta'], operationId: 'inspectCampusPass',
   summary: 'Check keyless standard inference availability for this browser',
   description: 'Unauthenticated and read-only. Returns 200 even off-campus or when a budget is exhausted. ' +
-    'Uses the same trusted Cloudflare client IP and quota as inference. Never consumes an inference request. ' +
+    'Uses the same trusted Cloudflare client IP and allowance as inference. Never spends allowance. ' +
     'No cookies or Authorization header needed; wildcard CORS supports static JS apps. Responses are no-store. ' +
     'Shared credit combines pool-key budget and OpenRouter account credit without exposing dollar amounts. ' +
     'Unknown is not exhausted. Availability is advisory and not model-specific; inference can still fail.',

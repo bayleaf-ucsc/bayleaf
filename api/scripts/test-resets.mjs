@@ -259,6 +259,18 @@ try {
     assert.ok(!off.includes('Allowance resets'));
   });
 
+  await check('the dashboard shows every keyed account its meters, never the retired daily limits as its limit', async () => {
+    const page = await (await request('/dashboard', { cookie: OWNER_COOKIE })).text();
+    assert.match(page, /<h2>Your Inference Allowance<\/h2>/);
+    assert.match(page, /\$2\.00 of \$3\.00/);
+    assert.match(page, /Monday 00:00 Pacific/);
+    assert.ok(!page.includes('Sealed is limited by requests') && !page.includes('Daily Request Limit') && !page.includes('Remaining Today'));
+    const unknown = await (await request('/dashboard', { cookie: OWNER_COOKIE, headers: { 'X-Harness-Allowances': 'unbound' } })).text();
+    assert.match(unknown, /cannot be read right now\. That does not mean your allowance is used up/);
+    const off = await (await request('/dashboard', { cookie: OWNER_COOKIE, headers: { 'X-Harness-Allowances': 'off' } })).text();
+    assert.ok(!off.includes('Your Inference Allowance'));
+  });
+
   await check('two redemptions at once never use the same reset; the loser finds the meters empty and keeps its reset', async () => {
     const RACE = 'race@example.test';
     await grant('r1', RACE, '2027-03-25T07:00:00Z');

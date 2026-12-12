@@ -21,7 +21,10 @@ await test('pouch:A6: Sealed exhaustion names whose allowance and what remains a
   for (const [mode, owner] of [['campus', /network's shared Campus Pass/], ['key', /your API account/i]]) {
     const message = exhaustedText({ mode, remaining: 0, limit: 100, resetsAt });
     assert.match(message, owner);
-    assert.match(message, /resets at.*your time.*still work with your files and use a local model/i);
+    assert.match(message, /resets (at )?.*your time.*still work with your files and use a local model/i);
+    const weekly = { used: 20.1, limit: 20, exhausted: true, startedAt: null, resetsAt };
+    const metered = exhaustedText({ mode, unit: 'usd', remaining: 0, limit: 20, resetsAt, meters: { session: { ...weekly, exhausted: false, used: 0 }, weekly } });
+    assert.match(metered, /used up for this week\. It resets (at )?.*your time.*still work with your files/i);
   }
 });
 
@@ -248,6 +251,13 @@ await test('usage: the agent reads its own allowance and request counts, read-on
   assert.match(usageText({ allowance: { remaining: null } }), /^allowance: unknown \(.*unknown is not zero\)\nrequests-this-turn: unknown\n/);
   assert.match(usageText({ allowance: { mode: 'campus', remaining: 40, limit: 200 } }), /^allowance: about 40 of 200 .*shared with everyone on this network/);
   assert.match(usageText({ allowance: { mode: 'campus', offCampus: true } }), /^allowance: none \(off campus/);
+  // Dollar meters (#194): both meters in dollars, resets counted, null meters unknown.
+  const meter = { used: 1.2, limit: 5, exhausted: false, startedAt: new Date('2026-12-11T17:00:00Z'), resetsAt: new Date('2026-12-11T22:00:00Z') };
+  const weekly = { used: 4, limit: 20, exhausted: false, startedAt: null, resetsAt: new Date('2026-12-14T08:00:00Z') };
+  const t = usageText({ allowance: { mode: 'key', unit: 'usd', remaining: 3.8, limit: 5, meters: { session: meter, weekly }, resets: { available: 2 } }, turn: 1, today: 4 });
+  assert.match(t, /^allowance: dollars \(the user's key, also spent by their other tools and devices\)\nsession: \$1\.20 of \$5\.00 used, resets 2026-12-11T22:00:00\.000Z\nweekly: \$4\.00 of \$20\.00 used, resets 2026-12-14T08:00:00\.000Z\nallowance-resets: 2 \(only the user can redeem one, on the API dashboard\)\nrequests-this-turn: 1\n/);
+  assert.match(usageText({ allowance: { mode: 'campus', unit: 'usd', meters: { session: { ...meter, startedAt: null }, weekly } } }), /^allowance: dollars \(Campus Pass, shared with everyone on this network\)\nsession: not started/);
+  assert.match(usageText({ allowance: { mode: 'key', unit: 'usd', meters: null, remaining: null } }), /^allowance: unknown \(the meters are unavailable right now; unknown is not zero\)\nrequests-this-turn/);
 });
 
 await test('changes: net paths changed this turn, subagents marked, actions left out (AG22)', async () => {

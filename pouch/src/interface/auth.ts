@@ -3,7 +3,7 @@
 import * as store from '../store.ts';
 import qrcode from 'qrcode-generator';
 import { $, el } from '../dom.ts';
-import { extractKey } from '../usage.ts';
+import { allowanceText, extractKey } from '../usage.ts';
 import { claimInitiate, claimPoll, usageOf } from '../bayleaf-api.ts';
 import { localWorker } from '../local/host.ts';
 import type { App } from './app.ts';
@@ -76,6 +76,7 @@ export function createAuthRegion(app: App): AuthRegion {
   // this network is on campus; unknown until it answers).
   function campusLine(st: Allowance) {
     if (st.mode === 'campus' && st.offCampus) return 'Not signed in, and this network is off campus, where Campus Pass does not work: sign in to send.';
+    if (st.mode === 'campus' && st.meters) return `Not signed in: using Campus Pass on this campus network (shared allowance: ${allowanceText(st)}).`;
     if (st.mode === 'campus' && st.remaining != null) return `Not signed in: using Campus Pass on this campus network (about ${st.remaining} of ${st.limit} shared requests left today).`;
     return 'Not signed in: using Campus Pass, which works only on the UCSC network.';
   }

@@ -11,6 +11,8 @@ import { AllowanceResetsCard } from './resets';
 import type { MeterView } from '../allowances';
 
 export interface ResetsView { available: number; expiries: string[]; meters: MeterView | null; covers: string }
+/** The account's dollar meters, present only with dollar allowances on (issue #194). */
+export interface AllowanceView { meters: MeterView | null; covers: string; concurrency: number | null }
 import { RoomsCard } from './rooms';
 import {
   BaseLayout,
@@ -78,7 +80,57 @@ const KeyCard: FC<{ hasKey: boolean }> = ({ hasKey }) => {
   );
 };
 
-const StandardLlmCard: FC<{ orKey: OpenRouterKey; recommendedModel: string; altBackendUsage: AltBackendUsage[] }> = ({ orKey, recommendedModel, altBackendUsage }) => {
+const usd = (value: number) => `$${value.toFixed(2)}`;
+
+/**
+ * The account's 5-hour session and weekly dollar meters (issue #194). Shown to
+ * every keyed account while allowances are on, so the provider readings on the
+ * cards below are never mistaken for the limit. Null meters are unknown, not
+ * used up.
+ */
+const AllowanceCard: FC<AllowanceView> = ({ meters, covers, concurrency }) => (
+  <div class={cardStyle} id="allowanceCard">
+    <h2>Your Inference Allowance</h2>
+    <p>
+      {covers} share one allowance, counted in dollars: allowance units, not a bill. Each request is
+      charged its actual provider price after it ends, so cheaper models go further.
+    </p>
+    {meters ? <>
+      <div class={statsStyle}>
+        <div class={statStyle}>
+          <div class={statValueStyle} id="allowanceSessionValue">{usd(meters.session.used)} of {usd(meters.session.limit)}</div>
+          <div class={statLabelStyle} id="allowanceSessionLabel">This 5-Hour Session{meters.session.status === 'exhausted' ? ' (used up)' : ''}</div>
+        </div>
+        <div class={statStyle}>
+          <div class={statValueStyle} id="allowanceWeekValue">{usd(meters.weekly.used)} of {usd(meters.weekly.limit)}</div>
+          <div class={statLabelStyle} id="allowanceWeekLabel">This Week{meters.weekly.status === 'exhausted' ? ' (used up)' : ''}</div>
+        </div>
+      </div>
+      <p style="margin-top: 0.5rem; font-size: 0.85em; color: #555;">
+        <span id="allowanceSessionHint">{meters.session.resets_at
+          ? <>The session resets <time class="allowanceTime" datetime={meters.session.resets_at}>{meters.session.resets_at}</time>. </>
+          : <>No session is open; your next request starts a 5-hour session. </>}</span>
+        The week resets Monday 00:00 Pacific time
+        (<time class="allowanceTime" datetime={meters.weekly.resets_at}>{meters.weekly.resets_at}</time>).
+        Costs post a few seconds after a response ends, so a meter can end slightly over its limit.
+      </p>
+    </> : (
+      <p>Your meters cannot be read right now. That does not mean your allowance is used up; reload to try again.</p>
+    )}
+    <p style="font-size: 0.85em; color: #555;">
+      {concurrency ? `Up to ${concurrency} requests can run at once. ` : ''}The amounts may change. Allowance resets and
+      increased limits are <a href="https://github.com/bayleaf-ucsc/bayleaf/blob/main/SUPPORT.md" style="color: #2a5298;">available upon request</a>.
+    </p>
+    <script dangerouslySetInnerHTML={{ __html: `
+(() => {
+  for (const t of document.querySelectorAll('#allowanceCard time.allowanceTime'))
+    t.textContent = new Date(t.dateTime).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+})();
+` }} />
+  </div>
+);
+
+const StandardLlmCard: FC<{ orKey: OpenRouterKey; recommendedModel: string; altBackendUsage: AltBackendUsage[]; metered?: boolean }> = ({ orKey, recommendedModel, altBackendUsage, metered = false }) => {
   const remaining = orKey.limit_remaining?.toFixed(4) ?? 'N/A';
   const limitDisplay = orKey.limit != null ? `$${orKey.limit.toFixed(2)}` : 'unlimited';
 
@@ -88,6 +140,22 @@ const StandardLlmCard: FC<{ orKey: OpenRouterKey; recommendedModel: string; altB
       <p>OpenAI-compatible chat completions and responses API, proxied through BayLeaf. We retain no copy of your prompts or completions and have no standing access to your request content in flight: only request metadata (model, token counts, timestamps) is observable. Upstream inference is restricted to zero-data-retention (ZDR) providers.</p>
       
       <h3 style="margin-top: 1.5rem; margin-bottom: 0.75rem; font-size: 1.1em; color: #444;">OpenRouter (Any Provider)</h3>
+      {metered ? <>
+        <div class={statsStyle}>
+          <div class={statStyle}>
+            <div class={statValueStyle}>${orKey.usage_daily.toFixed(4)}</div>
+            <div class={statLabelStyle}>Today (UTC)</div>
+          </div>
+          <div class={statStyle}>
+            <div class={statValueStyle}>${orKey.usage_monthly.toFixed(4)}</div>
+            <div class={statLabelStyle}>This Month</div>
+          </div>
+        </div>
+        <p style="margin-top: 0.5rem; font-size: 0.85em; color: #555;">
+          OpenRouter-reported spend on your key. Your allowance above is the limit; the key's own cap
+          ({limitDisplay}) is only a backstop.
+        </p>
+      </> : <>
       <div class={statsStyle}>
         <div class={statStyle}>
           <div class={statValueStyle}>${orKey.usage_daily.toFixed(4)}</div>
@@ -105,6 +173,7 @@ const StandardLlmCard: FC<{ orKey: OpenRouterKey; recommendedModel: string; altB
       <p style="margin-top: 0.5rem; font-size: 0.85em; color: #555;">
         Daily limit: {limitDisplay}. Resets <span class="resetHint">at midnight UTC</span>.
       </p>
+      </>}
 
       {altBackendUsage.map((b) => (
         <>
@@ -129,9 +198,9 @@ const StandardLlmCard: FC<{ orKey: OpenRouterKey; recommendedModel: string; altB
         </>
       ))}
 
-      <p style="margin-top: 1.5rem; font-size: 0.85em; color: #555;">
+      {!metered && <p style="margin-top: 1.5rem; font-size: 0.85em; color: #555;">
         Increased limits are <a href="https://github.com/bayleaf-ucsc/bayleaf/blob/main/SUPPORT.md" style="color: #2a5298;">available upon request</a>.
-      </p>
+      </p>}
       <details style="margin-top: 1rem;">
         <summary style="cursor: pointer; color: #006aad; font-weight: 500;">Quick start</summary>
         <div style="margin-top: 0.75rem;">
@@ -171,7 +240,7 @@ export interface SealedUsage {
   month: TinfoilBillingUsage | null;
 }
 
-const SealedLlmCard: FC<{ recommendedModel: string; usage?: SealedUsage }> = ({ recommendedModel, usage }) => {
+const SealedLlmCard: FC<{ recommendedModel: string; usage?: SealedUsage; metered?: boolean }> = ({ recommendedModel, usage, metered = false }) => {
   return (
     <div class={cardStyle} style="background: #f2f7f8; border-color: #26616d;">
       <h2>Sealed LLM Inference</h2>
@@ -183,9 +252,10 @@ const SealedLlmCard: FC<{ recommendedModel: string; usage?: SealedUsage }> = ({ 
       </p>
       <p style="font-size: 0.9em; color: #555;">
         This protects message content, not metadata. BayLeaf still sees your identity, timing, byte
-        sizes, request counts, and non-streaming token usage.
+        sizes, request counts, spend, and non-streaming token usage.
       </p>
       {usage && <>
+        {!metered && <>
         <div class={statsStyle}>
           <div class={statStyle}>
             <div class={statValueStyle}>{usage.count}</div>
@@ -203,6 +273,7 @@ const SealedLlmCard: FC<{ recommendedModel: string; usage?: SealedUsage }> = ({ 
         <p style="margin-top: 0.5rem; font-size: 0.85em; color: #555;">
           Resets <span class="resetHint">at midnight UTC</span>. Sealed is limited by requests, not a dollar budget.
         </p>
+        </>}
         <h3 style="margin-top: 1.5rem; margin-bottom: 0.75rem; font-size: 1.1em; color: #444;">Tinfoil Usage</h3>
         {usage.hasProviderKey ? <>
           <div class={statsStyle}>
@@ -222,7 +293,8 @@ const SealedLlmCard: FC<{ recommendedModel: string; usage?: SealedUsage }> = ({ 
           <p style="margin-top: 0.5rem; font-size: 0.85em; color: #555;">
             Tinfoil-reported billing metadata for your current Sealed key, including streaming.
             Calendar periods use UTC; recent usage may take a moment to appear. Reload to refresh.
-            {!usage.today || !usage.month ? ' Some billing usage is unavailable; your request allowance is still shown above.' : ''}
+            {metered ? ' Your allowance card above is the limit.' : ''}
+            {!usage.today || !usage.month ? (metered ? ' Some billing usage is unavailable.' : ' Some billing usage is unavailable; your request allowance is still shown above.') : ''}
           </p>
         </> : <p>No Tinfoil key has been provisioned yet. Billing usage becomes available after your first Sealed request.</p>}
       </>}
@@ -772,7 +844,9 @@ export const DashboardPage: FC<{
   altBackendUsage?: AltBackendUsage[];
   /** Present only with dollar allowances on and at least one active reset. */
   resets?: ResetsView;
-}> = ({ session, row, orKey, recommendedModel, sandboxInfo, gwsEnabled, sealedEnabled, sealedUsage, grantsEnabled, grantMaxSeconds = 3600, inboxesEnabled = false, roomsEnabled = false, sealedRecommendedModel, altBackendUsage, resets }) => {
+  /** Present only with dollar allowances on. */
+  allowance?: AllowanceView;
+}> = ({ session, row, orKey, recommendedModel, sandboxInfo, gwsEnabled, sealedEnabled, sealedUsage, grantsEnabled, grantMaxSeconds = 3600, inboxesEnabled = false, roomsEnabled = false, sealedRecommendedModel, altBackendUsage, resets, allowance }) => {
   const greeting = session.name
     ? `Welcome, ${session.name} (${session.email})`
     : `Welcome, ${session.email}`;
@@ -785,13 +859,15 @@ export const DashboardPage: FC<{
 
       <KeyCard hasKey={hasKey} />
 
+      {allowance && <AllowanceCard {...allowance} />}
+
       {resets && <AllowanceResetsCard {...resets} />}
 
       {grantsEnabled && <TemporaryInferenceTokens model={recommendedModel} maxSeconds={grantMaxSeconds} inboxesEnabled={inboxesEnabled} roomsEnabled={roomsEnabled}/>}
 
-      {hasKey && orKey && row && <StandardLlmCard orKey={orKey} recommendedModel={recommendedModel} altBackendUsage={altBackendUsage ?? []} />}
+      {hasKey && orKey && row && <StandardLlmCard orKey={orKey} recommendedModel={recommendedModel} altBackendUsage={altBackendUsage ?? []} metered={!!allowance} />}
 
-      {row && sealedEnabled && sealedRecommendedModel && <SealedLlmCard recommendedModel={sealedRecommendedModel} usage={sealedUsage} />}
+      {row && sealedEnabled && sealedRecommendedModel && <SealedLlmCard recommendedModel={sealedRecommendedModel} usage={sealedUsage} metered={!!allowance} />}
 
       {(row || sandboxInfo) && <SandboxCard sandboxInfo={sandboxInfo ?? null} />}
 

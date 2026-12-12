@@ -36,8 +36,9 @@ is exactly the power the ZOA posture says it constrains.
 (what a model slug is, who serves it, what a dollar allowance buys). Campus Pass and
 the one-command desktop login exist to lower that demand for people who have neither.
 
-**Literacy taught.** L-infra first: model namespaces, providers, prices, daily
-allowances, open-weight evidence. L-data at two borders: plaintext vs. Sealed, and
+**Literacy taught.** L-infra first: model namespaces, providers, prices, dollar
+allowances (a 5-hour session and a week, with the flag on; daily limits with it
+off), open-weight evidence. L-data at two borders: plaintext vs. Sealed, and
 history-storing Chat vs. the non-storing API. L-env through `llms.txt`, which teaches
 agents (and the people reading over their shoulders) how a harness is wired.
 
@@ -88,8 +89,10 @@ counters (KV), and operator-approved public model files (R2). See
   `journey:claims-independently-verifiable`, `journey:pattern-copied-elsewhere`.
 
 **Returns**
-- The daily allowance resets: the API is a utility one comes back to every working
-  day, and its recurring need is "is it still working, and how much is left".
+- The allowance resets (a 5-hour session and Monday 00:00 Pacific with
+  `ALLOWANCES_ENABLED` on; daily with it off): the API is a utility one comes back
+  to every working day, and its recurring need is "is it still working, and how
+  much is left".
 - The model landscape moves: recommended and curated models change, and Practitioners
   return to choose again for reasons (`journey:model-choice-for-reasons`).
 - A credential event: a leaked key, a new laptop, a class that needs app tokens this
@@ -112,7 +115,7 @@ counters (KV), and operator-approved public model files (R2). See
 
 ### 1. Arrive (platform: Arrive)
 - **keyless-on-campus** ?: on the campus network, an OpenAI-compatible request with no key gets an answer from an open-weight model. serves: journey:oncampus-no-setup. (TESTING.md section 12 manual runbook; 2026-10-11 live cross-origin browser demo; no automated test performs Campus Pass inference)
-- **campus-availability-before-spending** ok: before generating anything, a person or page can ask whether keyless inference is available here, how much of today's shared quota remains and when it resets, and why not if not (off campus, quota or pool exhausted, disabled, unknown), without disclosing their address or any dollar amount. serves: journey:oncampus-no-setup, journey:offcampus-way-in, journey:allowance-visible. (`scripts/test-campus-pass.mjs`)
+- **campus-availability-before-spending** ok: before generating anything, a person or page can ask whether keyless inference is available here, how much of the address's shared allowance remains and when it resets (its session and weekly dollar meters with `ALLOWANCES_ENABLED` on, today's request quota with it off), and why not if not (off campus, allowance or pool exhausted, disabled, unknown), without disclosing their address or any shared-pool dollar amount. serves: journey:oncampus-no-setup, journey:offcampus-way-in, journey:allowance-visible. (`scripts/test-campus-pass.mjs`; meters: `scripts/test-allowances.mjs`)
 - **offcampus-reason-and-way-in** ok (synthetic HTTP): an off-campus Standard request without a key is refused with the Campus Pass network boundary and the UCSC sign-in URL for a free API key. serves: journey:offcampus-way-in. (`scripts/harness-grants.mjs`)
 - **api-is-what-it-says** ?: the landing page says in one screen what the API is: open-weight models only, no stored prompts or completions, Campus Pass on campus, a key elsewhere, and how it differs from Chat's stored history. serves: journey:what-it-is-and-isnt, journey:history-difference-in-context. (`src/templates/landing.tsx`)
 
@@ -156,10 +159,11 @@ counters (KV), and operator-approved public model files (R2). See
 - **direct-integration-setup** ?: an agent finds Google Workspace and Canvas setup that keeps the service credential on the user's machine, with the boundary stated (model requests can still carry the content). serves: journey:direct-integration-own-credentials. (`llms.txt`, DIRECT-INTEGRATIONS.md)
 
 ### 7. Watch the meter (platform: Deepen)
-- **allowance-visible-keyed** ?: a keyed user, or their agent, can read today's spend, remaining allowance and reset, per backend, without spending anything. serves: journey:allowance-visible. (`/v1/auth/key`, `/usage`, dashboard; TESTING.md section 10 manual)
-- **sealed-requests-not-dollars** ok: the Sealed card keeps request allowance and dollar spending apart, says the allowance is not a dollar budget, and shows unavailable readings as unavailable, never as zero. serves: journey:allowance-visible. (`scripts/test-sealed-dashboard.mjs`; TESTING.md 2026-10-14 browser label check)
-- **exhaustion-explained** ok (synthetic HTTP for Standard): a confirmed OpenRouter daily spend cap names the API account or app token creator, reset, and which other tools may still work. Other 403s preserve their original meaning. serves: journey:allowance-visible, journey:first-win-teaches-a-limit. (`scripts/harness-grants.mjs`)
-- **trouble-never-mints-budget** ok: provider trouble or a crafted path never hands out a fresh daily budget: only a confirmed-deleted upstream key is replaced, and the BayLeaf key outlives every provider key. persona: Successor. serves: journey:successor-runs-playbook. (`scripts/harness-grants.mjs` heal checks; `scripts/harness-provision.mjs --live`)
+- **allowance-visible-keyed** ?: a keyed user, or their agent, can read spend, remaining allowance and reset without spending anything: with `ALLOWANCES_ENABLED` on, the account's session and weekly dollar meters and any redeemable resets (`/usage` `meters`/`resets`, the dashboard's allowance card); with it off, per backend. serves: journey:allowance-visible. (`/v1/auth/key`, `/usage`, dashboard; `scripts/test-allowances.mjs`, `scripts/test-resets.mjs`; TESTING.md "Dollar allowances" and section 10 manual)
+- **reset-only-by-the-person** ok (synthetic): an operator grants expiring allowance resets, and only the person redeems one on the dashboard, never a key, app token or agent. serves: journey:allowance-visible. (`scripts/test-resets.mjs`, `scripts/test-grant-resets.mjs`)
+- **sealed-requests-not-dollars** ok (flag off): the Sealed card keeps request allowance and dollar spending apart, says the allowance is not a dollar budget, and shows unavailable readings as unavailable, never as zero. With the flag on the card drops request stats and points to the shared dollar allowance. serves: journey:allowance-visible. (`scripts/test-sealed-dashboard.mjs`; `scripts/test-resets.mjs`; TESTING.md 2026-10-14 browser label check)
+- **exhaustion-explained** ok (synthetic HTTP): a used-up allowance names the API account or app token creator, the reset, and which other tools may still work: the session or weekly meter with `ALLOWANCES_ENABLED` on, the confirmed OpenRouter daily spend cap with it off. Other 403s preserve their original meaning. serves: journey:allowance-visible, journey:first-win-teaches-a-limit. (`scripts/test-allowances.mjs`; `scripts/harness-grants.mjs`)
+- **trouble-never-mints-budget** ok: provider trouble or a crafted path never hands out a fresh budget: only a confirmed-deleted upstream key is replaced, and the BayLeaf key outlives every provider key. persona: Successor. serves: journey:successor-runs-playbook. (`scripts/harness-grants.mjs` heal checks; `scripts/harness-provision.mjs --live`)
 - **cost-teaches-infra** obs: after a month of use, Grad builder can say roughly what a task costs on two models and who is paid. serves: journey:model-choice-for-reasons.
 
 ### 8. Leave (platform: Move beyond)
@@ -208,7 +212,8 @@ Tests or documented checks that look like pins of prototype detail. Labeled here
 - pin: `test-claim-curl.mjs` fixes the curl argv shape, including the retained
   `/unix` start suffix the docs call compatibility metadata.
 - pin: `test-sealed-models.mjs` asserts exact key order of curated entries.
-- pin: TESTING.md section 14 expects the literal "N of 100 requests used today" card text.
+- pin: TESTING.md section 14 expects the literal "N of 100 requests used today" card
+  text (flag off) and the meter wording (flag on).
 - stale pin: TESTING.md's real-browser sandbox fixture still clicks `#openchamber-start`
   and expects six service cards, although hosted OpenChamber was retired on 2026-11-28.
 

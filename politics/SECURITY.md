@@ -37,7 +37,7 @@ retention and account posture meet BayLeaf's requirements are enabled:
 | **NRP/SDSC** | Configured, disabled | NSF-funded institutional inference via Envoy AI Gateway on the National Research Platform. Disabled because NRP's [Acceptable Use Policy](https://nrp.ai/NRP-AUP.pdf) forbids FERPA, PII and other protected data on any NRP resource, and NRP retains operational logs; neither fits BayLeaf's data ceiling or ZDR floor. |
 | **Google Vertex AI** | Implemented, disabled | UC/UCSC has institutional Google Cloud agreements, including data-protection terms applicable to covered institutional use. BayLeaf's current operator-controlled GCP project is not treated as proven covered by those terms, and Google did not grant or confirm the Abuse Monitoring opt-out needed for ZDR parity. |
 | **Amazon Bedrock (mantle)** | Implemented, disabled | UC has institutional AWS/BAA arrangements, but the proof-of-concept credential is from the operator's personal AWS account and has **no UCSC BAA coverage**. The lane is also paused pending an enforceable open-weight listing policy; account retention mode is set to `none` on the POC account. |
-| **BayLeaf API Sealed / Tinfoil** | Active (opt-in route) | Client-verifiable confidential inference over Tinfoil's current open-weight catalog. A compatible client verifies enclave attestation and encrypts the requested model and body before they reach BayLeaf. Non-streaming usage metadata may reveal the executed model. BayLeaf does not independently enforce catalog composition. Enabled 2026-07-29 with a per-user daily request guardrail; dollar-denominated spend reconciliation remains outstanding. BayLeaf publishes no accepted-measurement policy of its own, deliberately: the guarantee is carried by the client's verifier, not by an operator-served artifact. |
+| **BayLeaf API Sealed / Tinfoil** | Active (opt-in route) | Client-verifiable confidential inference over Tinfoil's current open-weight catalog. A compatible client verifies enclave attestation and encrypts the requested model and body before they reach BayLeaf. Non-streaming usage metadata may reveal the executed model. BayLeaf does not independently enforce catalog composition. Enabled 2026-07-29 with a per-user daily request guardrail. Dollar allowances shared with plaintext inference, settled from Tinfoil's per-key billing counter, are built behind a flag (issue #194) and replace that guardrail when enabled (§5). BayLeaf publishes no accepted-measurement policy of its own, deliberately: the guarantee is carried by the client's verifier, not by an operator-served artifact. |
 
 The institutional Google and AWS agreements establish credible migration paths,
 not present coverage BayLeaf claims for its operator-controlled accounts. Moving
@@ -70,6 +70,8 @@ technical enablement checklist for that lane.
 | Group memberships and access grants | DigitalOcean Managed PostgreSQL | [Encrypted at rest](https://www.digitalocean.com/security/shared-responsibility-model-managed-databases) | System administrator only |
 | Uploaded files | DigitalOcean Spaces (S3-compatible) | [Encrypted at rest (AES-256)](https://www.digitalocean.com/security/shared-responsibility-model-spaces) | System administrator only |
 | API account and credential mappings (email, BayLeaf token, cached OpenRouter/Tinfoil credentials, quota counters, sandbox ID) | Cloudflare D1 | [Encrypted at rest](https://developers.cloudflare.com/d1/reference/data-security/) | System administrator only |
+| API allowance resets (email, grant and expiry times, redemption or expiry time, operator label and optional operator-only reason; `quota_resets`) | Cloudflare D1 | [Encrypted at rest](https://developers.cloudflare.com/d1/reference/data-security/) | System administrator only; kept as the audit log while the account exists, deleted with it; resets granted to emails that never sign in are not reached by account retirement (see `api/RETENTION.md`) |
+| API inference allowance meters (dollars used per 5-hour session and week, window timestamps, in-flight lease ids, SHA-256 of each provider key with its last lifetime-spend reading; no request content, no provider secret) | Cloudflare Durable Objects (`AccountAllowance`), one per account, or one per campus network address per week named by a keyed HMAC, never the raw address | [Encrypted at rest](https://developers.cloudflare.com/durable-objects/reference/data-security/) | System administrator only; account meters erased with the account, Campus Pass meters an hour after their week ends |
 | API model-eligibility verdicts (model identifier and provenance result; no request content) | Cloudflare KV | [Encrypted at rest](https://developers.cloudflare.com/kv/reference/data-security/) | System administrator only; definite verdicts cached for 24 hours, unknown verdicts not cached |
 | Sandbox file contents | Daytona sandbox VM filesystem (no separate persistent volume) | Daytona-managed storage | Per-user isolation; destroyed with sandbox |
 
@@ -352,22 +354,56 @@ For ownership, political profile, and exit paths for each provider, see the
 
 ### API
 
-- **Per-key spending limits:** Configurable daily dollar cap per provisioned
-  OpenRouter sub-key. Applies only to OpenRouter-routed requests; requests
-  served by alternative backends are not metered against this
-  cap.
-- **Campus pool:** Shared key for keyless campus users with aggregate spending
-  limit for OpenRouter traffic. Campus API traffic also has a provider-agnostic
-  per-IP daily request counter across chat-completion and Responses requests.
-- **Alternative backends:** Vertex and Bedrock have separate per-key daily
-  request counters because their spend does not pass through OpenRouter. Their
-  lanes are currently disabled. Sealed is active and carries its own per-user
-  daily request counter; its spend is metered by the confidential-inference
-  provider rather than OpenRouter, and dollar-denominated reconciliation plus a
-  concurrency cap remain outstanding work.
+Dollar allowances (issue #194) are built behind the `ALLOWANCES_ENABLED` flag.
+With it on:
+
+- **One dollar allowance per account**, shared by plaintext (OpenRouter) and
+  Sealed (Tinfoil) inference: a 5-hour session from the first admitted request,
+  a week from Monday 00:00 Pacific, and a limit on requests in flight. A request
+  is admitted while neither meter is used up, and charged its real provider
+  price after the response ends, read as the change in that user's provider-key
+  spend counter. App tokens and sandbox credentials draw on their owner's
+  allowance. The dollar amounts are uncalibrated and may change. Because cost
+  posts after admission, a meter can end slightly over its limit.
+- **Resets:** the operator can grant a person expiring allowance resets; only
+  that person can redeem one, signed in on the API dashboard. API keys, app
+  tokens and agents cannot.
+- **Campus pool:** keyless campus users get the same meters per network address
+  (IPv4 address, IPv6 /64), shared by everyone behind it, with no resets. The
+  meter's name is a keyed HMAC of the address under a weekly salt, so no raw
+  address is stored and weeks cannot be linked without the secret; each week's
+  meter is erased an hour after it ends. Because the pool key is shared, each
+  request is charged its own cost: OpenRouter's `usage.cost`, read by scanning
+  the response in flight for that field and the generation id, which is used
+  to look the cost up with `GET /generation` if a stream is cut short (nothing
+  is stored or logged), or
+  Tinfoil's plaintext `cost_usd` usage header, with a fixed marked estimate for
+  Sealed streams whose cost the Worker cannot see.
+- **Provider caps become circuit breakers:** OpenRouter per-key caps and the
+  pool keys' provider-side limits stay in place as a backstop, not the
+  allowance.
+
+With the flag off, the earlier limits apply: a configurable daily dollar cap per
+OpenRouter sub-key, a per-user daily request counter for Sealed, and a
+provider-agnostic per-IP daily request counter for keyless campus traffic, with
+the pool keys' aggregate provider limits behind them.
+
+Either way:
+
+- **Alternative backends:** Vertex and Bedrock have separate per-key (and, on
+  Campus Pass, per-IP) daily request counters because their cost is not
+  reported per request. Their lanes are currently disabled.
+- **Content posture unchanged:** the meters hold dollars and timestamps, never
+  request content. ZDR and the API's no-standing-access posture (§2.3a) are
+  unaffected, and Sealed bodies stay unread ciphertext.
+- **Campus Pass Sealed usage header:** cached and uncached prompt-token counts
+  are removed before relaying, because Campus Pass users share one pool key and
+  its prompt cache, and an exact cached count could confirm a guessed prompt
+  prefix from another user.
 - **Key revocation:** Immediate via D1 `revoked` flag, checked on every request.
-- **No general per-key RPM limit.** OpenRouter-keyed traffic is controlled by
-  spending caps and revocation rather than a universal requests-per-minute cap.
+- **No general per-key RPM limit.** Keyed traffic is controlled by dollar
+  allowances or spending caps, the in-flight limit when allowances are on, and
+  revocation, rather than a universal requests-per-minute cap.
 
 ### Sandboxes
 

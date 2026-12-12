@@ -9,7 +9,9 @@ typed answers and upstream usage. Exact contracts are generated from `schemas.ts
 
 Decision inference is an operation on existing standard backends, not a separate
 provider or enabled lane. Backend enablement, credentials, budgets and ZDR policy
-remain shared. Vertex and Bedrock currently expose zero decision models.
+remain shared; with `ALLOWANCES_ENABLED` on, decisions draw on the same dollar
+meters as other inference (a Campus Pass decision is priced from its response's
+`usage.cost`). Vertex and Bedrock currently expose zero decision models.
 
 OpenRouter discovery requests `output_modalities=text,decisions&zdr=true` because
 the default catalog includes text outputs only. Eligibility still requires a
@@ -161,8 +163,9 @@ This is the confidential analogue of `/v1/decisions`, not a variant of it: clien
 a Tinfoil SDK (Python `tinfoil>=0.15.0`, JavaScript `tinfoil>=1.3.0`) and Tinfoil's
 native schema (`input`; a `questions` list of `predicate`, `choice` with up to 26
 `choices`, and `score` with `levels`). BayLeaf does not translate the standard
-`state`/`noul` shape because the relay must never parse the body. Sealed limits,
-per-user Tinfoil keys and grant exclusion apply unchanged. The local proxy at
+`state`/`noul` shape because the relay must never parse the body. Sealed limits
+(the shared dollar meters with `ALLOWANCES_ENABLED` on, otherwise
+`SEALED_RPD_LIMIT`), per-user Tinfoil keys and grant exclusion apply unchanged. The local proxy at
 `scripts/sealed/proxy.py` also serves `/v1/decisions`.
 
 2026-10-22 evidence: `scripts/smoke-sealed-decisions.py` with an ordinary key passed
@@ -178,7 +181,8 @@ model-set grant migration before deploying. Both production grant tables were
 empty in a read-only check on 2026-10-13. The migration removes singular model
 storage and requires empty tables when applied, rather than silently discarding
 new grants or transactions. With approval, use a capped provisioned
-OpenRouter key to verify all three primitives, shared spend limits, 401 healing,
+OpenRouter key to verify all three primitives, shared spend limits (the dollar
+meters too, with `ALLOWANCES_ENABLED` on), 401 healing,
 and fail-closed ZDR. No production calls or deployments are part of local tests.
 Probabilities require domain-specific calibration; distribution confidence is not
 an authorization or safety guarantee.

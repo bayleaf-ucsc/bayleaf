@@ -49,7 +49,7 @@ and [`rooms/QUALIFICATION.md`](../rooms/QUALIFICATION.md).
 
 ## Plaintext OpenRouter Traffic
 
-**Not stored, not logged, not observable in flight.** Requests and responses are
+**Not stored, not logged, not observable by an operator in flight.** Requests and responses are
 streamed through to the upstream provider with zero local caching and are never
 written to any store or log. The provider operates under zero-data-retention
 (ZDR): prompts and completions are not logged or used for training, and only
@@ -59,6 +59,20 @@ The user's email is injected as the `user` field in upstream requests (keyed
 users only; campus-pass users send `"campus-anonymous"`), overwriting any
 caller-supplied value. OpenRouter receives
 this for per-user rate limiting but does not retain it under ZDR.
+
+**Campus Pass cost reading (with dollar allowances on).** Campus Pass callers share
+one OpenRouter key, so its billing counter cannot say whose request cost what.
+BayLeaf therefore reads each Campus Pass response's own cost as the response passes
+(`costTap` in `src/allowances.ts`): a streaming JSON tokenizer forwards every chunk
+first and unchanged, then scans it character by character, keeping only the
+current key path, the root-level `usage.cost` number and the first root-level
+`gen-` generation id. Text is dropped as it is scanned; nothing is buffered,
+cached, stored or logged. If a stream ends before its cost, the id is used to ask
+OpenRouter's `GET /generation` for the cost. Keyed requests are not scanned: their
+cost comes from the key's lifetime spend counter, read after the response ends.
+This is in-flight processing of response bytes by BayLeaf's own code, which is
+why the no-standing-access posture is a posture and not an attested guarantee
+(see the root `AGENTS.md`).
 
 Plaintext inference permits a model only when OpenRouter publishes a nonempty
 `hugging_face_id` and the corresponding Hugging Face repository resolves.
@@ -108,13 +122,29 @@ What BayLeaf *does* observe on Sealed traffic, and this is the honest boundary o
 the claim:
 
 - caller identity (BayLeaf key or Campus Pass IP), timestamps, request counts;
+- spend: the user's Tinfoil key billing counter, or on Campus Pass the
+  non-streaming `cost_usd` header, read to settle allowances;
 - request and response byte sizes;
 - token counts and executed model for non-streaming requests, via an upstream response header.
   (Streaming token counts arrive in an HTTP trailer that the Cloudflare Workers
   runtime does not expose, so BayLeaf does not observe them in flight.)
 
-None of the above is written to D1 or to any log. Content is unreachable; the
-fact that you asked is not.
+None of the above is written to any log. The only stored traces are allowance
+state: with dollar allowances on, current-window dollars and window timestamps in
+Durable Objects (see "Dollar allowances and resets" below); with them off, daily
+request counts (keyed in D1, Campus Pass per address in KV). Content is unreachable; the fact that you
+asked is not.
+
+With dollar allowances on, a keyed Sealed request's cost comes from the user's
+Tinfoil key billing counter, read after the response ends; the ciphertext body is
+never read. A Campus Pass Sealed request is charged `cost_usd` from the plaintext
+usage header, or, when a stream hides it in a trailer, a fixed estimate
+(`SEALED_STREAM_ESTIMATE_USD`). On Campus Pass only, whatever the flag, BayLeaf
+removes `cached_prompt_tokens` and `uncached_prompt_tokens` from that header before
+relaying it: Campus Pass callers share one Tinfoil credential, so the exact cached
+count could confirm another caller's guessed prompt prefix
+(`fv/evidence/2026-11-29-tinfoil-state-audit.md`). Keyed callers keep them. Timing
+still leaks, and this is no defense against BayLeaf itself.
 
 Sealed also introduces the confidential-inference provider (currently
 Tinfoil) as a **metadata processor**: it receives a per-user API key, token
@@ -170,7 +200,7 @@ also applies.
 | `daytona_sandbox_id` | Low | Cached sandbox UUID (nullable) |
 | `tinfoil_key` | Secret | Full Tinfoil key; nullable until first Sealed use |
 | `tinfoil_key_name` | PII | Tinfoil billing-attribution name derived from the user's email |
-| `sealed_rpd_count`, `sealed_rpd_date` | Low | Sealed request guardrail state |
+| `sealed_rpd_count`, `sealed_rpd_date` | Low | Sealed request guardrail state; neither read nor written for inference while dollar allowances are on |
 
 **Retention:** User-level inactivity, not key revocation, governs retirement.
 Both active and revoked API keys are removed when their owner qualifies
@@ -246,8 +276,23 @@ Run `npm run test:user-retention` for synthetic D1/provider failure and race che
 
 With allowances on, each account has one `AccountAllowance` Durable Object
 (named by email): current session and week dollars and start times, in-flight
-lease ids, and a SHA-256 of each provider key with its last spend reading. No
-history and no content. `quota_resets` in D1 records allowance resets granted by
+lease ids (each expiring after 15 minutes), and a SHA-256 of each provider key
+with its last lifetime spend reading (at most eight per backend; superseded keys
+age out). No history and no content: a new session or week overwrites the old.
+The object lasts as long as the account. The class is SQLite-backed, so Cloudflare
+keeps point-in-time recovery history of its storage for 30 days.
+
+Campus Pass meters use the same class, one object per network address (IPv4
+address, IPv6 `/64`) per campus week, named
+`HMAC(HMAC(CAMPUS_ALLOWANCE_SECRET, week id), address)`: no raw address is stored,
+and weeks cannot be linked without the secret. The object holds the same fields
+minus key readings, plus the week's estimated dollars (`estimated_usd`). A Durable
+Object alarm erases it an hour after its week ends (Monday 00:00 Pacific), subject
+to the same 30-day recovery history. The holder of the secret can still test a
+guessed address against a meter that exists, which is why old weeks are erased.
+Campus Pass has no resets.
+
+`quota_resets` in D1 records allowance resets granted by
 operators (`scripts/grant-resets.mjs`): email, grantor label, operator-only
 reason, and grant, expiry, redemption and expiry-marking times. A daily sweep at
 08:17 UTC marks unredeemed resets past their expiry. The rows are kept as the
@@ -266,6 +311,9 @@ has no account (it never signed in) are not reached by account retirement, so th
 daily sweep deletes them once they have expired unredeemed for more than 30 days.
 Rows of existing accounts are kept until retirement. A redeemed reset always
 belongs to an account, so this rule never deletes one.
+
+TODO (open with the operator): decide the retention rule for resets granted to
+emails that never sign in. Until then, the behavior above is the rule.
 
 ### Inbox retirement hardening (deployed 2026-10-21 UTC)
 
@@ -589,6 +637,9 @@ platform-log or provider retention schedules.
 | Sealed prompts and completions | Not stored, not logged, and not decryptable by BayLeaf (attested E2EE) | — |
 | Plaintext model-policy verdicts | Cloudflare `MODEL_STATUS` KV | 24 hours for positive and definite-negative; unknown is not stored |
 | Directory lookup counters (hashed account + date, count only) | Cloudflare `CAMPUS_RPD` KV | 36 hours |
+| Account allowance meters (current session and week dollars, lease ids, hashed provider-key spend readings) | Cloudflare Durable Object `AccountAllowance`, one per account | Life of the account; erased at account retirement; 30-day platform recovery history |
+| Campus Pass allowance meters (current windows only, named by a weekly-rotating keyed hash of the address) | Cloudflare Durable Object `AccountAllowance`, one per address per week | Until an hour after the week ends; 30-day platform recovery history |
+| Allowance reset ledger (email, grantor label, operator-only reason, timestamps) | Cloudflare D1 `quota_resets` | Life of the account, deleted at account retirement; never-signed-in emails not reached (see above) |
 | User identity/activity and credentials (D1) | Cloudflare D1 | Daily eligibility after 18 calendar months of user inactivity, subject to known timestamps, exemptions/holds and resource dependencies; provider revocations retried |
 | Sandbox content | Daytona | 30 days after last activity (from 2026-11-14; 90 before) |
 | API session state | Client cookie | 24 hours |

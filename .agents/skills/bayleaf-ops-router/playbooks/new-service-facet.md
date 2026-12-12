@@ -35,9 +35,12 @@ This is a rough checklist built from repo conventions: adapt it to the facet.
    tree.
 4. **Rate limits / funding frame.** Every facet is sufficiency-capped and
    centrally funded; state its cap and its abuse bounds at birth
-   (cf. `CAMPUS_RPD_LIMIT`, `SEALED_RPD_LIMIT`, spend-limits tooling). Consume
-   caps with one atomic conditional update: read/check/update overshoots under
-   concurrent calls.
+   (cf. the inference dollar allowances in `api/src/allowances.ts`, the daily
+   counters such as `DIRECTORY_RPD_LIMIT`, and spend-limits tooling for provider
+   circuit breakers). Consume caps with one atomic conditional update, or inside
+   one Durable Object operation: read/check/update overshoots under concurrent
+   calls. A facet that spends inference money should draw on the shared
+   allowance (needs a cost source) rather than invent a parallel cap.
 5. **[HUMAN GATE]** The user decides scope, naming, and whether it ships at
    all; new public surface is a strategic call, not an operational one.
 6. **Agent capability exposure.** Run `bayleaf-powered-agent-capabilities.md`

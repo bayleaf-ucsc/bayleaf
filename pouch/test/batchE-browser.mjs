@@ -113,12 +113,12 @@ try {
   await page.waitForFunction(() => document.getElementById('title').textContent === 'Walking Tour Plan', null, T);
   assert.equal(await sealedTitles(page), 1);
   let m = await menuText(page);
-  assert.match(m, /Suggest a title \(1 request from today's BayLeaf Sealed allowance\)/);
-  assert.match(m, /Compact now \(summarize older turns; 1 request from today's BayLeaf Sealed allowance\)/);
-  assert.match(await hintFor(page, 'compact'), /Summarize older turns \(1 request from today's BayLeaf Sealed allowance\)/);
-  assert.match(await hintFor(page, 'renam'), /\/rename alone to let the model suggest one \(1 request from today's BayLeaf Sealed allowance\)/);
+  assert.match(m, /Suggest a title \(1 BayLeaf Sealed request, from the allowance\)/);
+  assert.match(m, /Compact now \(summarize older turns; 1 BayLeaf Sealed request, from the allowance\)/);
+  assert.match(await hintFor(page, 'compact'), /Summarize older turns \(1 BayLeaf Sealed request, from the allowance\)/);
+  assert.match(await hintFor(page, 'renam'), /\/rename alone to let the model suggest one \(1 BayLeaf Sealed request, from the allowance\)/);
   await page.click('#title'); await page.waitForSelector('.title-edit .spark', T);
-  assert.match(await page.getAttribute('.title-edit .spark', 'title'), /1 request from today's BayLeaf Sealed allowance/);
+  assert.match(await page.getAttribute('.title-edit .spark', 'title'), /1 BayLeaf Sealed request, from the allowance/);
   await page.keyboard.press('Escape');
   ok('Sealed session: automatic title via the encrypting fetch (1 request); menu, slash hints and sparkle tooltip state the Sealed cost');
 
