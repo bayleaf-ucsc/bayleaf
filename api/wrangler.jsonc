@@ -229,9 +229,9 @@
     //     source provenance against a pinned config repo, runtime measurement,
     //     and HPKE key binding. Revisit only when a mechanical consumer needs an
     //     accepted-measurement policy (issue #62).
-    //   - Dollar-denominated spend enforcement for keyed accounts is built
-    //     behind ALLOWANCES_ENABLED (issue #194, part 2). While that is off,
-    //     SEALED_RPD_LIMIT bounds exposure by request count. See the cost
+    //   - Dollar-denominated spend enforcement for keyed accounts is on
+    //     (ALLOWANCES_ENABLED, issue #194, part 2). Were that turned off,
+    //     SEALED_RPD_LIMIT would bound exposure by request count. See the cost
     //     accounting section of api/AGENTS.md.
     "SEALED_ENABLED": "true",
 
@@ -246,11 +246,13 @@
 
     // Dollar allowances for keyed standard and Sealed inference, one pool
     // (issue #194, parts 1 and 2; Campus Pass in part 3).
-    // Off unless exactly "true". Values are uncalibrated placeholders. Before
-    // enabling, read the rollout steps in the PR: SPENDING_LIMIT_* below stays
-    // a daily OpenRouter cap until the meter is on, then becomes a weekly
-    // circuit breaker of about 2x ACCOUNT_WEEKLY_USD.
-    "ALLOWANCES_ENABLED": "false",
+    // Off unless exactly "true"; enabled in production 2026-12-12 (see
+    // evidence/2026-12-12-allowances-rollout.md). Values are uncalibrated
+    // placeholders. Turning it off restores SEALED_RPD_LIMIT and CAMPUS_RPD_LIMIT
+    // but leaves OpenRouter keys on the weekly breaker below: also restore
+    // SPENDING_LIMIT_* to 5.0/daily and reverse-sweep existing keys with
+    // scripts/spend-limits.mjs.
+    "ALLOWANCES_ENABLED": "true",
     "ACCOUNT_SESSION_USD": "7.50",
     "ACCOUNT_WEEKLY_USD": "25",
     "INFERENCE_CONCURRENCY": "4",
@@ -265,8 +267,11 @@
     // (streams: the usage trailer is dropped), and marked as an estimate.
     "SEALED_STREAM_ESTIMATE_USD": "0.02",
 
-    "SPENDING_LIMIT_DOLLARS": "5.0",
-    "SPENDING_LIMIT_RESET": "daily",
+    // OpenRouter key cap: a weekly circuit breaker of about 2x
+    // ACCOUNT_WEEKLY_USD, not the allowance (the meters above are). Stamped on
+    // new and healed keys; existing keys are swept with scripts/spend-limits.mjs.
+    "SPENDING_LIMIT_DOLLARS": "50",
+    "SPENDING_LIMIT_RESET": "weekly",
     "KEY_NAME_TEMPLATE": "BayLeaf API for $email",
     "ALLOWED_EMAIL_DOMAIN": "ucsc.edu",
     

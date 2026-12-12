@@ -252,6 +252,19 @@ granted by operators and redeemed only by the person, live in D1
 placeholders and may change. Do not add a per-key D1 limit column: the meters
 are per account and already have one home.
 
+**Status: enabled in production 2026-12-12 (Worker `ae25e779`), parts 1 to 4,**
+with every per-user OpenRouter key swept to the $50 weekly breaker (two
+deliberately lower $1/day keys excepted) and `CAMPUS_ALLOWANCE_SECRET` set.
+Keyed standard and Sealed settlement and `/usage` meters are production-verified;
+Campus Pass meters and the dashboard cards are not yet observed live. Evidence:
+`evidence/2026-12-12-allowances-rollout.md`. **OpenRouter's lifetime `usage`
+lags a completion by about 60 to 75 s** (measured at rollout), so the 2 s
+settlement read almost always finds no change and a request's cost is debited
+by the *next* settlement on that key: meters trail OpenRouter spend by about a
+minute and by the last request of a burst. Totals stay exact; the extra
+overshoot is about a minute of spend. A delay long enough to catch it does not
+fit `waitUntil`'s 30 s budget.
+
 `createKey()` still stamps `SPENDING_LIMIT_DOLLARS`/`SPENDING_LIMIT_RESET` on
 each OpenRouter key, and per-user or per-cohort caps are still set OR-side with
 `scripts/spend-limits.mjs`. With the meters on, that cap is a circuit breaker,
@@ -531,7 +544,7 @@ measurements and the reconciliation design further down (2026-07-29 to
 evidence, not as instructions. With the flag off, Sealed is still limited by
 request count (`SEALED_RPD_LIMIT`, Campus Pass `CAMPUS_RPD_LIMIT`).
 
-**Issue #194, part 2 (behind `ALLOWANCES_ENABLED`):** keyed Sealed requests are
+**Issue #194, part 2 (`ALLOWANCES_ENABLED`, on in production since 2026-12-12):** keyed Sealed requests are
 admitted against the account's 5-hour session, weekly and concurrency meters
 (`src/allowances.ts`), shared with standard inference. Each request is settled
 by counter change: about 4 s after the ciphertext response ends or is
