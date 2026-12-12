@@ -194,8 +194,9 @@ ITS-operated or ITS-supported one.
   deleted once read, or after at most about 30 more minutes if OpenRouter cannot
   be read meanwhile. It also keeps an opaque id for your account (the same
   random id BayLeaf's database holds, so a later account at the same email never
-  shares the record), and, for about 35 days after you redeem an allowance
-  reset, a random id for that redemption so it can never apply twice.
+  shares the record), and, after you redeem an allowance reset, a random id for
+  that redemption so it can never apply twice, deleted at your first request
+  after 35 days (or when the record is erased).
   BayLeaf counts, per day, how many such cost readings ran late, were retried,
   were skipped or failed, with no email, key or request attached, and keeps
   those counts for 90 days. BayLeaf keeps no series of past windows: the

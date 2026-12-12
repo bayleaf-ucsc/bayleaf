@@ -79,6 +79,14 @@ export type Redemption =
 /** An unsettled claim older than this is reconciled; younger ones may still be in flight. */
 const RECONCILE_AFTER_S = 60;
 const RECONCILE_BATCH = 50;
+/** At most this many batches per pass, so the daily cron stays bounded. */
+const RECONCILE_BATCHES = 10;
+/**
+ * Meter objects keep a reset receipt 35 days (`RECEIPT_KEEP_MS`). An older
+ * unsettled claim is treated as applied rather than voided: once its receipt
+ * may be gone, a void could not tell, and a reset its meters applied must stay spent.
+ */
+const RECEIPT_TRUSTED_S = 30 * 86400;
 
 /**
  * Release one claim by its id, retried once. Only an unapplied claim is
@@ -113,7 +121,8 @@ async function generationOf(env: Bindings, email: string): Promise<string | unde
  * Settle an interrupted claim from the meters' answer: applied stays spent,
  * voided is released. Null when the meters could not answer (left for the next pass).
  */
-async function settleClaim(env: Bindings, email: string, claimId: string, at: number, generation: string | undefined) {
+async function settleClaim(env: Bindings, email: string, claimId: string, at: number, generation: string | undefined, now: number) {
+  if (seconds(now) - at > RECEIPT_TRUSTED_S) { await markApplied(env, claimId, at); return { status: 'applied' as const }; }
   const outcome = await voidReset(env, email, generation, claimId);
   if (outcome?.status === 'applied') { await markApplied(env, claimId, at); return outcome; }
   if (outcome?.status === 'voided' || outcome?.status === 'empty') return await releaseClaim(env, claimId) ? outcome : null;
@@ -160,8 +169,8 @@ export async function redeemReset(env: Bindings, email: string, now = Date.now()
     return { status: result.status === 'empty' ? 'empty' : 'unavailable' };
   }
   // A lost reply: ask the meters to settle the receipt either way.
-  const settled = await settleClaim(env, email, claimId, at, generation);
-  if (settled?.status === 'applied') return { status: 'redeemed', expires_at: iso(claimed.expires_at), meters: settled.meters };
+  const settled = await settleClaim(env, email, claimId, at, generation, now);
+  if (settled && 'meters' in settled) return { status: 'redeemed', expires_at: iso(claimed.expires_at), meters: settled.meters };
   return { status: settled ? 'unavailable' : 'unknown' };
 }
 
@@ -174,23 +183,27 @@ export async function redeemReset(env: Bindings, email: string, now = Date.now()
  */
 export async function reconcileResetClaims(env: Bindings, now = Date.now(), email?: string) {
   const report = { applied: 0, released: 0, pending: 0 };
-  const { results } = await env.DB.prepare(`SELECT email, claim_id, redeemed_at FROM quota_resets
-    WHERE redeemed_at IS NOT NULL AND applied_at IS NULL AND redeemed_at <= ? ${email ? 'AND email = ?' : ''}
-    ORDER BY redeemed_at LIMIT ?`).bind(...[seconds(now) - RECONCILE_AFTER_S, ...(email ? [email] : []), RECONCILE_BATCH])
-    .all<{ email: string; claim_id: string | null; redeemed_at: number }>();
-  for (const row of results) {
-    // A claim without an id was made by a Worker from before claim ids, which
-    // finished or undid every redemption within its request.
-    if (!row.claim_id) {
-      await env.DB.prepare('UPDATE quota_resets SET applied_at = redeemed_at WHERE email = ? AND redeemed_at = ? AND claim_id IS NULL AND applied_at IS NULL')
-        .bind(row.email, row.redeemed_at).run();
-      report.applied++;
-      continue;
+  // Settled claims leave the query, so each batch starts past the ones that stayed pending.
+  for (let batch = 0; batch < RECONCILE_BATCHES; batch++) {
+    const { results } = await env.DB.prepare(`SELECT email, claim_id, redeemed_at FROM quota_resets
+      WHERE redeemed_at IS NOT NULL AND applied_at IS NULL AND redeemed_at <= ? ${email ? 'AND email = ?' : ''}
+      ORDER BY redeemed_at, id LIMIT ? OFFSET ?`).bind(...[seconds(now) - RECONCILE_AFTER_S, ...(email ? [email] : []), RECONCILE_BATCH, report.pending])
+      .all<{ email: string; claim_id: string | null; redeemed_at: number }>();
+    for (const row of results) {
+      // A claim without an id was made by a Worker from before claim ids, which
+      // finished or undid every redemption within its request.
+      if (!row.claim_id) {
+        await env.DB.prepare('UPDATE quota_resets SET applied_at = redeemed_at WHERE email = ? AND redeemed_at = ? AND claim_id IS NULL AND applied_at IS NULL')
+          .bind(row.email, row.redeemed_at).run();
+        report.applied++;
+        continue;
+      }
+      const settled = await settleClaim(env, row.email, row.claim_id, row.redeemed_at, await generationOf(env, row.email), now);
+      if (!settled) report.pending++;
+      else if (settled.status === 'applied') report.applied++;
+      else report.released++;
     }
-    const settled = await settleClaim(env, row.email, row.claim_id, row.redeemed_at, await generationOf(env, row.email));
-    if (!settled) report.pending++;
-    else if (settled.status === 'applied') report.applied++;
-    else report.released++;
+    if (results.length < RECONCILE_BATCH) break;
   }
   return report;
 }

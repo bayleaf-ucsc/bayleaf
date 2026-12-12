@@ -286,7 +286,8 @@ ways:
 - Read crossing Monday 00:00: a read due after Monday 00:00 for a Sunday request
   charges the old week if the account has not rolled yet (the next admission
   then replaces that week) or drops the week's share if it has. Up to about 90 s
-  of Sunday spend can go uncounted, and a Monday request whose cost posts before
+  of Sunday spend can go uncounted (up to 30 minutes while OpenRouter reads
+  fail and are retried, since the retry keeps its Sunday windows), and a Monday request whose cost posts before
   that read can miss the new week's meter too.
 
 The same holds at a session's end and for keyed

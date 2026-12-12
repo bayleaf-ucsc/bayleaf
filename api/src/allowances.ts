@@ -521,7 +521,10 @@ export class AccountAllowance {
   private recordReceipt(s: MeterState, receipt: string, now: number, applied: boolean) {
     const receipts = s.receipts ??= {};
     receipts[receipt] = { at: now, applied };
-    const kept = Object.entries(receipts).filter(([, r]) => r.at > now - RECEIPT_KEEP_MS).sort(([, a], [, b]) => a.at - b.at);
+    // Past the count limit, voided receipts go first: an applied one is the
+    // evidence that keeps its reset spent (`resets.ts` trusts it for 30 days).
+    const kept = Object.entries(receipts).filter(([, r]) => r.at > now - RECEIPT_KEEP_MS)
+      .sort(([, a], [, b]) => Number(a.applied) - Number(b.applied) || a.at - b.at);
     s.receipts = Object.fromEntries(kept.slice(-RECEIPTS_KEPT));
   }
 
@@ -552,7 +555,8 @@ export class AccountAllowance {
    *   already rolled it, the week's share is dropped, never charged to the new
    *   week. Either way a cost read after Monday 00:00 for a request admitted
    *   before it does not count against the new week: up to about a read delay
-   *   of spend at the boundary escapes the weekly meter.
+   *   of spend at the boundary escapes the weekly meter, or, while reads keep
+   *   failing and are retried, up to READ_DEADLINE_MS of it (never overcharged).
    *
    * Attribution is per counter read, not per request: a read charges the
    * key's whole change since its cursor to the windows of the first due entry
@@ -866,7 +870,12 @@ async function admit(
     // is. A key minted by such a heal is never healed this way again, so a
     // provider that reports fresh keys as missing cannot churn keys.
     if (reading === 'absent' && row && !admitted.healed) {
-      const healed = await healBackendKey(row, backend, secret, c.env);
+      let healed: Awaited<ReturnType<typeof healBackendKey>>;
+      try { healed = await healBackendKey(row, backend, secret, c.env); }
+      catch {
+        await call(c.env, email, { op: 'release', lease: admitted.lease!, generation });
+        return unavailable();
+      }
       if (healed) {
         ({ secret, row } = healed);
         hash = await keyHash(secret, backend);

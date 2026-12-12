@@ -338,6 +338,15 @@ try {
     assert.equal((await meterState(DONE)).week.usd, 1, 'the same receipt never empties the meters twice');
   });
 
+  await check('a claim older than its receipt can be trusted stays spent: reconciliation never hands it back unchecked', async () => {
+    const OLD = 'old@example.test';
+    await grant('old', OLD, '2027-03-25T07:00:00Z', { redeemed: at('2027-02-05T20:00:00Z') }); // 33 days ago
+    await db.prepare("UPDATE quota_resets SET claim_id = 'claim-old' WHERE id = 'old'").run();
+    await seedMeter(OLD, SPENT); // its receipt is long gone
+    assert.deepEqual(await (await request('/__harness-reconcile')).json(), { applied: 1, released: 0, pending: 0 });
+    assert.equal((await row('old')).applied_at, at('2027-02-05T20:00:00Z'));
+  });
+
   await check('the dashboard card shows counts and dates, never reasons, and only to someone holding a reset', async () => {
     const page = await (await request('/dashboard', { cookie: OWNER_COOKIE })).text();
     assert.match(page, /<h2>Allowance resets<\/h2>/);
@@ -411,7 +420,7 @@ try {
     for (const id of ['sooner', 'used']) assert.equal(rows[id].expired_at, null, 'redeemed rows stay redeemed: ' + id);
     assert.equal(rows.swept.expired_at, at('2027-03-09T08:17:00Z'), 'already-marked rows keep their date');
     assert.deepEqual([rows.r1, rows.r2].map(r => r.redeemed_at === null ? r.expired_at : 'redeemed').sort(), [swept, 'redeemed']);
-    assert.equal(Object.keys(rows).length, 16, 'the ledger keeps every row');
+    assert.equal(Object.keys(rows).length, 17, 'the ledger keeps every row');
     // The hourly cron leaves resets alone.
     await worker.scheduled({ cron: '0 * * * *', scheduledTime: new Date('2027-04-02T09:00:00Z') });
   });
@@ -433,7 +442,7 @@ try {
       assert.ok(left.includes(id), 'an account keeps its ledger until retirement: ' + id);
     await worker.scheduled({ cron: '17 8 * * *', scheduledTime: new Date('2027-05-02T08:17:00Z') });
     assert.ok(!(await ids()).includes('orphan-recent'));
-    assert.equal((await ids()).length, 14); // 'lost' (released, unredeemed, no account) is gone; 'wait' signed in, so it keeps its rows
+    assert.equal((await ids()).length, 15); // 'lost' (released, unredeemed, no account) is gone; 'wait' signed in, so it keeps its rows
   });
 
   if (!process.exitCode) console.log('All allowance reset checks passed; synthetic accounts and meters, no live traffic.');
