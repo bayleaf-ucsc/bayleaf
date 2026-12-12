@@ -133,17 +133,19 @@ needed; covered by `npm run test:resets`) and the Campus Pass landing view.
 
 ## Rollback
 
-**Correction (2026-12-12, after #205):** do not `wrangler rollback` to the
-"rollback point" in the table above (`ea29c6e1`), which predates #194 and its
-Durable Object class migration, or to a #194 version before #205 (`c025e066`,
-`ae25e779`, `98ae5812`). Those treat a pending read's alarm as a Campus Pass
-week's expiry, erasing the affected account's whole meter object (session, week
-and key cursors), not just the pending request's cost. Roll back by deploying current main with the
-flag off, as below; procedure in `api/AGENTS.md`, "Rolling back".
+**Correction (2026-12-12, updated after #209):** do not use `wrangler rollback`
+at all. `ea29c6e1`, the "rollback point" in the table above, predates #194 and
+its Durable Object class migration. The #194 versions before #205 (`c025e066`,
+`ae25e779`, `98ae5812`) treat a pending read's alarm as a Campus Pass week's
+expiry, erasing the affected account's whole meter object (session, week and key
+cursors). #205 through #208 (`b95ccf7a`, `49467f13`, `c7a27b8c`) record no
+flag-off epoch, so flag-off spend can be charged. Turn allowances off on #209
+(Worker `bd693a32`, main `323bf16`) or later and keep it deployed while the flag
+is off; full procedure in `api/AGENTS.md`, "Rolling back".
 
-Set `ALLOWANCES_ENABLED` to `"false"` and deploy current main. Because keys are now on a $50
+Set `ALLOWANCES_ENABLED` to `"false"` in `wrangler.jsonc` and deploy current main. Because keys are now on a $50
 weekly OpenRouter cap, also restore `SPENDING_LIMIT_DOLLARS` `"5.0"` and
-`SPENDING_LIMIT_RESET` `"daily"` and reverse-sweep
+`SPENDING_LIMIT_RESET` `"daily"` in the same deployment and reverse-sweep
 (`--from=50 --limit=5 --reset=daily`, then the $10/$15 people by roster if
 wanted). Otherwise the only standard-inference limit is $50/week per key.
 The sweep skips keys kept by revoked D1 rows (revoke and reissue keep backend
