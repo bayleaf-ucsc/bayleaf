@@ -263,9 +263,13 @@
     // is off, Campus Pass keeps CAMPUS_RPD_LIMIT.
     "CAMPUS_SESSION_USD": "7.50",
     "CAMPUS_WEEKLY_USD": "25",
-    // Charged per Campus Pass Sealed response whose cost the Worker cannot see
-    // (streams: the usage trailer is dropped), and marked as an estimate.
-    "SEALED_STREAM_ESTIMATE_USD": "0.02",
+    // A Campus Pass response whose cost the Worker cannot see (Sealed streams,
+    // OpenRouter streams cut off with no generation cost) is charged a cautious
+    // estimate, marked as one: the larger of bytes in and out times the first
+    // rate and minutes from send to end times the second. Derived from the
+    // costliest model either lane offers; see allowances.ts.
+    "CAMPUS_ESTIMATE_USD_PER_MB": "1.5",
+    "CAMPUS_ESTIMATE_USD_PER_MINUTE": "0.03",
 
     // OpenRouter key cap: a weekly circuit breaker of about 2x
     // ACCOUNT_WEEKLY_USD, not the allowance (the meters above are). Stamped on

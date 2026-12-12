@@ -49,7 +49,7 @@ export interface MeterReading { unit?: string; used?: number | null; limit?: num
 export interface MetersReply { session?: MeterReading; weekly?: MeterReading }
 // resets: allowance resets the person can redeem on the API dashboard (never with a key).
 export interface UsageReply { budgets?: Budget[]; meters?: MetersReply | null; resets?: { available?: number; next_expiry?: string | null } | null }
-// estimated_usd: the part of the week charged as a fixed estimate (Sealed streams).
+// estimated_usd: the part of the week charged as a cautious estimate (costs BayLeaf cannot see).
 export interface CampusPassReply {
   campus_network?: boolean; enabled?: boolean; meters?: MetersReply | null; estimated_usd?: number | null;
   quota?: { remaining?: number | null; limit?: number | null; used?: number | null; resets_at?: string | null; approximate?: boolean } | null;

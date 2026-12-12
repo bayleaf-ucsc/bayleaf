@@ -663,8 +663,8 @@ POST     /sealed/v1/*          EHBP ciphertext relay. POST only. Includes decisi
 With `ALLOWANCES_ENABLED` `"true"`, Sealed spend is enforced in dollars by
 BayLeaf's own meters (issue #194). Keyed requests settle from the user's
 Tinfoil key billing counter; Campus Pass Sealed shares one key, so each request
-is charged `cost_usd` from the usage header, or a fixed estimate
-(`SEALED_STREAM_ESTIMATE_USD`) when a successful response shows none. The
+is charged `cost_usd` from the usage header, or a cautious estimate by size or
+duration when a successful response shows none. The
 measurements and the reconciliation design further down (2026-07-29 to
 2026-10-22) are the historical investigation that led there; keep them as
 evidence, not as instructions. With the flag off, Sealed is still limited by
@@ -779,10 +779,20 @@ Costs are per request, because the pool key's counter cannot attribute:
   at Monday 00:00 Pacific resets early: the new week's meter is a new object,
   which starts empty with no session.
   A stream cut before its final chunk is priced by `GET /generation` with the
-  pool key; still unknown, it is charged nothing.
+  pool key; still unknown, a successful response is charged the cautious
+  estimate below (a failed one nothing).
 - Sealed: `cost_usd` from `X-Tinfoil-Usage-Metrics`, never the body. A stream
-  (usage in a dropped trailer) or an unpriced response is charged
-  `SEALED_STREAM_ESTIMATE_USD` and counted in the week's `estimated_usd`.
+  (usage in a dropped trailer) or an unpriced response is charged the cautious
+  estimate and counted in the week's `estimated_usd`.
+- The cautious estimate (`estimateCost` in `allowances.ts`) is the larger of
+  request plus response bytes times `CAMPUS_ESTIMATE_USD_PER_MB` (default $1.50)
+  and minutes from sending to the body's end times
+  `CAMPUS_ESTIMATE_USD_PER_MINUTE` (default $0.03), both derived from the
+  costliest model either lane offers. Request bytes are the forwarded JSON for
+  OpenRouter and the declared `Content-Length` for Sealed (0 without one; the
+  ciphertext body is never touched); response bytes are counted as they pass,
+  never parsed. Invalid rates fail closed (503) on both lanes. These are not the
+  session or weekly knobs, which stay uncalibrated.
 - The usage header is relayed unchanged to every caller, Campus Pass included
   (cached/uncached prompt tokens, `cost_usd`). A 2026-12 strip of the cache
   counts on Campus Pass (`fv/evidence/2026-11-29-tinfoil-state-audit.md`,

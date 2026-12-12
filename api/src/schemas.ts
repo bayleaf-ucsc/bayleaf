@@ -86,7 +86,7 @@ export const CampusPassResponseSchema = z.object({
     checked_at: z.iso.datetime().nullable(),
   }).describe('Combined pool-key and account-credit assessment. Provider metadata is cached for up to 15 seconds per Worker isolate; no dollar values are disclosed.'),
   meters: AllowanceMetersSchema.nullable().optional().describe('Present only when BayLeaf dollar allowances are enabled: this network address\'s 5-hour session and weekly meters for Campus Pass standard and Sealed inference, the same shape as `/usage`. IPv4 per address, IPv6 per /64; a new meter starts each Monday 00:00 Pacific, so a session still open then resets early. Null off-campus or when unavailable. Each request is charged its own cost as its response ends, so meters can exceed their limit by the cost of requests already running.'),
-  estimated_usd: z.number().nonnegative().nullable().optional().describe('Present with `meters`: the part of this week\'s use charged as a fixed estimate (Sealed streams, whose cost BayLeaf cannot see) rather than a reported cost. Null when meters are unavailable.'),
+  estimated_usd: z.number().nonnegative().nullable().optional().describe('Present with `meters`: the part of this week\'s use charged as a cautious estimate by size or duration (responses whose cost BayLeaf cannot see, such as Sealed streams) rather than a reported cost. Null when meters are unavailable.'),
 }).openapi('CampusPassResponse');
 
 export const UsageResponseSchema = z.object({

@@ -64,7 +64,7 @@ decisionsRoutes.openapi(createRoute({
   const response = await sendMetered(c, auth, credential, secret => fetch('https://openrouter.ai/api/alpha/decisions', {
     method: 'POST', redirect: 'manual', headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
-  }));
+  }), true, payload);
   if (response.status >= 300 && response.status < 400) {
     void response.body?.cancel(); // Ends the metered pipe so settlement runs now.
     return c.json({ error: { code: 502, message: 'Unexpected upstream redirect.' } }, 502) as any;

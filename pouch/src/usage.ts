@@ -34,7 +34,7 @@ export interface Allowance {
   meters?: Meters | null;
   // Allowance resets the person can redeem on the API dashboard (keyed only).
   resets?: { available: number; nextExpiry: Date | null } | null;
-  // Campus Pass: the part of the week charged as a fixed estimate (Sealed requests whose cost BayLeaf cannot see (streams, or responses without a reported cost)).
+  // Campus Pass: the part of the week charged as a cautious estimate (requests whose cost BayLeaf cannot see: Sealed streams, responses without a reported cost, cut-off streams).
   estimatedUsd?: number | null;
 }
 // Today's request ledger (createLedger).
@@ -315,7 +315,7 @@ function metersBox(box: HTMLElement, s: Allowance, m: Meters) {
     if (at) box.append(el('p', { className: 'muted', textContent: `Resets ${at} (your time).` }));
   }
   box.append(el('p', { textContent: s.mode === 'campus'
-    ? 'Campus Pass allowance, shared with everyone behind the same campus network address. Standard and Sealed models draw on it at their reported prices, or a fixed estimate where BayLeaf cannot see the cost.'
+    ? 'Campus Pass allowance, shared with everyone behind the same campus network address. Standard and Sealed models draw on it at their reported prices, or a cautious estimate where BayLeaf cannot see the cost.'
     : 'Your BayLeaf allowance, shared by Standard and Sealed models and by every tool and device that uses your key. Each request is charged at its real price.' }));
   box.append(el('p', { className: 'muted', textContent: (s.mode === 'campus'
     ? 'Each request is charged as its response ends, so the meters can lag slightly and go a little past their limit. Any 5-hour session still open at Monday 00:00 Pacific resets early when the new week starts.'

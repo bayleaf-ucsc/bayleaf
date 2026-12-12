@@ -21,7 +21,7 @@ import { campusAllowanceMessage, checkAndIncrement, inspectCounter, parseLimit }
 import { checkOpenWeightModel, hasPublishedWeights, openRouterSlug } from '../openWeight';
 import { enforceGrantModel, requireScope } from '../grants';
 import {
-  admitCampus, admitStandard, allowancesEnabled, baselineReplacement, inspectCampusMeters, releaseCampus,
+  admitCampus, admitStandard, allowancesEnabled, baselineReplacement, declaredBytes, inspectCampusMeters, releaseCampus,
   settleAfterFailure, settleCampusOpenRouter, settleOnCompletion,
 } from '../allowances';
 import { fetchBedrockModels, supportsOpenRouterOperation, supportsOpenRouterModels } from '../standardModels';
@@ -212,20 +212,25 @@ async function enforceTextFallbacks(c: Context<AppEnv>, body: Record<string, unk
  */
 export async function sendMetered(
   c: Context<AppEnv>, auth: AuthResult, cred: BackendCredentialHandle,
-  send: (secret: string) => Promise<Response>, heal = true,
+  send: (secret: string) => Promise<Response>, heal = true, body?: unknown,
 ): Promise<Response> {
   const campus = await admitCampus(c, auth, 'standard');
   if (campus instanceof Response) return campus;
   if (campus) {
+    // What an unknown cost is estimated from (allowances.ts): the size of the
+    // JSON body forwarded (`body`, else the declared Content-Length) and when.
+    const request = { requestBytes: body === undefined ? declaredBytes(c.req.raw.headers)
+      : new TextEncoder().encode(JSON.stringify(body)).length, sentAt: Date.now() };
     let response: Response;
     try {
       response = heal ? await sendWithHeal(cred, c.env, send) : await send(cred.secret);
     } catch (error) {
-      releaseCampus(c, campus);
+      // No response: the provider may still have billed the request.
+      releaseCampus(c, campus, { estimate: { ...request, responseBytes: 0 } });
       throw error;
     }
     // Pool credentials are never healed (no row), so cred.secret served it.
-    return settleCampusOpenRouter(c, campus, response, cred.secret);
+    return settleCampusOpenRouter(c, campus, response, cred.secret, request);
   }
   const lease = await admitStandard(c, auth, cred);
   if (lease instanceof Response) return lease;
@@ -355,7 +360,7 @@ proxyRoutes.openapi(responsesRoute, async (c) => {
   if (!cred) return upstreamCredentialUnavailable(c) as any;
 
   const response = await sendMetered(c, auth, cred, (secret) =>
-    forwardJson(`${OPENROUTER_API}/responses`, `Bearer ${secret}`, body));
+    forwardJson(`${OPENROUTER_API}/responses`, `Bearer ${secret}`, body), true, body);
   return explainStandardAllowance(response, auth, c.env) as any;
 }, (result, c) => {
   if (!result.success) {
@@ -519,7 +524,7 @@ proxyRoutes.openapi(chatCompletionsRoute, async (c) => {
     if (!cred) return upstreamCredentialUnavailable(c) as any;
 
     const response = await sendMetered(c, auth, cred, (secret) =>
-      forwardJson(`${OPENROUTER_API}/chat/completions`, `Bearer ${secret}`, body));
+      forwardJson(`${OPENROUTER_API}/chat/completions`, `Bearer ${secret}`, body), true, body);
     return explainStandardAllowance(response, auth, c.env) as any;
   }
 }, (result, c) => {
@@ -873,7 +878,7 @@ async function handleProxy(c: Context<AppEnv>): Promise<Response> {
     // healed by the next fixed-path route (/chat/completions, /responses,
     // /decisions).
     const response = await sendMetered(c, auth, cred,
-      (secret) => forwardJson(openRouterUrl, `Bearer ${secret}`, body), false);
+      (secret) => forwardJson(openRouterUrl, `Bearer ${secret}`, body), false, body);
     return explainStandardAllowance(response, auth, c.env);
   }
 

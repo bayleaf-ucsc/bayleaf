@@ -69,7 +69,8 @@ export interface Bindings {
   // default to the ACCOUNT_* values when unset.
   CAMPUS_SESSION_USD?: string;
   CAMPUS_WEEKLY_USD?: string;
-  SEALED_STREAM_ESTIMATE_USD?: string; // Charge for a Campus Pass Sealed response with no visible cost
+  CAMPUS_ESTIMATE_USD_PER_MB?: string; // Campus Pass cautious estimate for an unknown cost, by request and response bytes
+  CAMPUS_ESTIMATE_USD_PER_MINUTE?: string; // ... and by duration; the larger is charged
   CAMPUS_ALLOWANCE_SECRET?: string; // Worker secret: keys the weekly salt for address meter names
 
   // HF artifact gateway (issue #121). Fail closed unless exactly "true".

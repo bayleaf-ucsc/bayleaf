@@ -213,7 +213,9 @@ ITS-operated or ITS-supported one.
   scans it for its `usage.cost` field (and the generation id, to look the cost up
   if a stream is cut short), keeping only that number and id; for Sealed it reads
   `cost_usd` from Tinfoil's plaintext usage header, never the encrypted body, and
-  charges a fixed estimate when a successful response shows no cost (as with streams). BayLeaf
+  charges a cautious estimate from the request's size, the number of response bytes
+  and the time taken (never their content) when a successful response shows no cost
+  (as with streams). BayLeaf
   forwards Tinfoil's cost and token counts to everyone unchanged, Campus Pass
   included. Because Campus Pass users share one Tinfoil key, they also share
   Tinfoil's short-term prompt cache (which speeds up prompts that start the same

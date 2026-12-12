@@ -153,7 +153,7 @@ import { resolveBackendCredential } from '../utils/backend';
 import { healBackendKey } from '../provision';
 import { campusAllowanceMessage, checkAndIncrement, parseLimit } from '../utils/campusRpd';
 import {
-  admitCampus, admitSealed, allowancesEnabled, campusSealedCost, meteredCaller, releaseCampus, releaseLease,
+  admitCampus, admitSealed, allowancesEnabled, campusSealedCost, declaredBytes, meteredCaller, releaseCampus, releaseLease,
   settleAfterFailure, settleCampusSealed, settleOnCompletion,
 } from '../allowances';
 import {
@@ -697,6 +697,9 @@ sealedRoutes.post('/v1/*', async (c) => {
   // This is the load-bearing line of the whole lane. We do not call
   // `c.req.json()`, `.text()`, `.arrayBuffer()`, or `.clone()`. The bytes are
   // never materialized in Worker memory as a value we could log.
+  // Campus Pass: what an unknown cost is estimated from, by size and time.
+  // The size is the declared Content-Length header; the body is not touched.
+  const exchange = { requestBytes: declaredBytes(c.req.raw.headers), sentAt: Date.now() };
   let upstream: Response;
   try {
     upstream = await fetch(upstreamUrl, {
@@ -766,7 +769,7 @@ sealedRoutes.post('/v1/*', async (c) => {
     void upstream.body?.cancel().catch(() => {});
     settleAfterFailure(c, lease, serverKey);
     // The enclave answered, so the pool key may have been billed.
-    releaseCampus(c, campusLease, campusSealedCost(c.env, true, usage));
+    releaseCampus(c, campusLease, campusSealedCost(true, usage) ?? { estimate: { ...exchange, responseBytes: 0 } });
     return sealedError(
       `Sealed upstream returned a success without a valid ${EHBP_RESPONSE_NONCE}. Refusing to relay a possibly unencrypted response.`,
       502,
@@ -820,12 +823,13 @@ sealedRoutes.post('/v1/*', async (c) => {
   responseHeaders.set('X-Bayleaf-Sealed-Usage-Visible', usage ? 'header' : 'none');
 
   // ── 12. Settle after the ciphertext finishes or is cancelled. The body is
-  // piped through an identity stream, unread; headers are copied unchanged.
-  // Keyed callers settle by billing counter; Campus Pass is charged the
-  // header's `cost_usd`, or a marked estimate when a stream hides it. Without
-  // a lease (allowances off) the response is as before.
+  // piped through an identity stream, unread (Campus Pass's counts its bytes);
+  // headers are copied unchanged. Keyed callers settle by billing counter;
+  // Campus Pass is charged the header's `cost_usd`, or, when a stream hides
+  // it, a cautious estimate by size or duration, marked as one. Without a
+  // lease (allowances off) the response is as before.
   const relayed = new Response(upstream.body, { status: upstream.status, headers: responseHeaders });
-  if (campusLease) return settleCampusSealed(c, campusLease, relayed, campusSealedCost(c.env, upstream.ok, usage));
+  if (campusLease) return settleCampusSealed(c, campusLease, relayed, campusSealedCost(upstream.ok, usage), exchange);
   return settleOnCompletion(c, lease, relayed, () => serverKey);
 });
 
