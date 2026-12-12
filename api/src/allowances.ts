@@ -1189,10 +1189,28 @@ export interface Exchange { requestBytes: number | (() => number); responseBytes
 function estimateCost(env: Bindings, x: Exchange, now: number): number {
   const rates = estimateRates(env)
     ?? { perMb: DEFAULT_ESTIMATE_USD_PER_MB, perMinute: DEFAULT_ESTIMATE_USD_PER_MINUTE, max: DEFAULT_ESTIMATE_MAX_USD };
-  const requestBytes = typeof x.requestBytes === 'function' ? x.requestBytes() : x.requestBytes;
+  // A size that cannot be measured counts as 0, leaving duration and the
+  // floor: settlement must still charge and free the slot.
+  let requestBytes = 0;
+  try { requestBytes = typeof x.requestBytes === 'function' ? x.requestBytes() : x.requestBytes; } catch { /* 0 */ }
+  if (!Number.isFinite(requestBytes)) requestBytes = 0;
   const bySize = (Math.max(0, requestBytes) + Math.max(0, x.responseBytes)) / 1e6 * rates.perMb;
   const byDuration = Math.max(0, now - x.sentAt) / 60_000 * rates.perMinute;
   return round(Math.min(rates.max, Math.max(ESTIMATE_MIN_USD, bySize, byDuration)));
+}
+
+/** The UTF-8 size of a string, counted without allocating an encoded copy. */
+export function utf8Bytes(text: string): number {
+  let bytes = 0;
+  for (let i = 0; i < text.length; i++) {
+    const unit = text.charCodeAt(i);
+    if (unit < 0x80) bytes += 1;
+    else if (unit < 0x800) bytes += 2;
+    else if (unit >= 0xd800 && unit <= 0xdbff && i + 1 < text.length
+      && (text.charCodeAt(i + 1) & 0xfc00) === 0xdc00) { bytes += 4; i++; }
+    else bytes += 3; // other BMP units, and lone surrogates (encoded as U+FFFD)
+  }
+  return bytes;
 }
 
 /** A request body's declared size from its `Content-Length` header (the body is never touched); 0 when absent. */

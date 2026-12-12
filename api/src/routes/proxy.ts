@@ -21,7 +21,7 @@ import { campusAllowanceMessage, checkAndIncrement, inspectCounter, parseLimit }
 import { checkOpenWeightModel, hasPublishedWeights, openRouterSlug } from '../openWeight';
 import { enforceGrantModel, requireScope } from '../grants';
 import {
-  admitCampus, admitStandard, allowancesEnabled, baselineReplacement, declaredBytes, inspectCampusMeters, releaseCampus,
+  admitCampus, admitStandard, allowancesEnabled, baselineReplacement, declaredBytes, utf8Bytes, inspectCampusMeters, releaseCampus,
   settleAfterFailure, settleCampusOpenRouter, settleOnCompletion,
 } from '../allowances';
 import { fetchBedrockModels, supportsOpenRouterOperation, supportsOpenRouterModels } from '../standardModels';
@@ -221,7 +221,7 @@ export async function sendMetered(
     // JSON body forwarded (`body`, else the declared Content-Length) and when.
     // Measured only if an estimate is needed, after the response.
     const request = { requestBytes: body === undefined ? declaredBytes(c.req.raw.headers)
-      : () => new TextEncoder().encode(JSON.stringify(body)).length, sentAt: Date.now() };
+      : () => utf8Bytes(JSON.stringify(body)), sentAt: Date.now() };
     let response: Response;
     try {
       response = heal ? await sendWithHeal(cred, c.env, send) : await send(cred.secret);
