@@ -58,11 +58,11 @@ console.log('approval prompts for keyless sandbox status:', asked);
   await check('bayleaf inbox list', 0, /no inboxes\nstored: 1 of 2 bytes/);
   await check('bayleaf web search -n 3', 2, /give a search query/);
   await check('bayleaf help web about', 0, /^bayleaf web: Search the web/);
-  await check('bayleaf status', 0, /session allowance: \$0\.0042 of \$7\.50 used, resets 2026-12-12T22:00:00\.000Z\nweekly allowance: <\$0\.0001 of \$25\.00 used, resets [^\n]*\n[^\n]*\(Sealed a few seconds later, standard models about 90 seconds later\)\./);
+  await check('bayleaf status', 0, /session allowance: \$0\.0042 of \$7\.50 used, resets 2026-12-12T22:00:00\.000Z\nweekly allowance: <\$0\.0001 of \$25\.00 used, resets [^\n]*\n[^\n]*Standard and Sealed models share both meters; costs usually appear a few seconds after a Sealed response ends and about 90 seconds after a Standard one/);
   const campus = new Bash({ fs, cwd: '/work', defenseInDepth: false,
     customCommands: bayleafCommands(defineCommand, { bayleafCredential: () => null, approveEgress: async () => true }, { base: STUB }) });
   const cr = await campus.exec('bayleaf status');
-  if (cr.exitCode !== 0 || !/session allowance: not started \(the next request starts a 5-hour session of \$7\.50\)\nweekly allowance: \$0\.01 of \$25\.00 used[^\n]*\n[^\n]*Monday 00:00 Pacific ends early\.\nestimated this week: \$0\.0008 /.test(cr.stdout)) {
+  if (cr.exitCode !== 0 || !/session allowance: not started \(the next request starts a 5-hour session of \$7\.50\)\nweekly allowance: \$0\.01 of \$25\.00 used[^\n]*\n[^\n]*Monday 00:00 Pacific ends early when the new week starts\.\nestimated this week: \$0\.0008 /.test(cr.stdout)) {
     console.error(`FAIL bayleaf status (Campus Pass): exit ${cr.exitCode}\n${cr.stdout}${cr.stderr}`); process.exitCode = 1;
   } else console.log('ok   bayleaf status (Campus Pass)');
   globalThis.fetch = before;

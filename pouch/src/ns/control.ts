@@ -216,8 +216,8 @@ export function usageText({ allowance: a = {}, turn = null, today = null }: Usag
       + (a.mode === 'campus' && m && a.estimatedUsd ? `estimated-this-week: ${usd(a.estimatedUsd)} (requests whose cost BayLeaf cannot see, charged a cautious estimate by size or duration)\n` : '') + counts
       + `Each model step is one request, charged after it ends${a.mode === 'campus' ? ' at its reported price, or a cautious estimate when BayLeaf cannot see the cost' : ' at its real price'}: every tool round, subagent step, compaction and title. Standard and Sealed models share the allowance. Localhost and Transformers.js steps spend none.\n`
       + (a.mode === 'campus'
-        ? 'The meters can trail the latest steps slightly. A 5-hour session still open at Monday 00:00 Pacific ends early when the new week starts.\n'
-        : 'Costs post a few seconds after a Sealed step ends and about 90 seconds after a Standard request, so the meters can trail the latest steps.\n');
+        ? 'The meters can lag slightly behind recent requests. A 5-hour session still open at Monday 00:00 Pacific ends early when the new week starts.\n'
+        : 'Costs usually appear a few seconds after a Sealed request ends and about 90 seconds after a Standard one (BayLeaf reads the key\'s running total), so the meters can lag behind recent requests.\n');
   }
   const line = a.mode === 'campus' && a.offCampus ? 'none (off campus without a key: Campus Pass does not apply; the user must sign in)'
     : a.remaining == null ? 'unknown (not checked yet, or the check failed; unknown is not zero)'

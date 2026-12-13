@@ -186,10 +186,14 @@ await test('sub-cent amounts read as the API dashboard writes them (#208), never
   assert.match(allowanceText(fromUsage({ meters: meters({ used: 0.0042, limit: 7.5 }, { used: 0.00003, limit: 25 }) })), /\$0\.0042 of \$7\.50 used this session.*<\$0\.0001 of \$25\.00 used this week/);
 });
 
-await test('Sealed prices: cached prompt tokens cost the cached rate, or the full input rate, never nothing', () => {
+await test('Sealed prices: cached prompt tokens cost the cached rate, or the full input rate, an invalid price is no price', () => {
   assert.deepEqual(sealedCost({ inputTokenPricePer1M: 0.6, outputTokenPricePer1M: 2.2, cachedInputTokenPricePer1M: 0.11 }), { input: 0.6, output: 2.2, cacheRead: 0.11 });
   assert.deepEqual(sealedCost({ inputTokenPricePer1M: 0.6, outputTokenPricePer1M: 2.2 }), { input: 0.6, output: 2.2, cacheRead: 0.6 });
-  assert.deepEqual(sealedCost({}), { input: 0, output: 0, cacheRead: 0 });
+  assert.deepEqual(sealedCost({ inputTokenPricePer1M: 0.6, outputTokenPricePer1M: 2.2, cachedInputTokenPricePer1M: 0 }), { input: 0.6, output: 2.2, cacheRead: 0 }, 'an explicit zero is kept');
+  for (const bad of [null, '0.1', -1, NaN, Infinity])
+    assert.deepEqual(sealedCost({ inputTokenPricePer1M: 0.6, outputTokenPricePer1M: 2.2, cachedInputTokenPricePer1M: bad }), { input: 0.6, output: 2.2, cacheRead: 0.6 }, `an invalid cached rate (${bad}) falls back`);
+  for (const bad of [undefined, null, '0.6', -1, NaN]) assert.equal(sealedCost({ inputTokenPricePer1M: bad, outputTokenPricePer1M: 2.2 }), undefined, `no estimate without a valid input rate (${bad})`);
+  assert.equal(sealedCost({ inputTokenPricePer1M: 0.6 }), undefined, 'no estimate without an output rate');
 });
 
 console.log(`\n${passed} passed`);

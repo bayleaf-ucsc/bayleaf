@@ -17,8 +17,13 @@ export const usd = (n: number) =>
 // tokens), for Pouch's own per-session cost column (an estimate; the meters
 // are BayLeaf's). Cached prompt tokens (pi-ai's cacheRead) cost Tinfoil's
 // cached-input rate, or the full input rate when none is listed, as
-// api/src/routes/wellknown.ts prices them for OpenCode: never free.
+// api/src/routes/wellknown.ts prices them for OpenCode. The catalog is
+// relayed unchecked, so a price that is not a finite, nonnegative number is
+// not a price: without valid input and output rates there is no estimate
+// (undefined), and an invalid cached rate falls back to the input rate.
+const price = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 export function sealedCost(p: NonNullable<SealedModel['pricing']>) {
-  const input = p.inputTokenPricePer1M ?? 0;
-  return { input, output: p.outputTokenPricePer1M ?? 0, cacheRead: p.cachedInputTokenPricePer1M ?? input };
+  const input = p.inputTokenPricePer1M, output = p.outputTokenPricePer1M, cached = p.cachedInputTokenPricePer1M;
+  if (!price(input) || !price(output)) return undefined;
+  return { input, output, cacheRead: price(cached) ? cached : input };
 }

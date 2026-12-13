@@ -117,9 +117,9 @@ function meterLines(j: UsageReply & CampusPassReply, keyed: boolean): string[] {
   if (!m?.session || !m.weekly) return ['allowance: unavailable right now (unknown, not zero)'];
   const one = (name: string, x: MeterReading) => `${name}: ${usd(x.used)} of ${usd(x.limit)} used${x.status === 'exhausted' ? ' (used up)' : ''}${x.resets_at ? `, resets ${x.resets_at}` : ''}`;
   return [m.session.started_at ? one('session allowance', m.session) : `session allowance: not started (the next request starts a 5-hour session of ${usd(m.session.limit)})`,
-    one('weekly allowance', m.weekly), `standard and Sealed models share it; costs are charged after each response ends${keyed
-      ? ' (Sealed a few seconds later, standard models about 90 seconds later)'
-      : ', and a session still open at Monday 00:00 Pacific ends early'}.`];
+    one('weekly allowance', m.weekly), `Standard and Sealed models share both meters; ${keyed
+      ? 'costs usually appear a few seconds after a Sealed response ends and about 90 seconds after a Standard one (BayLeaf reads the key\'s running total).'
+      : 'each request is charged as its response ends, and a 5-hour session still open at Monday 00:00 Pacific ends early when the new week starts.'}`];
 }
 
 // ── The command table ───────────────────────────────────────────────
