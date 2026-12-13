@@ -4,6 +4,7 @@ import * as store from '../store.ts';
 import { $, el } from '../dom.ts';
 import { sealedModels } from '../bayleaf-api.ts';
 import { createSealedClient } from '../sealed.ts';
+import { sealedCost } from '../money.ts';
 import type { App } from './app.ts';
 import type { AttestationStep, SealedHandle, SealedModelList } from '../trust.ts';
 import type { SealedModelInfo, SessionId } from '../agent-types.ts';
@@ -156,7 +157,7 @@ export function createConnectionRegion(app: App): ConnectionRegion {
         .filter((m) => m.tool_calling && m.endpoints?.includes('/v1/chat/completions'))
         .filter((m) => !/safeguard|websearch|doc-upload|pii-filter/i.test(m.id))
         .map((m) => ({ id: m.id, name: m.name ?? m.id, contextWindow: m.context_window ?? 131072, windowReported: m.context_window != null, reasoning: !!m.reasoning, multimodal: m.multimodal === true,
-          cost: m.pricing && { input: m.pricing.inputTokenPricePer1M ?? 0, output: m.pricing.outputTokenPricePer1M ?? 0, cacheRead: 0 } }));
+          cost: m.pricing && sealedCost(m.pricing) }));
     } catch (e) {
       app.state.status('Could not load the BayLeaf Sealed model list: ' + messageOf(e), 'bad');
     }

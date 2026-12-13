@@ -481,7 +481,8 @@ Sealed stream, a response without a reported cost, or an OpenRouter stream cut o
 cost cannot be found afterwards) is charged a cautious estimate by its size or duration.
 
 The Usage panel shows each meter's dollars
-left of its limit and its reset time (or that no session is open yet), the rail and composer
+left of its limit (in cents; a nonzero amount under a cent shows four decimals or `<$0.0001`, as on the
+API dashboard, never `$0.00`; `src/money.ts`) and its reset time (or that no session is open yet), the rail and composer
 badges show the share left of the meter with the lower percentage remaining (not
 necessarily the one that runs out first), and with a key it counts the
 allowance resets you can redeem on the API dashboard (only you can redeem one, there, never
@@ -522,7 +523,10 @@ more or less than this browser sent then, the box says plainly "Changed outside 
 browser: down N and up M". A request counted as it left but not yet booked is carried to
 the next check, not reported. With dollar meters there is no such note (requests and dollars
 do not compare), and the table's day is the calendar day. The badge's tooltip splits the
-same two figures.
+same two figures. The table's cost column is Pouch's own estimate from each reply's
+token counts and the `/sealed/models` prices: cached prompt tokens cost the listed cached-input
+rate, or the full input rate when none is listed (as BayLeaf prices them for OpenCode), never
+nothing. The meters, not the table, are what BayLeaf charges.
 
 **Subagents** (`src/subagents.ts`): the `subagent` tool lets the main agent hand a
 self-contained task (web research through `bayleaf`, exploring `/work` or a mounted folder)

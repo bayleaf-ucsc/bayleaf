@@ -10,6 +10,7 @@
 //
 // Hooks: all optional; a missing approveEgress fails closed.
 import type { defineCommand as DefineCommand, ExecResult, ResolvedCommandContext, ByteString } from 'just-bash';
+import { usd as dollars } from './money.ts';
 import { normalize } from './vfs.ts';
 import type { CampusPassReply, EgressHook, EgressNotice, EgressService, MeterReading, UsageReply } from './trust.ts';
 
@@ -110,13 +111,15 @@ function parse(args: string[], spec: Spec): { error: string; opts?: undefined; p
 
 // The dollar allowance's two meters, or nothing while BayLeaf counts requests
 // instead (meters absent). Null meters are unknown, never used up or unlimited.
-function meterLines(j: UsageReply & CampusPassReply): string[] {
+function meterLines(j: UsageReply & CampusPassReply, keyed: boolean): string[] {
   if (j.meters === undefined) return [];
-  const m = j.meters, usd = (v: number | null | undefined) => (v == null ? 'unknown' : `$${v.toFixed(2)}`);
+  const m = j.meters, usd = (v: number | null | undefined) => (v == null ? 'unknown' : dollars(v));
   if (!m?.session || !m.weekly) return ['allowance: unavailable right now (unknown, not zero)'];
   const one = (name: string, x: MeterReading) => `${name}: ${usd(x.used)} of ${usd(x.limit)} used${x.status === 'exhausted' ? ' (used up)' : ''}${x.resets_at ? `, resets ${x.resets_at}` : ''}`;
   return [m.session.started_at ? one('session allowance', m.session) : `session allowance: not started (the next request starts a 5-hour session of ${usd(m.session.limit)})`,
-    one('weekly allowance', m.weekly), 'standard and Sealed models share it; costs are charged after each response ends.'];
+    one('weekly allowance', m.weekly), `standard and Sealed models share it; costs are charged after each response ends${keyed
+      ? ' (Sealed a few seconds later, standard models about 90 seconds later)'
+      : ', and a session still open at Monday 00:00 Pacific ends early'}.`];
 }
 
 // ── The command table ───────────────────────────────────────────────
@@ -141,14 +144,14 @@ const TREE: Group = {
       const lines = [`credential: ${key ? 'personal key' : 'none (Campus Pass)'}`];
       const j = r.json, metered = j.meters !== undefined; // dollar allowances on (issue #194)
       if (key) {
-        lines.push(...meterLines(j));
+        lines.push(...meterLines(j, true));
         if (metered && j.resets) lines.push(`allowance resets: ${j.resets.available ?? 0}${j.resets.available ? ' (only you can redeem one, on the API dashboard: https://api.bayleaf.dev/dashboard)' : ''}`);
         // A budget the meters replaced (enforced: false) limits nothing; with meters, OpenRouter's is a provider safeguard, not the allowance.
         for (const b of j.budgets ?? []) if (b.enforced !== false) lines.push(`${b.provider}${metered && b.provider === 'openrouter' ? ' (provider safeguard, not your allowance)' : ''}: ${b.status}${b.remaining != null ? `, ${b.remaining} ${b.unit} left of ${b.limit}` : ''}${b.resets_at ? `, resets ${b.resets_at}` : ''}`);
       } else {
         lines.push(`campus network: ${j.campus_network ? 'yes' : 'no'}`, `campus pass: ${j.enabled ? 'enabled' : 'disabled'}`);
-        if (j.campus_network) lines.push(...meterLines(j));
-        if (metered && j.estimated_usd) lines.push(`estimated this week: $${j.estimated_usd.toFixed(2)} (requests whose cost BayLeaf cannot see, such as Sealed streams, charged a cautious estimate by size or duration)`);
+        if (j.campus_network) lines.push(...meterLines(j, false));
+        if (metered && j.estimated_usd) lines.push(`estimated this week: ${dollars(j.estimated_usd)} (requests whose cost BayLeaf cannot see, such as Sealed streams, charged a cautious estimate by size or duration)`);
         if (j.quota) lines.push(`quota: ${j.quota.remaining} of ${j.quota.limit} requests left, resets ${j.quota.resets_at}${metered ? ' (now limits only vertex: and bedrock: models)' : ''}`);
         lines.push('sandbox and inbox commands need a personal key.');
       }

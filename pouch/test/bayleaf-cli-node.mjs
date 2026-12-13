@@ -36,7 +36,12 @@ console.log('approval prompts for keyless sandbox status:', asked);
   const STUB = 'https://stub.invalid';
   const replies = { '/sandbox/poke': () => new Response('<html>gateway</html>', { status: 200 }), '/inboxes/limits': () => new Response('plain'),
     '/sandbox/expose/8000': () => new Response(null, { status: 204 }), '/sandbox': () => new Response(null, { status: 204 }),
-    '/inboxes': () => Response.json({ inboxes: [], owner_usage: { bytes: 1, limit_bytes: 2 } }) };
+    '/inboxes': () => Response.json({ inboxes: [], owner_usage: { bytes: 1, limit_bytes: 2 } }),
+    // Dollar meters (#194): sub-cent amounts as the API dashboard writes them, never "$0.00".
+    '/usage': () => Response.json({ meters: { session: { used: 0.0042, limit: 7.5, status: 'ok', started_at: '2026-12-12T17:00:00.000Z', resets_at: '2026-12-12T22:00:00.000Z' },
+      weekly: { used: 0.00003, limit: 25, status: 'ok', resets_at: '2026-12-14T08:00:00.000Z' } }, resets: { available: 0 } }),
+    '/campus-pass': () => Response.json({ campus_network: true, enabled: true, estimated_usd: 0.0008,
+      meters: { session: { used: 0, limit: 7.5, status: 'ok', started_at: null, resets_at: null }, weekly: { used: 0.012, limit: 25, status: 'ok', resets_at: '2026-12-14T08:00:00.000Z' } } }) };
   const before = globalThis.fetch;
   globalThis.fetch = async (url, init) => String(url).startsWith(STUB) ? replies[String(url).slice(STUB.length)]() : before(url, init);
   const sh = new Bash({ fs, cwd: '/work', defenseInDepth: false,
@@ -53,6 +58,13 @@ console.log('approval prompts for keyless sandbox status:', asked);
   await check('bayleaf inbox list', 0, /no inboxes\nstored: 1 of 2 bytes/);
   await check('bayleaf web search -n 3', 2, /give a search query/);
   await check('bayleaf help web about', 0, /^bayleaf web: Search the web/);
+  await check('bayleaf status', 0, /session allowance: \$0\.0042 of \$7\.50 used, resets 2026-12-12T22:00:00\.000Z\nweekly allowance: <\$0\.0001 of \$25\.00 used, resets [^\n]*\n[^\n]*\(Sealed a few seconds later, standard models about 90 seconds later\)\./);
+  const campus = new Bash({ fs, cwd: '/work', defenseInDepth: false,
+    customCommands: bayleafCommands(defineCommand, { bayleafCredential: () => null, approveEgress: async () => true }, { base: STUB }) });
+  const cr = await campus.exec('bayleaf status');
+  if (cr.exitCode !== 0 || !/session allowance: not started \(the next request starts a 5-hour session of \$7\.50\)\nweekly allowance: \$0\.01 of \$25\.00 used[^\n]*\n[^\n]*Monday 00:00 Pacific ends early\.\nestimated this week: \$0\.0008 /.test(cr.stdout)) {
+    console.error(`FAIL bayleaf status (Campus Pass): exit ${cr.exitCode}\n${cr.stdout}${cr.stderr}`); process.exitCode = 1;
+  } else console.log('ok   bayleaf status (Campus Pass)');
   globalThis.fetch = before;
 }
 

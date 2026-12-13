@@ -362,6 +362,8 @@
   .oui-qr { margin: 0; display: flex; flex-direction: column; align-items: flex-start; gap: .4rem; min-width: 0; }
   /* Whole CSS pixels per module: fractional scaling can make dense codes unreadable. */
   .oui-qr svg { display: block; width: min(100%, 20rem); width: round(down, min(100%, 20rem), var(--qr-grid)); max-width: 100%; height: auto; flex: none; }
+  /* Fixed black on white in every theme: scanners need the contrast. */
+  .oui-qr .oui-qr-bg { fill: #fff; } .oui-qr .oui-qr-dark { fill: #000; }
   .oui-qr-payload { display: block; max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
   .oui-legend { display: flex; flex-wrap: wrap; gap: .2rem .8rem; font-size: .8rem; color: var(--muted); }
   .oui-dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; margin-right: .3rem; background: var(--c); }

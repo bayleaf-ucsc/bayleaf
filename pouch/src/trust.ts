@@ -56,7 +56,7 @@ export interface CampusPassReply {
 }
 export interface SealedModel {
   id: string; name?: string; tool_calling?: boolean; endpoints?: string[]; context_window?: number; reasoning?: boolean; multimodal?: boolean;
-  pricing?: { inputTokenPricePer1M?: number; outputTokenPricePer1M?: number };
+  pricing?: { inputTokenPricePer1M?: number; outputTokenPricePer1M?: number; cachedInputTokenPricePer1M?: number };
 }
 export interface SealedModelList { data?: SealedModel[] }
 

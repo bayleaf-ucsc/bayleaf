@@ -262,6 +262,11 @@ await test('usage: the agent reads its own allowance and request counts, read-on
   assert.match(campus, /reported price, or a cautious estimate/); assert.doesNotMatch(campus, /real price/);
   assert.match(t, /real price/); assert.doesNotMatch(t, /estimated-this-week/);
   assert.match(usageText({ allowance: { mode: 'key', unit: 'usd', meters: null, remaining: null } }), /^allowance: unknown \(the meters are unavailable right now; unknown is not zero\)\nrequests-this-turn/);
+  // Sub-cent amounts as the API dashboard writes them (#208), never "$0.00"; when costs post.
+  const tiny = usageText({ allowance: { mode: 'campus', unit: 'usd', meters: { session: { ...meter, used: 0.0042 }, weekly: { ...weekly, used: 0.00003 } }, estimatedUsd: 0.0008 } });
+  assert.match(tiny, /\nsession: \$0\.0042 of \$5\.00 used, [^\n]*\nweekly: <\$0\.0001 of \$20\.00 used, [^\n]*\nestimated-this-week: \$0\.0008 /);
+  assert.match(tiny, /Monday 00:00 Pacific ends early/); assert.doesNotMatch(tiny, /90 seconds/);
+  assert.match(t, /a few seconds after a Sealed step ends and about 90 seconds after a Standard request/);
 });
 
 await test('changes: net paths changed this turn, subagents marked, actions left out (AG22)', async () => {

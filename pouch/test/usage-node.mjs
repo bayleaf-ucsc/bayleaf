@@ -5,7 +5,8 @@
 // OpenRouter's dollar budget is not the user's allowance.
 // Run: node test/usage-node.mjs
 import assert from 'node:assert/strict';
-import { createUsage, fromUsage, fromCampusPass, binding, exhaustedText, allowanceText, resetWhen, dateText, resetText, ledgerDay, requestsLeft, fraction, DASHBOARD } from '../src/usage.ts';
+import { createUsage, fromUsage, fromCampusPass, binding, exhaustedText, allowanceText, meterText, usd, resetWhen, dateText, resetText, ledgerDay, requestsLeft, fraction, DASHBOARD } from '../src/usage.ts';
+import { sealedCost, usd as dollars } from '../src/money.ts';
 
 let passed = 0;
 async function test(name, fn) { await fn(); passed++; console.log('ok', name); }
@@ -167,6 +168,28 @@ await test('createUsage reads /usage with a key and /campus-pass without, and a 
     const e = await u.refresh();
     assert.equal(e.remaining, null); assert.equal(e.error, 'HTTP 503');
   } finally { globalThis.fetch = real; }
+});
+
+await test('sub-cent amounts read as the API dashboard writes them (#208), never "$0.00"', async () => {
+  // The same cases as api/src/templates/money.ts, against the dashboard's own formatter.
+  const { usd: dashboard } = await import('../../api/src/templates/money.ts');
+  for (const n of [0, 0.00004, 0.0001, 0.00015, 0.0042, 0.00994, 0.00995, 0.01, 1.2, 7.5, 25])
+    assert.equal(dollars(n), dashboard(n), `Pouch and the dashboard agree on ${n}`);
+  assert.equal(dollars(0), '$0.00', 'exactly zero stays $0.00');
+  assert.equal(dollars(0.00004), '<$0.0001');
+  assert.equal(dollars(0.0042), '$0.0042');
+  assert.equal(dollars(0.00995), '$0.01', 'what rounds to a cent keeps two decimals');
+  assert.equal(usd(null), '?', 'unknown stays "?"');
+  const m = fromUsage({ meters: meters({ used: 0.0042, limit: 7.5 }, { used: 0.00003, limit: 25 }) }).meters;
+  assert.equal(meterText('session', m.session).split(',')[0], '$0.0042 of $7.50 used this session');
+  assert.equal(meterText('weekly', m.weekly).split(',')[0], '<$0.0001 of $25.00 used this week');
+  assert.match(allowanceText(fromUsage({ meters: meters({ used: 0.0042, limit: 7.5 }, { used: 0.00003, limit: 25 }) })), /\$0\.0042 of \$7\.50 used this session.*<\$0\.0001 of \$25\.00 used this week/);
+});
+
+await test('Sealed prices: cached prompt tokens cost the cached rate, or the full input rate, never nothing', () => {
+  assert.deepEqual(sealedCost({ inputTokenPricePer1M: 0.6, outputTokenPricePer1M: 2.2, cachedInputTokenPricePer1M: 0.11 }), { input: 0.6, output: 2.2, cacheRead: 0.11 });
+  assert.deepEqual(sealedCost({ inputTokenPricePer1M: 0.6, outputTokenPricePer1M: 2.2 }), { input: 0.6, output: 2.2, cacheRead: 0.6 });
+  assert.deepEqual(sealedCost({}), { input: 0, output: 0, cacheRead: 0 });
 });
 
 console.log(`\n${passed} passed`);
