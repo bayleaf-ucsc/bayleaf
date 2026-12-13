@@ -255,6 +255,29 @@ cache headers. README "Install and the offline copy" has the policy.
 
 ## Current artifact
 
+### 2026-12-13: sub-cent meters, Sealed cached-token pricing, QR color lint fix (#212)
+
+- `59ec59d` (label `59ec59d 2026-12-13`, UTC; deployed 2026-12-12 16:30 Pacific), clean
+  `main` after #212, built with `npm ci` and `node build.mjs`. `node deploy.mjs --check`
+  passed before `node deploy.mjs`: 43 checksum-listed files, 151 MiB; both model
+  catalogs match the lock. Only `pouch.html` and `SHA256SUMS` needed uploading.
+- HTML SHA-256: `99a253699797d4b6a334a3e6242092bf94cc35670a65644fac7cf06f22281f36`.
+- Cloudflare version: `453d1641-31e5-4408-9807-a201b779ef32`.
+- `deploy.mjs` verified `/`, `/pouch.html`, `/SHA256SUMS`, seven shell files and
+  35 runtime parts. An independent download matched `SHA256SUMS` and shows build
+  `59ec59d`.
+- What changed for people: meter amounts under a cent show four decimals or
+  `<$0.0001`, as on the API dashboard, instead of `$0.00`; the Usage table prices
+  Sealed cached prompt tokens at the listed cached-input rate instead of `$0`; the agent's
+  usage file and `bayleaf status` note the delay before recent costs appear.
+- Tests: `npm run typecheck` (both `tsc` configs) and `node arch.mjs` passed; all 40
+  `test/*-node.mjs` suites passed, `batchB-node.mjs` included (the QR fills moved to CSS); and
+  `test/qr-browser.mjs` passed in Chromium and WebKit on #212's first commit (not re-run on
+  `59ec59d`; the review-fix commit did not touch QR rendering). No other browser or live
+  inference run.
+
+## Earlier artifacts
+
 ### 2026-12-12: allowance timing and attribution copy (#208)
 
 - `2622975` (label `2622975 2026-12-12`), clean `main` after #208, built with
@@ -273,8 +296,6 @@ cache headers. README "Install and the offline copy" has the policy.
   `batchB-node.mjs` fails its inline-color lint on `src/openui.ts:229,238` (QR
   rendering, unchanged since #152), not on this change. No browser or live
   inference run.
-
-## Earlier artifacts
 
 ### 2026-11-11: QR output (#152)
 
