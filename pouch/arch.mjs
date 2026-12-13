@@ -80,7 +80,7 @@ const WHY_SEALED = 'The encrypting client holds the credential and decides what 
 // works without a page, so it imports only itself (and packages).
 export const CORE = ['src/trust.ts', 'src/vfs.ts', 'src/store.ts', 'src/archive.ts', 'src/graph.ts', 'src/ns/', 'src/run.ts', 'src/run/',
   'src/local/', 'src/localhost.ts', 'src/sealed.ts', 'src/bayleaf-api.ts', 'src/profiles.ts', 'src/models.ts', 'src/addons.ts', 'src/addons-registry.ts',
-  'src/assets.ts', 'src/sha256.ts', 'src/pdf/', 'src/media/', 'src/duckdb/', 'src/parakeet/', 'src/shims/'];
+  'src/assets.ts', 'src/sha256.ts', 'src/money.ts', 'src/pdf/', 'src/media/', 'src/duckdb/', 'src/parakeet/', 'src/shims/'];
 // The Interface (LANGUAGE.md): the page's wiring, composed by main.ts from
 // src/interface/ regions.
 const INTERFACE = ['src/main.ts', 'src/interface/'];

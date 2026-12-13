@@ -18,6 +18,7 @@
 // (unavailable right now), leaves remaining null, shown as "?".
 import { $, el } from './dom.ts';
 import { campusPass, usageOf } from './bayleaf-api.ts';
+import { usd as dollars } from './money.ts';
 import type { Budget, CampusPassReply, MeterReading, MetersReply, UsageReply } from './trust.ts';
 
 // One dollar meter as last read; used and limit are null when unknown.
@@ -216,8 +217,8 @@ export function resetWhen(d: Date | null | undefined) {
   return t && d ? (d.toDateString() === new Date().toDateString() ? `at ${t}` : t) : null;
 }
 
-// "$1.20" (dollars as BayLeaf reports them), "?" when unknown.
-export const usd = (n: number | null | undefined) => (n == null ? '?' : `$${n.toFixed(2)}`);
+// "$1.20", "$0.0042" or "<$0.0001" under a cent (as the API dashboard writes them), "?" when unknown.
+export const usd = (n: number | null | undefined) => (n == null ? '?' : dollars(n));
 // One meter in words: "$1.20 of $5.00 used this session, resets at 5:00 PM" (or "resets Mon 12:00 AM").
 export function meterText(which: 'session' | 'weekly', m: Meter) {
   if (which === 'session' && !m.startedAt) return `no session open (the next request starts a 5-hour session of ${usd(m.limit)})`;
@@ -370,7 +371,7 @@ export function renderPanel(host: HTMLElement, s: Allowance, rows: UsageRow[], l
     const row = (r: UsageRow, cls = '') => el('tr', { className: (r.current ? 'current ' : '') + cls },
       el('td', { title: r.subagents ? `${r.title} (with ${r.subagents} subagent${r.subagents > 1 ? 's' : ''})` : r.title }, el('span', { className: 'clamp', textContent: r.title }), ...toks(r)),
       el('td', { textContent: r.requests != null ? fmt(r.requests) : '' }),
-      ...(anyCost ? [el('td', { textContent: r.cost && r.cost > 0 ? `$${r.cost.toFixed(4)}` : '' })] : []));
+      ...(anyCost ? [el('td', { textContent: r.cost && r.cost > 0 ? (r.cost < 0.0001 ? '<$0.0001' : `$${r.cost.toFixed(4)}`) : '' })] : []));
     const body = shown.map((r) => row(r));
     if (led) body.push(row({ title: 'This browser today', requests: counted(led) }, 'total'));
     const cols = el('colgroup', {}, el('col'), ...Array.from({ length: anyCost ? 2 : 1 }, () => el('col', { className: 'n' })));

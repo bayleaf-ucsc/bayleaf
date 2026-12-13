@@ -34,6 +34,7 @@
 //
 // Events never carry message content: who did what to which agent, and sizes.
 import type { ControlView, CtlCommand, CtlTarget, InMessage, InMode, Writer } from '../trust.ts';
+import { usd as dollars } from '../money.ts';
 import { BaseFs, fsError, normalize, parts, type DirEntry, type FileContent, type FileStat, type FileStream } from './namespace.ts';
 
 const enc = new TextEncoder();
@@ -204,7 +205,7 @@ export function usageText({ allowance: a = {}, turn = null, today = null }: Usag
   const counts = `requests-this-turn: ${n(turn)}\nrequests-today-this-session: ${n(today)}\n`;
   if (a.unit === 'usd' && !(a.mode === 'campus' && a.offCampus)) {
     const whose = a.mode === 'campus' ? 'Campus Pass, shared with everyone on this network' : 'the user\'s key, also spent by their other tools and devices';
-    const usd = (v: number | null | undefined): string => (v == null ? 'unknown' : `$${v.toFixed(2)}`);
+    const usd = (v: number | null | undefined): string => (v == null ? 'unknown' : dollars(v));
     const iso = (v: When | undefined): string => (v == null ? '' : `, resets ${new Date(v).toISOString()}`);
     const m = a.meters;
     const meters = !m ? '' : (m.session.startedAt == null ? `session: not started (the next request starts a 5-hour session of ${usd(m.session.limit)})\n`
@@ -213,7 +214,10 @@ export function usageText({ allowance: a = {}, turn = null, today = null }: Usag
     return `allowance: ${m ? `dollars (${whose})` : 'unknown (the meters are unavailable right now; unknown is not zero)'}\n` + meters
       + (a.resets?.available ? `allowance-resets: ${a.resets.available} (only the user can redeem one, on the API dashboard)\n` : '')
       + (a.mode === 'campus' && m && a.estimatedUsd ? `estimated-this-week: ${usd(a.estimatedUsd)} (requests whose cost BayLeaf cannot see, charged a cautious estimate by size or duration)\n` : '') + counts
-      + `Each model step is one request, charged after it ends${a.mode === 'campus' ? ' at its reported price, or a cautious estimate when BayLeaf cannot see the cost' : ' at its real price'}: every tool round, subagent step, compaction and title. Standard and Sealed models share the allowance. Localhost and Transformers.js steps spend none.\n`;
+      + `Each model step is one request, charged after it ends${a.mode === 'campus' ? ' at its reported price, or a cautious estimate when BayLeaf cannot see the cost' : ' at its real price'}: every tool round, subagent step, compaction and title. Standard and Sealed models share the allowance. Localhost and Transformers.js steps spend none.\n`
+      + (a.mode === 'campus'
+        ? 'The meters can lag slightly behind recent requests. A 5-hour session still open at Monday 00:00 Pacific ends early when the new week starts.\n'
+        : 'Costs usually appear a few seconds after a Sealed request ends and about 90 seconds after a Standard one (BayLeaf reads the key\'s running total), so the meters can lag behind recent requests.\n');
   }
   const line = a.mode === 'campus' && a.offCampus ? 'none (off campus without a key: Campus Pass does not apply; the user must sign in)'
     : a.remaining == null ? 'unknown (not checked yet, or the check failed; unknown is not zero)'

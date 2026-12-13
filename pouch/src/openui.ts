@@ -224,9 +224,10 @@ export function renderUi(src: string, ctx: UiContext): { node: HTMLElement; erro
       svg.style.setProperty('--qr-grid', `${side}px`);
       svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', label);
       svg.setAttribute('shape-rendering', 'crispEdges');
-      // A four-module white quiet zone and fixed black/white survive dark themes.
+      // A four-module quiet zone; its fixed white and the modules' black come from
+      // pouch.html (.oui-qr-bg, .oui-qr-dark), so they survive dark themes.
       const bg = doc.createElementNS(NS, 'rect');
-      bg.setAttribute('width', String(side)); bg.setAttribute('height', String(side)); bg.setAttribute('fill', '#fff');
+      bg.setAttribute('width', String(side)); bg.setAttribute('height', String(side)); bg.setAttribute('class', 'oui-qr-bg');
       const path = doc.createElementNS(NS, 'path');
       let d = '';
       for (let y = 0; y < size; y++) for (let x = 0; x < size;) {
@@ -235,7 +236,7 @@ export function renderUi(src: string, ctx: UiContext): { node: HTMLElement; erro
         while (x < size && qr.isDark(y, x)) x++;
         d += `M${start + 4} ${y + 4}h${x - start}v1h-${x - start}z`;
       }
-      path.setAttribute('d', d); path.setAttribute('fill', '#000');
+      path.setAttribute('d', d); path.setAttribute('class', 'oui-qr-dark');
       svg.append(bg, path);
       const copy = ctx.copy ? el('button', null, 'Copy payload') : null;
       if (copy) {
