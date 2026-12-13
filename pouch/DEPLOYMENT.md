@@ -255,7 +255,7 @@ cache headers. README "Install and the offline copy" has the policy.
 
 ## Current artifact
 
-### 2026-12-13: sub-cent meters, cached Sealed prices, QR color check (#212)
+### 2026-12-13: sub-cent meters, Sealed cached-token pricing, QR color lint fix (#212)
 
 - `59ec59d` (label `59ec59d 2026-12-13`, UTC; deployed 2026-12-12 16:30 Pacific), clean
   `main` after #212, built with `npm ci` and `node build.mjs`. `node deploy.mjs --check`
@@ -268,12 +268,13 @@ cache headers. README "Install and the offline copy" has the policy.
   `59ec59d`.
 - What changed for people: meter amounts under a cent show four decimals or
   `<$0.0001`, as on the API dashboard, instead of `$0.00`; the Usage table prices
-  cached prompt tokens at the listed cached-input rate instead of $0; the agent's
-  usage file and `bayleaf status` say when costs appear.
-- Tests: both `tsc` configs and `node arch.mjs` passed; all 40 `test/*-node.mjs`
-  suites pass, `batchB-node.mjs` included (the QR fills moved to CSS); and
-  `test/qr-browser.mjs` passed in Chromium and WebKit on #212's first commit (the review
-  fixes did not touch the QR code). No live inference run.
+  Sealed cached prompt tokens at the listed cached-input rate instead of `$0`; the agent's
+  usage file and `bayleaf status` note the delay before recent costs appear.
+- Tests: `npm run typecheck` (both `tsc` configs) and `node arch.mjs` passed; all 40
+  `test/*-node.mjs` suites passed, `batchB-node.mjs` included (the QR fills moved to CSS); and
+  `test/qr-browser.mjs` passed in Chromium and WebKit on #212's first commit (not re-run on
+  `59ec59d`; the review-fix commit did not touch QR rendering). No other browser or live
+  inference run.
 
 ## Earlier artifacts
 
