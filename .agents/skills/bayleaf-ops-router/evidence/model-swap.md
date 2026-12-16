@@ -3,6 +3,8 @@
 Dated record of past runs of [`model-swap.md`](../playbooks/model-swap.md), newest first unless noted.
 Consult for diagnosis; current procedure lives in the linked file.
 
+- 2026-12-16: Adam confirmed Flash 1214 after multi-provider ZDR, instruction, tool and image checks. Deployed from `3e857ef` plus the swap (API `2212d5e5`, probe `fe296461`). Desktop and sandbox discovery, keyed text/tool calls, meters and both recommendation/catalog probes passed. Post-promotion real-session check pending.
+
 - 2026-12-03: swapped Qwen3.8-27B for Amazon Ergo 1.0 in
   `OPENCODE_CURATED_MODELS` (issue #190 prompted the look). Qwen was dominated
   by GLM-5.3-Flash on ZDR output price ($1.35 vs $0.13/M) and on every shared

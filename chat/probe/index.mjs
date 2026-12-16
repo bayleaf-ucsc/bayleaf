@@ -7,7 +7,7 @@ import { probeSummary } from '../../telemetry/adapters/probes.mjs';
 const MAX_BYTES = 1024 * 1024;
 const MAX_EVENT_CHARS = 64 * 1024;
 export const DIRECT_MODEL = 'z-ai/glm-5.3-flash';
-export const API_MODEL = 'openrouter:deepseek/deepseek-v4.1-flash-1017';
+export const API_MODEL = 'openrouter:deepseek/deepseek-v4.1-flash-1214';
 export const SEALED_MODEL = 'deepseek-v4-1-flash';
 export const SANDBOX_URL = 'https://api.bayleaf.dev/sandbox';
 const SANDBOX_WAKE_WORK_MS = 40000;
@@ -263,7 +263,7 @@ export async function probeSealed(apiKey, signal, {
 // index.test.mjs asserts parity with that file. Absence from a provider's live
 // /v1/models listing proves a curated entry no longer resolves; Tinfoil also
 // publishes deprecated:true ahead of removal, reported as metadata, not failure.
-export const CATALOG_BASE = { openrouter: 'deepseek/deepseek-v4.1-flash-1017', tinfoil: 'deepseek-v4-1-flash' };
+export const CATALOG_BASE = { openrouter: 'deepseek/deepseek-v4.1-flash-1214', tinfoil: 'deepseek-v4-1-flash' };
 export const CURATED_LISTS = {
   openrouter: ['z-ai/glm-5.3-flash', 'amazon/ergo-1.0', 'moonshotai/kimi-k3.1-pro'],
   tinfoil: ['glm-5-3', 'kimi-k3-1-pro'],

@@ -282,8 +282,8 @@
     "KEY_NAME_TEMPLATE": "BayLeaf API for $email",
     "ALLOWED_EMAIL_DOMAIN": "ucsc.edu",
     
-    // Campus Pass: allow on-campus users to access without personal API keys
-    "RECOMMENDED_MODEL": "openrouter:deepseek/deepseek-v4.1-flash-1017",
+    // Standard API recommendation and OpenCode default.
+    "RECOMMENDED_MODEL": "openrouter:deepseek/deepseek-v4.1-flash-1214",
 
     // Curated companion models for the OpenCode wellknown remote config.
     // Comma-separated namespaced slugs (openrouter: / vertex:). RECOMMENDED_MODEL is

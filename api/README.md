@@ -147,7 +147,7 @@ Then configure `OIDC_ISSUER` and related vars in `wrangler.jsonc`, and set `OIDC
 Sealed curation targets coding-agent use without treating every model as interchangeable:
 DeepSeek V4.1 Flash is the fast, inexpensive, vision-capable recommendation.
 Tinfoil upgraded its bare ID in place to the 1017 revision; the standard API
-pins `openrouter:deepseek/deepseek-v4.1-flash-1017`. GLM 5.3 remains a text-only
+pins `openrouter:deepseek/deepseek-v4.1-flash-1214`. GLM 5.3 remains a text-only
 companion and Kimi K3.1 Pro a premium multimodal option. Tinfoil's documentation
 still labels DeepSeek experimental, and its live catalog labels Kimi K3.1 Pro
 experimental. Kimi K3 is deprecated with a catalog deprecation date of 2026-11-12.

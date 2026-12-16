@@ -227,7 +227,7 @@ does not use Adam's personal key, Campus Pass, an OpenRouter management
 credential, or the direct route's OpenRouter inference key.
 
 The fixed upstream is `https://api.bayleaf.dev/v1/chat/completions`; redirects
-are not followed. The fixed model is `openrouter:deepseek/deepseek-v4.1-flash-1017`, matching
+are not followed. The fixed model is `openrouter:deepseek/deepseek-v4.1-flash-1214`, matching
 `api/wrangler.jsonc`'s namespaced `RECOMMENDED_MODEL`; a drift test fails when
 they diverge. The request explicitly includes `provider: {zdr: true, sort:
 "throughput"}`, low reasoning effort, and `max_tokens: 2048`. The API still
