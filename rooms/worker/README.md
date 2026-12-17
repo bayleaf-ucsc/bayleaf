@@ -36,7 +36,18 @@ RPC entrypoint, so local tests exercise the real owner path. The owner is the
 npm test                       # fresh state; three wrangler runs on :8791 (main, low limits + telemetry, kill switch off)
 node test/browser.mjs          # with npm run dev and: python3 -m http.server 8790 --directory client
 node test/fanout.mjs           # with npm run dev; a local measurement, not deployed evidence
+ROOMS_LOCAL=1 SOCKETS=100 node test/prod-fanout.mjs presence
+                               # with npm run dev (plus --var DEV_OWNER_TOKEN:dev-owner or .dev.vars): the deployed
+                               # load phases, locally. Frame counts are real; latency and survival are not
+                               # production evidence (local workerd never sheds a room with 1013)
 ```
+
+Known flake, not a Worker bug: in about 1 run in 5, `wrangler dev` 4.123.0 exits
+on its own during phase main (`Error inside ProxyWorker`, `Network connection
+lost`), usually at the check "participant paths cannot reach owner operations",
+and the test then fails with `fetch failed` / `ECONNRESET`. `run.mjs` reports
+"wrangler dev was already exiting on its own"; rerun. Measured 2 of 10 runs before and 2 of
+10 after the presence relay (`../evidence/presence-batching.md`).
 
 `npm test` runs `test/spike.mjs` (the spike's checks), `spike.mjs verify` (state
 survives a restart) and `test/prod.mjs` (quota, foreign owners, retirement, kill

@@ -308,8 +308,8 @@ All requests send Authorization: Bearer rk_.... Base: https://bayleaf-rooms.dev.
 - GET /{room}/log?after=<seq>&limit=500 returns {entries:[{seq, ts, cred, data}], head}.
   Page until entries is empty.
 - GET /{room}/export returns JSON lines of every retained entry.
-- POST /{room}/tickets {"after": <seq>} returns {url}: a complete wss:// URL with a
-  single-use 60-second ticket. Never put rk_ in a URL.
+- POST /{room}/tickets {"after": <seq>, "presence": "batch"} returns {url}: a
+  complete wss:// URL with a single-use 60-second ticket. Never put rk_ in a URL.
 - POST /{room}/redact {"seq": n} (manage; JSON rooms only): data becomes null with
   redacted: true; seq, ts and cred stay. Only for self-contained entries.
 - JSON logs are never compacted; they grow until the room size cap. For co-editing,
@@ -323,14 +323,17 @@ accepted append, including your own, arrives as an entry frame.
 \`\`\`js
 const BASE = "https://bayleaf-rooms.dev", auth = { Authorization: "Bearer " + key };
 const { url } = await (await fetch(\`\${BASE}/\${room}/tickets\`, { method: "POST",
-  headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ after: lastSeq }) })).json();
+  headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ after: lastSeq, presence: "batch" }) })).json();
 const ws = new WebSocket(url);
 ws.onmessage = (m) => {
   const f = JSON.parse(m.data);
   if (f.type === "entry") apply(f.entry);      // {seq, ts, cred, data, redacted?}; dedupe by seq
   if (f.type === "ready") { live = true; me = f.conn; peers = new Map(f.peers.map((p) => [p.conn, p])); }
-  if (f.type === "presence") peers.set(f.peer.conn, f.peer);  // {conn, cred, state}
-  if (f.type === "left") peers.delete(f.conn);
+  if (f.type === "presence") {                 // a batch: everyone who changed or left since the last one
+    for (const p of f.peers ?? [f.peer]) peers.set(p.conn, p); // {conn, cred, state}; f.peer: the older wire
+    for (const conn of f.left ?? []) peers.delete(conn);
+  }
+  if (f.type === "left") peers.delete(f.conn); // the older wire
   if (f.type === "ack") settle(f.idem, f.seq);
   if (f.type === "error") retryOrFail(f.idem, f.status, f.retry_after);  // 400, 409 read_only, 413, 429
   if (f.type === "end") onEnd(f.reason);       // revoked | deleted | expired: stop; otherwise reconnect
@@ -342,12 +345,30 @@ ws.onopen = () => {                           // sending while CONNECTING throws
 \`\`\`
 
 Presence is ephemeral and never stored. ready carries a snapshot of everyone else
-(peers, state null until they send one) and your own conn; then one frame per
-change, never an echo of your own. A presence-only room with an empty log is fine
-for cursors, hands up or "ready". Each peer's cred is stamped by the server, so an
-app can trust it where state is only a claim (follow slide changes only from the
-credential labelled projector). state is any JSON up to 1 KiB, at most 5 updates/s
-per connection (429 presence_rate): send the latest state, not every change.
+(peers, state null until they send one) and your own conn. After that the room
+sends at most one presence frame per 100 ms: a batch of every peer that joined or
+changed (peers) and every conn that left (left), never your own change. A
+presence-only room with an empty log is fine for cursors, hands up or "ready".
+Each peer's cred is stamped by the server, so an app can trust it where state is
+only a claim (follow slide changes only from the credential labelled projector).
+state is any JSON up to 1 KiB, at most 5 updates/s per connection on average
+(429 presence_rate with retry_after): send the latest state, not every change.
+
+Presence is latest-state, not a stream. The room keeps only each peer's newest
+state between batches, so never put an event in presence that must not be missed
+(append it to the log). Keep state small: a batch has a byte budget shared by the
+room, and in a large room what does not fit waits for a later batch, newest state
+only. With cursor-sized states (under 100 bytes) every change arrives within a
+tick up to about 100 sockets; at 200 each peer is refreshed about every 0.6 s
+when everyone moves at once. States near 1 KiB are refreshed every few seconds in
+a full room.
+
+A ticket minted without "presence": "batch" gets the older wire, which apps
+written before December 2026 use: one frame per change, {type:"presence", peer}
+and {type:"left", conn}. It still works; when a large room is busy the room paces
+those frames, so peers refresh more slowly than on batches. Use batches in new
+code, and keep the two older-wire lines in the handler above: a room that does not
+know the ticket option (an older deployment, or a rollback) answers with that wire.
 Reconnect with a new ticket and the highest seq applied, with bounded backoff. An
 open socket does not keep a room alive.
 

@@ -21,7 +21,12 @@ const acct = (name) => `acct-${name}-${Math.random().toString(36).slice(2, 12)}`
 
 const owner = (who, path, method = "GET", body) => fetch(`${BASE}/owner${path}`, {
   method, headers: { Authorization: `Bearer ${TOKEN}`, "X-Dev-Owner": who, "Content-Type": "application/json" },
-  body: body && JSON.stringify(body) }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => null) }));
+  body: body && JSON.stringify(body) }).then(async (r) => {
+    const text = await r.text();
+    try { return { status: r.status, body: JSON.parse(text) }; }
+    // The owner shim always answers JSON; anything else is wrangler dev's own page. Name it.
+    catch { console.log(`NONJSON ${method} ${path} -> ${r.status} ${JSON.stringify(text.slice(0, 800))}`); return { status: r.status, body: null }; }
+  });
 const part = (room, key, path = "", method = "GET", body, headers = {}) => fetch(`${BASE}/${room}${path}`, {
   method, headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...headers },
   body: body && JSON.stringify(body) });
@@ -34,8 +39,9 @@ async function room(who, opts = {}, cred = { role: "write", label: "w" }) {
   const c = (await owner(who, `/rooms/${r.room_id}/credentials`, "POST", cred)).body.credentials[0];
   return { id: r.room_id, key: c.secret, cred: c, ownerId: who };
 }
-async function sock(id, key) {
-  const { url } = await (await part(id, key, "/tickets", "POST", { after: 0 })).json();
+// `presence: "batch"` asks for batch frames; without it the socket gets the legacy wire.
+async function sock(id, key, presence) {
+  const { url } = await (await part(id, key, "/tickets", "POST", { after: 0, presence })).json();
   const ws = new WebSocket(url), frames = [];
   ws.onmessage = (m) => frames.push(JSON.parse(m.data));
   await until(() => frames.some((f) => f.type === "ready"));
@@ -301,6 +307,63 @@ if (phase === "main") {
     "presence under the cap still relays, and the socket survives");
   p1.ws.close(); p2.ws.close();
 
+  // --- Presence relay: batches, the legacy wire, coalescing (issue #165) ---------
+  {
+    const b = await room(acct("batch"));
+    check((await part(b.id, b.key, "/tickets", "POST", { presence: "each" })).status === 400, "an unknown ticket presence option is 400");
+    const l1 = await sock(b.id, b.key), b1 = await sock(b.id, b.key, "batch"), b2 = await sock(b.id, b.key, "batch");
+    const conn = (s) => s.frames.find((f) => f.type === "ready").conn;
+    // What a client believes about its peers, rebuilt from every frame it received, either wire.
+    const view = (s) => {
+      const m = new Map();
+      for (const f of s.frames) {
+        if (f.type === "ready") for (const p of f.peers) m.set(p.conn, p.state);
+        if (f.type === "presence") { for (const p of f.peers ?? [f.peer]) m.set(p.conn, p.state); for (const c of f.left ?? []) m.delete(c); }
+        if (f.type === "left") m.delete(f.conn);
+      }
+      return m;
+    };
+    const pres = (s) => s.frames.filter((f) => f.type === "presence" || f.type === "left");
+    b1.ws.send(JSON.stringify({ type: "presence", state: { n: 1 } }));
+    check(await until(() => b2.frames.some((f) => f.type === "presence" && Array.isArray(f.left) && f.peers?.some((p) => p.conn === conn(b1) && p.cred === "w" && p.state?.n === 1))),
+      "a batch socket gets {type: presence, peers: [{conn, cred, state}], left: []}");
+    check(await until(() => l1.frames.some((f) => f.type === "presence" && f.peer?.conn === conn(b1) && f.peer.state?.n === 1)) &&
+      !pres(l1).some((f) => f.peers), "a socket that did not ask keeps the legacy wire: one peer per frame");
+    await sleep(300);
+    check(!pres(b1).some((f) => (f.peers ?? [f.peer]).some((p) => p.conn === conn(b1))), "a batch never carries the receiver's own change");
+
+    // Rate: two back to back, then the average. A refused message changes nothing.
+    await sleep(500);
+    for (const n of [2, 3, 4]) b1.ws.send(JSON.stringify({ type: "presence", state: { n } }));
+    check(await until(() => b1.frames.some((f) => f.error === "presence_rate" && f.retry_after > 0)), "a third presence message at once is 429 presence_rate with retry_after");
+    await sleep(300);
+    check(view(b2).get(conn(b1))?.n === 3 && view(l1).get(conn(b1))?.n === 3, "two back to back are accepted; peers hold the later one");
+
+    // Coalescing: 12 sockets on both wires each send 12 changes, a third leave. Every
+    // remaining socket must end with exactly the latest state of every remaining peer.
+    const crowd = [l1, b1, b2];
+    for (let i = 3; i < 12; i++) crowd.push(await sock(b.id, b.key, i % 2 ? "batch" : undefined));
+    for (const s of crowd) s.frames.splice(0, s.frames.length, s.frames.find((f) => f.type === "ready"));   // views restart below
+    const truth = new Map(), t0 = Date.now();
+    await Promise.all(crowd.map(async (s, i) => {
+      for (let k = 1; k <= 12; k++) {
+        await sleep(210 + Math.random() * 30);
+        s.ws.send(JSON.stringify({ type: "presence", state: { i, k } }));
+        truth.set(conn(s), k);
+      }
+    }));
+    const storm = Date.now() - t0;
+    const gone = crowd.filter((_, i) => i % 3 === 2), stay = crowd.filter((_, i) => i % 3 !== 2);
+    for (const s of gone) { s.ws.close(); truth.delete(conn(s)); }
+    // Late joiners learn of peers from ready; everyone else from frames. Compare what each can know.
+    const agrees = (s) => { const v = view(s); return stay.every((o) => o === s || v.get(conn(o))?.k === truth.get(conn(o))) && gone.every((o) => !v.has(conn(o))); };
+    check(await until(() => stay.every(agrees), 5000), "after a storm and departures, every socket on either wire holds each remaining peer's latest state and no departed peer");
+    const most = Math.max(...stay.filter((s) => pres(s).some((f) => f.peers)).map((s) => pres(s).length));
+    check(most <= storm / 100 + 8 && most < 11 * 12, `a batch socket got at most one presence frame per tick (${most} frames in ${storm} ms; one per change would be ${11 * 12})`);
+    check(!crowd.some((s) => s.frames.some((f) => f.error === "presence_rate")), "senders at 4 to 5/s are never rate limited");
+    for (const s of stay) s.ws.close();
+  }
+
   // --- Leave a room for the kill-switch phase ----------------------------------
   const k = acct("killswitch");
   const kr = await room(k);
@@ -308,7 +371,9 @@ if (phase === "main") {
 }
 
 if (phase === "low") {
-  // Telemetry collector stand-in: records what the cron would POST.
+  // Telemetry collector stand-in: records what the cron would POST. Another process
+  // on its port takes the Worker's POSTs without an error here, so look first.
+  check(await fetch("http://localhost:8799/").then(() => false, () => true), "port 8799 is free for the collector stand-in (if not, the export checks below fail)");
   const received = [];
   const stubServer = http.createServer((req, res) => {
     let b = ""; req.on("data", (d) => (b += d));
@@ -341,6 +406,50 @@ if (phase === "low") {
   check(body.error === "room_full", "the refusal names room_full");
   const info = (await owner(w, `/rooms/${j.id}`)).body;
   check(info.bytes <= 4096 && info.bytes > 4000, `getRoom reports stored bytes (${info.bytes})`);
+
+  // Presence budgets (this phase: 600 bytes and 2 frames per tick for the room): what does not fit waits for a later tick, latest state only, nothing lost.
+  {
+    const pb = await room(w), big = "x".repeat(250);
+    const [s1, s2, s3] = [await sock(pb.id, pb.key, "batch"), await sock(pb.id, pb.key, "batch"), await sock(pb.id, pb.key, "batch")];
+    await sleep(300);
+    s1.ws.send(JSON.stringify({ type: "presence", state: { a: 1, big } }));   // leading edge: goes out alone
+    s1.ws.send(JSON.stringify({ type: "presence", state: { a: 2, big } }));   // these two queue for the next tick,
+    s2.ws.send(JSON.stringify({ type: "presence", state: { b: 1, big } }));   // and the per-socket budget (200 B) holds one
+    const got = () => s3.frames.filter((f) => f.type === "presence" && f.peers.some((p) => p.state));
+    check(await until(() => got().some((f) => f.peers[0].state.a === 2) && got().some((f) => f.peers[0].state.b === 1), 3000) &&
+      got().every((f) => f.peers.length === 1), `over the byte budget, changes arrive one batch per tick, none lost (${got().length} frames)`);
+    for (const s of [s1, s2, s3]) s.ws.close();
+    await sleep(300);
+    const q1 = await sock(pb.id, pb.key), q2 = await sock(pb.id, pb.key), q3 = await sock(pb.id, pb.key);
+    await sleep(300);
+    q1.ws.send(JSON.stringify({ type: "presence", state: { a: 1 } }));
+    q1.ws.send(JSON.stringify({ type: "presence", state: { a: 2 } }));
+    q2.ws.send(JSON.stringify({ type: "presence", state: { b: 1 } }));
+    const seen = () => q3.frames.filter((f) => f.type === "presence" && f.peer.state);
+    check(await until(() => seen().some((f) => f.peer.state.a === 2) && seen().some((f) => f.peer.state.b === 1), 3000),
+      "legacy sockets under the frame budget still converge on the latest states");
+    for (const s of [q1, q2, q3]) s.ws.close();
+    await sleep(500);
+
+    // A backlog legacy sockets cannot drain (here: one change per tick, while a third
+    // connection comes and goes 30 times) is dropped, and they are told to reconnect.
+    const k1 = await sock(pb.id, pb.key), k2 = await sock(pb.id, pb.key);
+    for (let i = 0; i < 30 && !k1.ended(); i++) (await sock(pb.id, pb.key)).ws.close();
+    check(await until(() => k1.ended() === "resync" && k2.ended() === "resync", 3000),
+      `a legacy presence backlog past twice the socket limit ends legacy sockets with 'resync', which clients treat as reconnect (${k1.ended()}, ${k2.ended()})`);
+    k1.ws.close(); k2.ws.close();
+    await sleep(500);
+    const k3 = await sock(pb.id, pb.key);
+    check(k3.frames.find((f) => f.type === "ready").peers.length === 0, "after the resync a new socket's ready snapshot is right");
+    k3.ws.close();
+    // A batch socket is never closed for it: departures ride along in its batches.
+    const g1 = await sock(pb.id, pb.key, "batch");
+    let shut = false; g1.ws.addEventListener("close", () => (shut = true));
+    for (let i = 0; i < 30; i++) (await sock(pb.id, pb.key)).ws.close();
+    await sleep(500);
+    check(!shut, "a batch socket stays open through the same churn");
+    g1.ws.close();
+  }
 
   // Telemetry: counts reach metric_windows within ~10 s, closed vocabulary only.
   const p = await sock(j.id, j.key), q = await sock(j.id, j.key);

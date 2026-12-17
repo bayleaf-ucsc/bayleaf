@@ -18,7 +18,9 @@
 // Presence: pass y-protocols' awareness module as `awarenessProtocol` to get
 // `provider.awareness` for editor carets; the room relays its updates as opaque
 // base64 and never decodes them. Without it, `setPresence(json)` and the
-// "presence" event carry plain state. Either way at most 5 sends/s, trailing.
+// "presence" event carry plain state. Either way at most 4 sends/s, trailing.
+// The provider asks the room for batched presence (one frame per room tick with
+// every peer that changed) and still reads the older one-frame-per-change wire.
 //
 // Never drop an update from the outbox. Yjs needs each client's clock range to be
 // contiguous: peers park every later update from a client with a gap in
@@ -33,7 +35,7 @@
 
 const enc = (u8) => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); };
 const dec = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
-const PRESENCE_MS = 250;              // the room allows one presence frame per 200 ms
+const PRESENCE_MS = 250;              // the room allows 5 presence messages/s per connection
 
 export class BayLeafRoomProvider {
   constructor(Y, ydoc, { base = "https://bayleaf-rooms.dev", link, room, key, storage = globalThis.localStorage,
@@ -104,7 +106,7 @@ export class BayLeafRoomProvider {
         if (!r.ok) return this.retry(gen);                   // 429, 503: not an answer about us
         this.whoami = await r.json();
       }
-      const t = await fetch(`${this.base}/${this.room}/tickets`, { method: "POST", headers: auth, body: JSON.stringify({ after: this.lastSeq }) });
+      const t = await fetch(`${this.base}/${this.room}/tickets`, { method: "POST", headers: auth, body: JSON.stringify({ after: this.lastSeq, presence: "batch" }) });
       if (!live()) return;
       if (t.status === 401 || t.status === 404) return this.finish(t.status === 401 ? "revoked" : "deleted");
       if (!t.ok) return this.retry(gen);
@@ -158,7 +160,11 @@ export class BayLeafRoomProvider {
     } else if (f.type === "mode") {
       this.setStatus(f.mode === "read_only" ? "read_only" : "connected");
       this.resend();
-    } else if (f.type === "presence") {
+    } else if (f.type === "presence" && f.peers) {      // batch: everyone who changed or left this tick
+      for (const p of f.peers) if (p.conn !== this.conn) this.peer(p, true);
+      for (const conn of f.left ?? []) this.leave(conn, true);
+      this.emit("presence", this.peerList());
+    } else if (f.type === "presence") {                 // one peer per frame: a room older than batching
       this.peer(f.peer);
     } else if (f.type === "left") {
       this.leave(f.conn);
@@ -218,8 +224,10 @@ export class BayLeafRoomProvider {
       const ids = this.connClients.get(conn) ?? new Set();
       const seen = ({ added, updated }) => { for (const id of [...added, ...updated]) ids.add(id); };
       this.awareness.on("update", seen);
-      this.ap.applyAwarenessUpdate(this.awareness, dec(state), this);
-      this.awareness.off("update", seen);
+      // State is a peer's claim: one that is not an awareness update must not
+      // stop the rest of a batch from being applied.
+      try { this.ap.applyAwarenessUpdate(this.awareness, dec(state), this); } catch {}
+      finally { this.awareness.off("update", seen); }
       this.connClients.set(conn, ids);
     }
     if (!quiet) this.emit("presence", this.peerList());

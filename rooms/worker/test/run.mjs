@@ -12,7 +12,8 @@ const PERSIST = "/tmp/rooms-prod-state";
 const BASE_VARS = { ROOMS_ENABLED: "true", COMPACT_ENTRIES: "200", DEV_OWNER_TOKEN: "dev-owner" };
 const PHASES = [
   { name: "main", vars: {}, run: [["test/spike.mjs"], ["test/prod.mjs", "main"]] },
-  { name: "low", vars: { MAX_SOCKETS_PER_ROOM: "3", MAX_ROOM_BYTES: "4096", ROOMS_TELEMETRY_ENABLED: "true",
+  { name: "low", vars: { MAX_SOCKETS_PER_ROOM: "3", MAX_ROOM_BYTES: "4096", PRESENCE_TICK_BYTES: "600",
+      FANOUT_TICK_FRAMES: "2", ROOMS_TELEMETRY_ENABLED: "true",
       ROOMS_TELEMETRY_WRITE_SECRET: "local-test-writer-not-a-secret", ROOMS_TELEMETRY_URL: "http://localhost:8799/v1/metrics" },
     run: [["test/spike.mjs", "verify"], ["test/prod.mjs", "low"]] },
   { name: "off", vars: { ROOMS_ENABLED: "false" }, run: [["test/prod.mjs", "off"]] },
@@ -34,7 +35,12 @@ for (const p of PHASES) {
   for (const args of p.run) {
     try { execFileSync("node", args, { stdio: "inherit" }); } catch { failed++; }
   }
-  process.kill(-dev.pid);
+  // wrangler dev 4.123.0 sometimes exits on its own mid-phase ("Error inside
+  // ProxyWorker ... Network connection lost"; about 1 run in 5, see README.md).
+  // Killing its process group then fails (EPERM on macOS while it is exiting).
+  // Say so instead of dying here, and go on so the remaining phases still report.
+  try { process.kill(-dev.pid); }
+  catch (e) { console.log(`wrangler dev was already exiting on its own in phase ${p.name} (${e.code}): rerun the suite`); failed++; try { dev.kill(); } catch {} }
   await new Promise((r) => setTimeout(r, 1500));
 }
 console.log(failed ? `\n${failed} test file(s) failed` : "\nall phases passed");

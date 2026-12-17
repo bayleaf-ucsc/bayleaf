@@ -209,7 +209,11 @@ hold with this step, and F_V5 shows it is reachable. No code change is needed.
   diverge if the object update fails, letting participants act past a shortened
   expiry until the cron), `mode: read_only`, the content-free `mode` and `left`
   frames, ticket expiry, rate limits, quotas, the kill switch, the dev owner
-  shim, and anything about content, Yjs or telemetry.
+  shim, and anything about content, Yjs or telemetry. The presence relay
+  (issue #165: coalescing, batches, budgets) changes delivery, not authority,
+  and is not modelled either: the `Presence` op's scope and revalidation are
+  as before, and convergence on the latest state is a contract test
+  (`rooms/worker/test/prod.mjs`).
 - Room isolation (A2) follows mostly from architecture (one object and one
   `creds` table per room, routing by URL id). The model checks that no
   transition moves a credential between tables, not the Cloudflare routing.
