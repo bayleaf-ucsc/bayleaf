@@ -165,7 +165,7 @@ try {
     assert.match(roomEntry, /expire after 30 days by default[\s\S]*90 days ahead/);
     for (const phrase of ['Status: available', 'https://bayleaf-rooms.dev/client/y-bayleaf@1.js', 'rooms/worker/client/demo/editor.html',
       'effectively public: give it\n   only presence', 'operator can technically read', 'docs#tag/rooms',
-      // rooms:presence-batched (issue #165): the guide teaches the batch wire and names the older one
+      // rooms:whole-class-presence-holds (issue #165): the guide teaches the batch wire and names the older one
       '"presence": "batch"', 'for (const p of f.peers ?? [f.peer]) peers.set(p.conn, p)', 'if (f.type === "left") peers.delete(f.conn)', '{type:"left", conn}'])
       assert.ok(roomGuide.includes(phrase), phrase);
     const roomOperations = Object.entries(spec.paths).filter(([path]) => path.startsWith('/rooms')).flatMap(([, ops]) => Object.values(ops));
