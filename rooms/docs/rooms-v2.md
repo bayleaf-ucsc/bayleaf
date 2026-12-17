@@ -95,8 +95,10 @@ All requests: `Authorization: Bearer rk_...`.
 - `GET /{room}/log?after=<seq>&limit=500` → `{entries:[{seq, ts, cred, data}], head}`.
   Page until `entries` is empty.
 - `GET /{room}/export` → JSON lines of every retained entry.
-- `POST /{room}/tickets` `{"after": <seq>}` → `{url}`: a complete `wss://` URL
-  with a single-use 60-second ticket. Never put `rk_` in a URL.
+- `POST /{room}/tickets` `{"after": <seq>, "presence": "batch"}` → `{url}`: a
+  complete `wss://` URL with a single-use 60-second ticket. Never put `rk_` in a
+  URL. `presence` is optional and `"batch"` is its only value (see below); another
+  value is 400 `presence_option`.
 - `POST /{room}/redact` `{"seq": n}` (manage) → the entry keeps `seq`, `ts`, `cred`;
   `data` becomes `null` with `redacted: true`. Readers see the tombstone.
   Only for self-contained entries: if your entries depend on each other (CRDT
@@ -110,14 +112,16 @@ Every accepted append, including your own, arrives as an `entry` frame.
 
 ```js
 const { url } = await (await fetch(`${BASE}/${room}/tickets`, { method: "POST",
-  headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ after: lastSeq }) })).json();
+  headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ after: lastSeq, presence: "batch" }) })).json();
 const ws = new WebSocket(url);
 ws.onmessage = (m) => {
   const f = JSON.parse(m.data);
   if (f.type === "entry") apply(f.entry);      // {seq, ts, cred, data, redacted?}; dedupe by seq
   if (f.type === "ready") { live = true; me = f.conn; peers = new Map(f.peers.map((p) => [p.conn, p])); }
-  if (f.type === "presence") peers.set(f.peer.conn, f.peer);  // {conn, cred, state}: one peer changed or joined
-  if (f.type === "left") peers.delete(f.conn);
+  if (f.type === "presence") {                 // a batch: everyone who changed or left since the last one
+    for (const p of f.peers) peers.set(p.conn, p);             // {conn, cred, state}: changed or joined
+    for (const conn of f.left) peers.delete(conn);
+  }
   if (f.type === "ack") settle(f.idem, f.seq);
   if (f.type === "error") retryOrFail(f.idem, f.status, f.retry_after);  // 400, 409 read_only, 413, 429
   if (f.type === "end") onEnd(f.reason);       // revoked | deleted | expired: stop; otherwise reconnect
@@ -130,12 +134,33 @@ ws.onopen = () => {                           // sending while CONNECTING throws
 
 Presence is ephemeral and never stored. `ready` carries a snapshot of everyone else
 (`peers`, including those who have sent no state yet: `state: null`) and your own
-`conn`; after that you get one frame per change, never an echo of your own. A room
+`conn`. After that the room sends at most one presence frame per 100 ms tick:
+`{"type":"presence","peers":[{conn, cred, state}, ...],"left":[conn, ...]}`, with
+every peer that joined or changed and every connection that left since the last
+one, both arrays always present, never your own change. A room
 used only for presence, with an empty log, is fine: live signals such as cursors,
 hands up or "ready" need nothing stored. Each peer's `cred` is stamped by the
 server, so an app can trust it where `state` is only a claim: e.g. follow slide
 changes only from the credential labelled `projector`. `state` is any JSON up to 1 KiB, at most 5 updates/s per
-connection (429 `presence_rate` otherwise): send the latest state, not every change.
+connection on average, two may arrive back to back (429 `presence_rate` with
+`retry_after` otherwise): send the latest state, not every change.
+
+**Presence is latest-state, not a stream.** Between batches the room keeps only
+each connection's newest state. Anything that must not be missed belongs in the
+log. A batch also has a byte budget, shared by the room (512 KiB per tick divided
+by its sockets), so keep state small: in a large room what does not fit waits for
+a later batch, oldest waiting first, newest state only. With cursor-sized states
+(under 100 bytes) every change arrives within a tick up to about 100 sockets; at
+200 sockets each peer is refreshed about every 0.6 s when all move at once.
+States near 1 KiB take about 2 s per peer at 100 sockets and 10 s at 200. The
+last state before a pause always arrives.
+
+**Older wire.** A ticket minted without `"presence":"batch"` gets the frames every
+client used before December 2026: `{"type":"presence","peer":{conn, cred, state}}`
+for one change and `{"type":"left","conn"}` for one departure. They still work and
+are still latest-state, but each change is its own frame, so the room paces them
+under a frame budget: a full room in a storm refreshes each peer every few
+seconds. New code should ask for batches.
 
 Reconnect with a new ticket and the highest `seq` applied, using bounded backoff.
 An open socket does not keep a room alive.

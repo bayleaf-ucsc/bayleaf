@@ -55,6 +55,12 @@ anywhere Rooms are described, as with Inboxes.
   Telemetry, when switched on, uses only the closed vocabulary in DESIGN.md.
 - **Presence is relayed, never stored.** Keep it in memory and out of SQLite,
   D1, exports and telemetry attributes.
+- **Presence fan-out is one frame per socket per tick, never one per change**
+  (DESIGN.md, "Presence relay"; issue #165). One frame per change is N² frames
+  and got a full room closed by the runtime (`1013`). Presence is latest-state:
+  queue it with `relay()`, never `broadcast()` it. Sockets that did not ask for
+  batches keep the first wire format, under the room's frame budget; do not
+  remove it or change either frame shape without a new opt-in.
 - **Single destroy path:** `destroy(reason)` marks the D1 row `destroying`, sends
   `end` to sockets, runs `deleteAll`, then deletes the D1 row. Expiry (Durable
   Object alarm), owner delete, retirement and the cron backstop all call it.
@@ -80,12 +86,14 @@ npm install
 npm test                    # contract suite (Miniflare, real Durable Objects and SQLite)
 node test/browser.mjs       # browser proof of the Yjs provider (playwright-core)
 node test/fanout.mjs        # local fan-out measurement; not deployed evidence
+ROOMS_LOCAL=1 node test/prod-fanout.mjs presence   # the production load phases against npm run dev; SOCKETS=n to sweep
 npm run dev                 # wrangler dev --local
 ```
 
 API facade tests live under `api/` (see `api/AGENTS.md`); run them with the
 Worker suite whenever the RPC shape changes. Run an adversarial review separate
-from the contract tests before rollout, as Inboxes did.
+from the contract tests before rollout, as Inboxes did. Never run
+`prod-fanout.mjs` against production without Adam: it is load on a live service.
 
 `compatibility_date` is `2026-08-01`, so `deleteAll()` also deletes the alarm
 (Cloudflare changed this for dates from `2026-02-24`); keep it at or after that.

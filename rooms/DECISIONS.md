@@ -59,6 +59,29 @@ Provisional decisions from the AX playtests in `ax/`. Each cites its evidence.
     record. This is the mechanism behind run 05's wishes. Deferred as policy until
     a second app asks: `not_before`, `rotate`, per-credential socket caps,
     send-only subscriptions. (Adam, 2026-11-11.)
+15. **Presence is latest-state, batched per tick, and the old wire stays**
+    (issue #165). One frame per change to every peer cost N² frames and got a
+    full room shed by the runtime inside the published limits. The room now
+    coalesces each connection's latest state and sends one batch per socket per
+    100 ms tick, under a room-wide byte budget. Choices and reasons:
+    - *Opt in at the ticket (`"presence":"batch"`), legacy frames otherwise.*
+      Apps written from the first month's docs are static pages nobody will
+      redeploy. A new frame shape under the old type would throw in their
+      handlers; a new type would leave them silently stale. Legacy sockets keep
+      their wire under a frame budget, so they degrade under a storm instead of
+      breaking on deploy, and they can no longer sink the room for others.
+    - *`y-bayleaf` stays `@1`.* The major names the provider's JavaScript
+      interface, which did not change. Pages importing `@1` get batches within
+      the one-hour cache window, with no edit.
+    - *Limits stay at 200 sockets and 5/s.* Lowering them would have made the
+      published numbers true by making the service smaller; batching makes them
+      true as written. They are env vars if production disagrees.
+    - *A byte budget instead of a bigger promise.* 200 peers at 1 KiB is 200 KB
+      per frame per socket. Relaying is not arbitrating, but it is also not
+      unbounded: the room thins to latest state, round-robin, and says so.
+    - *No fan-in subscription yet* (item 14 stands): batching removed its
+      evidence. (Agent decision under Adam's delegation, 2026-12-17; local
+      evidence only until the production rerun in QUALIFICATION.md.)
 6. **Pre-issued credentials (#159 decision 2, option A) suffice** for the class
    workloads tested. Bulk issue and freeze-to-read-only are in; runtime
    issuance is out.

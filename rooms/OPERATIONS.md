@@ -37,6 +37,11 @@ Inspect remote migration ledgers first and apply only pending migrations, in ord
 4. **API migrations** (the `room_retirements` ledger).
 5. **API** with the `ROOMS` binding (see `api/AGENTS.md`).
 
+A Worker deploy closes every open room socket; clients reconnect with a new
+ticket. Clients built before presence batching (issue #165) keep working without
+a change: they get the first wire format, paced. Pages that import
+`y-bayleaf@1.js` pick up the batching provider within its one-hour cache.
+
 The Worker must be live before any API deploy that includes the `ROOMS` binding.
 After deploying, expect old and new versions to serve together for tens of
 seconds; confirm surprising results with repeated requests before debugging.
@@ -104,3 +109,11 @@ is no production restore route; adding one is a material change.
   cap. Read `/rooms/limits` before raising anything; never raise limits to make a
   test pass.
 - Rows stuck in `destroying` are retried by the 15-minute cron, at most 20 a run.
+- Sockets closed with `1013`: the runtime shed the room for sending too much.
+  Lower `FANOUT_TICK_FRAMES` or `PRESENCE_TICK_BYTES`, or lengthen
+  `PRESENCE_TICK_MS` (DESIGN.md, "Presence relay"), then rerun the presence phase
+  in QUALIFICATION.md. If 1,000 inbound presence messages/s is itself too much,
+  lower `MAX_PRESENCE_PER_SECOND`; `/rooms/limits` then reports the new rate.
+- Presence feels slow in a big room: that is the byte or frame budget thinning to
+  latest state. Check whether the app sends large states or still uses the first
+  wire format before raising a budget.

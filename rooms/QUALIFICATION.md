@@ -2,9 +2,13 @@
 
 Status as of **2026-11-12**: deployed and open to campus (Worker `4f3ad454`);
 evidence under "Launch evidence" and "Post-launch qualification" below. **Known
-defect:** presence at the published limits gets a room shed by the runtime (see
-the fan-out results); batched presence is the proposed fix, a wire-format change
-not yet designed. Still pending: the live retirement (armed, fires at the
+defect in the deployed Worker:** presence at the published limits gets a room shed
+by the runtime (see the fan-out results). The fix, batched latest-state presence
+(issue #165; DESIGN.md, "Presence relay"), is written and passes locally
+([evidence/presence-batching.md](evidence/presence-batching.md)) but is **not
+deployed and not qualified in production**: local workerd never sheds a room, so
+only the rerun under "Presence at the published limits" below can close the
+defect. Still pending: the live retirement (armed, fires at the
 2026-11-13 08:17 UTC retention run), the phone-on-another-network and dashboard
 checks, and the fresh-session discovery playtests. Contract: [DESIGN.md](DESIGN.md). Deployment and recovery:
 [OPERATIONS.md](OPERATIONS.md). Exposure decisions: DECISIONS.md item 13 (Adam,
@@ -78,6 +82,40 @@ production, with synthetic rooms and the operator's key:
       deck in DECISIONS.md) to price fan-in rooms.
 - [x] Record cost per room-hour; adjust limits only by DESIGN.md change.
 - [x] Delete every synthetic room and confirm 404.
+
+### Presence at the published limits (issue #165)
+
+Acceptance for the presence relay. Run only with Adam, after the Worker with the
+relay is deployed (`npx wrangler deploy` from `rooms/worker/`, no migration; then
+`npm run deploy` from `api/` to publish the guide). It is load on the live
+service, in synthetic rooms the script deletes.
+
+```bash
+cd rooms/worker
+set -a; . ~/.tokens/bayleaf-api; set +a
+node test/prod-fanout.mjs presence                      # 1. acceptance: 200 sockets, all at 5/s, batches
+PRES_MODE=legacy node test/prod-fanout.mjs presence     # 2. the same storm on the first wire format
+PRES_BYTES=900 node test/prod-fanout.mjs presence       # 3. states near 1 KiB: the byte budget
+node test/prod-fanout.mjs appends audience coedit       # 4. the workloads that passed on 2026-11-12
+PRES_MODE=legacy node test/prod-fanout.mjs audience     # 5. the audience deck as already-deployed apps run it
+```
+
+- [ ] Run 1: no socket closed (`closed` line absent, `still open 200`), about 10
+      frames/s per socket, age of a delivered state p99 under 1 s, gap between
+      refreshes of one peer near 0.6 s. A `1013` here means the defect stands.
+- [ ] Runs 2 and 3: no socket closed. Delivery is thinned by design (run 2 about
+      3.5 s between refreshes of a peer, run 3 about 10 s); record what was seen.
+- [ ] Run 4: appends 0 sockets short and p99 near the 138 ms of 2026-11-12;
+      audience and coedit p99 no worse than then (140 and 148 ms) beyond the
+      100 ms tick.
+- [ ] Run 5: every tap delivered; record the projector p99 (the deck's burst
+      was 185 ms before; legacy frames are now paced).
+- [ ] If run 1 sheds, see OPERATIONS.md, "Troubleshooting", change one env var,
+      redeploy, rerun, and record each attempt.
+- [ ] Record the Worker version, the five outputs and Durable Object billing
+      analytics (`scriptThrewException`, CPU) in `evidence/presence-batching.md`
+      under "Production rerun", update the status line at the top of this file,
+      and close #165 only if run 1 passes.
 
 ### Browser proof against production
 

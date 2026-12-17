@@ -45,14 +45,96 @@ As in `rooms-v2.md`, plus:
 - A socket ends when its credential expires, not only on revoke: the Durable
   Object alarm is set to the earlier of `expires_at` and the earliest live
   credential expiry, and on firing sends `end` `expired` to those sockets.
-  Every broadcast also ends the sockets of revoked or expired credentials
-  before sending, in case the alarm lags. It finds them by querying the stale
-  credentials and their socket tags, never by reading every socket's
-  attachment: a per-socket sweep on each frame made presence fan-out O(N²)
-  and got a 200-socket room shed by the runtime (`1013`) on 2026-11-12.
+  Every broadcast and every presence flush also ends the sockets of revoked or
+  expired credentials before sending, in case the alarm lags. It finds them by
+  querying the stale credentials and their socket tags, never by reading every
+  socket's attachment.
 - The provider stores `{room, key, base}` together under one page-stable
   `storageKey`, so a page reloaded without a fragment finds its link, and a
   stored key is always read back with the room and base it was issued for.
+
+## Presence relay (issue #165; DECISIONS.md item 15)
+
+Presence is relayed latest-state, never as a stream of every change. Sending one
+frame per change to every other socket costs N² frames: at the published limits
+(200 sockets, 5/s each) that is about 200,000 frames/s against the 16,000 to
+20,000 a Durable Object sustained in production, and the runtime closed every
+socket with `1013` (2026-11-12, `evidence/launch.md`). The relay now costs N
+frames per tick.
+
+**Queue.** A presence message is validated (scope, 1 KiB, rate), written to the
+socket attachment (so `ready` snapshots stay right after hibernation) and put in
+an in-memory queue keyed by `conn`. A later change from the same `conn` replaces
+the queued one and keeps its place. A join queues `state: null`; a close queues
+a departure, replacing any queued state. The queue is memory only: presence is
+relayed, never stored.
+
+**Tick.** The queue is flushed at most once per `PRESENCE_TICK_MS` (100 ms). The
+edge is leading: a change in a quiet room goes out at once, and the timer runs
+only while something is queued, so an idle room still hibernates. Each flush
+ends stale-credential sockets once, then sends each socket at most one batch.
+
+**Batch frame.** `{"type":"presence","peers":[{conn,cred,state},...],"left":[conn,...]}`.
+Both arrays are always present. A socket never receives its own change. A socket
+asks for batches when it mints its ticket: `POST /{room}/tickets`
+`{"after":n,"presence":"batch"}` (any other value is 400 `presence_option`); the
+ticket URL then carries `&presence=batch` and the socket is tagged at accept.
+
+**Byte budget.** Frames now scale with N, bytes still scale with N². Each flush
+spends at most `PRESENCE_TICK_BYTES` (512 KiB) across the room, so a batch
+carries at most `PRESENCE_TICK_BYTES / batch sockets` bytes of peer entries
+(always at least one entry). What does not fit stays queued, oldest first, still
+coalescing. Worst case presence egress is therefore about 5 MiB/s per room
+whatever N is. The effect on delivery, with every socket sending at 5/s:
+
+| Sockets | Budget per batch | Cursor-sized states (under 100 B) | States near 1 KiB |
+|---|---|---|---|
+| 30 | 17 KiB | every change, within one tick | every change, within one tick |
+| 100 | 5.2 KiB | every change, within one tick | each peer refreshed about every 2 s |
+| 200 | 2.6 KiB | each peer refreshed about every 0.6 s | each peer refreshed about every 10 s |
+
+The bound on staleness is (queued bytes / budget per batch) ticks. A delivered
+state is always the sender's latest, and the last state before a pause always
+arrives. The audience deck (150 phones, a tap every 5 s) never reaches the budget.
+
+**Legacy frames.** A socket that did not ask for batches (every client written
+before this change) keeps the original wire: `{"type":"presence","peer":{...}}`
+and `{"type":"left","conn"}`, one frame per change, never its own. They are fed
+from a second queue by the same tick, under the room's frame budget:
+`FANOUT_TICK_FRAMES` (1,200 per tick, 12,000 frames/s, inside what production
+carried cleanly). Entry frames are never delayed and are counted first, then
+this tick's batches; legacy sockets share what is left, never less than one
+change per tick. So legacy presence is thinned before the room can be shed. The
+workloads that passed before still fit: the audience deck (150 legacy phones) has
+room for 7 changes per tick, 70/s, against 30/s steady and 75/s in its burst. A
+full room of legacy sockets in a storm sees each peer refreshed every 3 s or so,
+slower still while appends run at the limit. Legacy frames stay for as long as
+apps written from the first month's docs may be in use; the docs teach batches
+only.
+
+**Rate.** `MAX_PRESENCE_PER_SECOND` (5) per connection, as a virtual-schedule
+limiter kept in the attachment: two messages may arrive back to back, the
+average holds. The earlier fixed 200 ms gap refused honest 5/s senders whenever
+the network bunched their messages; coalescing makes a burst of two harmless.
+
+**The whole room at the limits**, in frames/s out: entries 50 × 200 = 10,000 and
+batches 200 × 10 = 2,000, which together are the frame budget; legacy presence
+only adds its one change per tick on top (at most 2,000 more, in a room where
+legacy sockets replace batch ones). Inbound, 200 × 5 = 1,000 presence messages/s; the
+most production has carried is 250/s, so the production rerun in
+`QUALIFICATION.md` is the acceptance test, and `MAX_PRESENCE_PER_SECOND`,
+`PRESENCE_TICK_MS`, `PRESENCE_TICK_BYTES` and `FANOUT_TICK_FRAMES` are env vars
+so the operator can move them without a code change.
+
+**Provider.** `y-bayleaf` keeps the `@1` major: its JavaScript interface is
+unchanged. It asks for batches and reads both wire forms, so a new provider
+works against an old Worker version during a deploy and a cached old provider
+gets legacy frames from the new Worker.
+
+**Not done:** send-only (fan-in) subscriptions stay deferred (DECISIONS.md item
+14). Batching removes the frame cost that motivated them; the remaining cost is
+bytes a phone receives and ignores, which the budget bounds. The ticket's
+`presence` option is where a `"none"` value would go if a second app asks.
 
 ## Owner RPC: `class RoomManagement extends WorkerEntrypoint`
 
@@ -122,8 +204,12 @@ destroys index rows past expiry or stuck in `destroying`, at most 20 per run.
 `MAX_ROOM_BYTES=10485760` (sum of stored entry bytes; yjs counts post-compaction
 size; an over-cap append returns 507 `room_full`), `MAX_SOCKETS_PER_ROOM=200`
 (the next upgrade gets 429 `room_busy`), `MAX_APPENDS_PER_SECOND=50` (per room,
-in-memory token bucket; 429 with `retry_after`), presence 1 KiB and 5/s per
+in-memory token bucket; 429 with `retry_after`), presence 1 KiB (fixed: it
+shares the 2 KiB socket attachment) and `MAX_PRESENCE_PER_SECOND=5` per
 connection, `DEFAULT_LIFE_DAYS=30`, `MAX_LIFE_DAYS=90`, `COMPACT_ENTRIES=500`.
+Relay tuning, not participant limits, so not in `getLimits`:
+`PRESENCE_TICK_MS=100`, `PRESENCE_TICK_BYTES=524288`,
+`FANOUT_TICK_FRAMES=1200` (see "Presence relay").
 
 ## Retirement (account deletion)
 
@@ -153,6 +239,10 @@ owners, IPs, paths, content or presence state.
 | `room.connections` | `1` | `outcome` opened\|auth_failed\|room_busy |
 | `room.presence` | `1` | `outcome` relayed\|rate_limited\|too_large |
 | `room.fanout.frames` | `1` | `kind` entry\|presence (frames sent: the cost signal) |
+
+`room.presence` `relayed` counts presence messages accepted, and
+`room.fanout.frames` `presence` counts frames sent (batches and legacy frames
+alike), so their ratio shows coalescing. The vocabulary is unchanged.
 
 Counting is best-effort. A Durable Object keeps counters in memory and adds them
 to `metric_windows` at most every 10 s and when it hibernates or is destroyed;

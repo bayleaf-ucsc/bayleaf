@@ -64,6 +64,13 @@
     "MAX_ROOM_BYTES": "10485760",
     "MAX_SOCKETS_PER_ROOM": "200",
     "MAX_APPENDS_PER_SECOND": "50",
+    "MAX_PRESENCE_PER_SECOND": "5",
+    // Presence relay tuning (DESIGN.md, "Presence relay"): tick length, presence
+    // bytes per tick across the room's batch sockets, and the room's frame budget
+    // per tick (entries first, then batches, then legacy presence frames).
+    "PRESENCE_TICK_MS": "100",
+    "PRESENCE_TICK_BYTES": "524288",
+    "FANOUT_TICK_FRAMES": "1200",
     "DEFAULT_LIFE_DAYS": "30",
     "MAX_LIFE_DAYS": "90",
     "COMPACT_ENTRIES": "500"

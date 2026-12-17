@@ -24,6 +24,9 @@ const DEFAULTS = {
   MAX_ENTRY_BYTES_JSON: 65536, MAX_ENTRY_BYTES_YJS: 1048576,     // DECISIONS.md item 8
   MAX_ROOM_BYTES: 10485760, MAX_SOCKETS_PER_ROOM: 200, MAX_APPENDS_PER_SECOND: 50,
   DEFAULT_LIFE_DAYS: 30, MAX_LIFE_DAYS: 90, COMPACT_ENTRIES: 500,
+  // Presence relay (DESIGN.md, "Presence relay"): the rate is a participant limit;
+  // the tick and the two per-tick budgets tune fan-out and are not in getLimits.
+  MAX_PRESENCE_PER_SECOND: 5, PRESENCE_TICK_MS: 100, PRESENCE_TICK_BYTES: 524288, FANOUT_TICK_FRAMES: 1200,
 };
 const limits = (env) => Object.fromEntries(Object.entries(DEFAULTS).map(([k, d]) => {
   const v = Number(env[k]);
@@ -39,7 +42,7 @@ const IDEM_MS = DAY;                  // idempotency keys are honored for 24 hou
 // In yjs rooms it is an opaque base64 y-protocols Awareness update. Measured in
 // UTF-8 bytes of its JSON; the other half of the cap is headroom for conn, cred, pts.
 const MAX_PRESENCE = 1024;
-const PRESENCE_MS = 200;              // at most 5/s per connection
+const BATCH = "presence:batch";       // socket tag: this socket asked for batch frames (never a credential id)
 
 const ROOM_ID = /^r_[A-Za-z0-9_-]{16}$/;
 const CRED_ID = /^c_[A-Za-z0-9_-]{12}$/;
@@ -235,7 +238,7 @@ const rpc = {
     return { rooms_used: n, max_rooms: L.MAX_ROOMS_PER_OWNER, max_credentials_per_room: L.MAX_CREDENTIALS_PER_ROOM,
       max_entry_bytes: { json: L.MAX_ENTRY_BYTES_JSON, yjs: L.MAX_ENTRY_BYTES_YJS }, max_room_bytes: L.MAX_ROOM_BYTES,
       max_sockets_per_room: L.MAX_SOCKETS_PER_ROOM, max_appends_per_second: L.MAX_APPENDS_PER_SECOND,
-      presence: { max_bytes: MAX_PRESENCE, per_second: 1000 / PRESENCE_MS },
+      presence: { max_bytes: MAX_PRESENCE, per_second: L.MAX_PRESENCE_PER_SECOND },
       default_life_days: L.DEFAULT_LIFE_DAYS, max_life_days: L.MAX_LIFE_DAYS };
   },
 
@@ -457,6 +460,14 @@ export class Room extends DurableObject {
     this.L = limits(env);
     this.metrics = new Counter(env);
     this.flushAt = null;
+    // Presence relay queues, conn → {ws, part, bytes}: one for batch sockets, one for
+    // legacy sockets. Memory only: presence is relayed, never stored.
+    this.batchQ = new Map();
+    this.legacyQ = new Map();
+    this.presenceTimer = null;
+    this.presenceAt = 0;
+    this.sentAt = 0;                      // broadcast (entry, mode) frames sent in the current tick-long
+    this.sent = 0;                        // window, which legacy presence frames must leave room for
     this.schema();
   }
 
@@ -575,6 +586,10 @@ export class Room extends DurableObject {
   // Called only through destroyRoom(), after the D1 row is marked destroying.
   async teardown(reason) {
     this.destroying = true;               // handlers resuming from an await must not write (see current)
+    clearTimeout(this.presenceTimer);
+    this.presenceTimer = null;
+    this.batchQ.clear();
+    this.legacyQ.clear();
     if (this.exists) {
       this.count("room.lifecycle", { codec: this.codec, outcome: reason });
       for (const ws of this.ctx.getWebSockets()) this.end(ws, reason === "retired" ? "deleted" : reason);
@@ -677,11 +692,13 @@ export class Room extends DurableObject {
 
     if (path === "/tickets" && req.method === "POST") {
       const body = await req.json().catch(() => ({}));
+      // Absent: legacy presence frames, one per change, for clients older than batching.
+      if (body.presence !== undefined && body.presence !== "batch") return fail(400, "presence_option", { allowed: ["batch"] });
       if (!(cred = this.current(cred.id))) return this.stale();
       const ticket = randomId("t_");
       this.sql.exec("DELETE FROM tickets WHERE exp < ?", Date.now());
       this.sql.exec("INSERT INTO tickets VALUES (?, ?, ?, ?)", ticket, cred.id, Number(body.after ?? 0), Date.now() + TICKET_MS);
-      return json({ url: `${url.origin.replace(/^http/, "ws")}/${this.meta("room_id")}/live?ticket=${ticket}` });
+      return json({ url: `${url.origin.replace(/^http/, "ws")}/${this.meta("room_id")}/live?ticket=${ticket}${body.presence ? "&presence=batch" : ""}` });
     }
 
     if (path === "/export" && req.method === "GET") {
@@ -860,7 +877,7 @@ export class Room extends DurableObject {
     const [client, server] = Object.values(pair);
     const peers = this.peers();                         // snapshot before this socket joins
     const conn = randomId("k_", 6);
-    this.ctx.acceptWebSocket(server, [cred.id]);
+    this.ctx.acceptWebSocket(server, url.searchParams.get("presence") === "batch" ? [cred.id, BATCH] : [cred.id]);
     server.serializeAttachment({ cred_id: cred.id, cred: cred.label, conn, state: null, pts: 0 });
     let sent = 0;
     for (let after = t.after; ; ) {
@@ -873,7 +890,7 @@ export class Room extends DurableObject {
     if (sent) this.count("room.fanout.frames", { kind: "entry" }, sent);
     this.count("room.connections", { outcome: "opened" });
     server.send(JSON.stringify({ type: "ready", head: this.head, mode: this.mode, conn, peers }));
-    this.broadcast({ type: "presence", peer: { conn, cred: cred.label, state: null } }, server);
+    this.relay(conn, server, JSON.stringify({ conn, cred: cred.label, state: null }));
     if (cred.expires_at) await this.schedule();         // end it even if it never speaks again
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -895,20 +912,25 @@ export class Room extends DurableObject {
       ws.send(JSON.stringify(r.error ? { type: "error", idem: msg.idem, status: r.status, error: r.error,
         ...(r.retry_after ? { retry_after: r.retry_after } : {}) } : { type: "ack", idem: msg.idem, seq: r.seq }));
     } else if (msg.type === "presence") {
-      // Delta fan-out: one frame per change, to the others only. Never stored.
+      // Latest state per connection, relayed on the room tick. Never stored.
       const state = msg.state ?? null, now = Date.now();
       const tooLarge = () => {
         this.count("room.presence", { outcome: "too_large" });
         return ws.send(JSON.stringify({ type: "error", status: 413, error: "presence_too_large" }));
       };
       if (utf8(JSON.stringify(state)) > MAX_PRESENCE) return tooLarge();
-      if (now - a.pts < PRESENCE_MS) {
+      // Virtual schedule: `pts` is when the next message is due. One interval of
+      // slack lets two arrive back to back (the network bunches honest senders)
+      // while the average holds.
+      const every = 1000 / this.L.MAX_PRESENCE_PER_SECOND, due = Math.max(a.pts, now);
+      if (due - now > every) {
         this.count("room.presence", { outcome: "rate_limited" });
-        return ws.send(JSON.stringify({ type: "error", status: 429, error: "presence_rate", retry_after: PRESENCE_MS / 1000 }));
+        return ws.send(JSON.stringify({ type: "error", status: 429, error: "presence_rate",
+          retry_after: Math.max(0.01, Math.ceil((due - now - every) / 10) / 100) }));
       }
-      try { ws.serializeAttachment({ ...a, state, pts: now }); } catch { return tooLarge(); }
+      try { ws.serializeAttachment({ ...a, state, pts: due + every }); } catch { return tooLarge(); }
       this.count("room.presence", { outcome: "relayed" });
-      this.broadcast({ type: "presence", peer: { conn: a.conn, cred: a.cred, state } }, ws);
+      this.relay(a.conn, ws, JSON.stringify({ conn: a.conn, cred: a.cred, state }));
     }
   }
 
@@ -922,7 +944,77 @@ export class Room extends DurableObject {
 
   left(ws) {
     const conn = ws.deserializeAttachment()?.conn;
-    if (conn) this.broadcast({ type: "left", conn }, ws);
+    if (conn) this.relay(conn, ws, null);
+  }
+
+  // --- Presence relay (DESIGN.md, "Presence relay") ---------------------------
+  // One frame per change to every other socket is N² frames, which got a full
+  // room shed by the runtime (1013). Instead: keep each connection's latest
+  // change and send every socket at most one frame per tick.
+
+  // `part` is the peer as JSON text, or null when the connection left. Setting
+  // an existing key keeps its place in the Map, so the queue stays oldest first
+  // while each entry holds only the latest state.
+  relay(conn, ws, part) {
+    const e = { ws, part, bytes: part ? utf8(part) : conn.length + 3 };
+    this.batchQ.set(conn, e);
+    this.legacyQ.set(conn, e);
+    if (this.presenceTimer) return;
+    // Leading edge: a change in a quiet room goes out now. The timer runs only
+    // while something is queued, so an idle room can still hibernate.
+    const wait = this.presenceAt + this.L.PRESENCE_TICK_MS - Date.now();
+    if (wait <= 0) this.flushPresence();
+    else this.presenceTimer = setTimeout(() => this.flushPresence(), wait);
+  }
+
+  flushPresence() {
+    this.presenceTimer = null;
+    this.presenceAt = Date.now();
+    try {
+      const ended = this.endStale(), asked = new Set(this.ctx.getWebSockets(BATCH)), batch = [], legacy = [];
+      for (const ws of this.ctx.getWebSockets()) if (!ended.has(ws)) (asked.has(ws) ? batch : legacy).push(ws);
+      let frames = 0;
+
+      // Batch sockets: one frame each, the same text for all but the peers named in
+      // it, who get it without their own entry. The byte budget is the room's, split
+      // across its batch sockets; what does not fit waits, oldest first.
+      if (!batch.length) this.batchQ.clear();
+      else if (this.batchQ.size) {
+        const budget = this.L.PRESENCE_TICK_BYTES / batch.length, parts = [], own = new Map(), left = [];
+        let bytes = 0;
+        for (const [conn, e] of this.batchQ) {
+          if (bytes && bytes + e.bytes > budget) break;       // always at least one
+          bytes += e.bytes;
+          this.batchQ.delete(conn);
+          if (e.part) { own.set(e.ws, parts.length); parts.push(e.part); } else left.push(conn);
+        }
+        const frame = (ps) => `{"type":"presence","peers":[${ps.join(",")}],"left":${JSON.stringify(left)}}`;
+        const shared = frame(parts);
+        for (const ws of batch) {
+          const i = own.get(ws);
+          if (i !== undefined && parts.length === 1 && !left.length) continue;   // nothing but its own change
+          try { ws.send(i === undefined ? shared : frame(parts.filter((_, j) => j !== i))); frames++; } catch {}
+        }
+      }
+
+      // Legacy sockets: the original wire, one frame per change. They get what is
+      // left of the room's frame budget for this tick after entries and batches
+      // (never less than one change), so they are thinned before the room is shed.
+      if (!legacy.length) this.legacyQ.clear();
+      else {
+        const spent = frames + (this.presenceAt - this.sentAt < this.L.PRESENCE_TICK_MS ? this.sent : 0);
+        let n = Math.max(1, Math.floor((this.L.FANOUT_TICK_FRAMES - spent) / legacy.length));
+        for (const [conn, e] of this.legacyQ) {
+          if (!n--) break;
+          this.legacyQ.delete(conn);
+          const s = e.part ? `{"type":"presence","peer":${e.part}}` : JSON.stringify({ type: "left", conn });
+          for (const ws of legacy) if (ws !== e.ws) { try { ws.send(s); frames++; } catch {} }
+        }
+      }
+      if (frames) this.count("room.fanout.frames", { kind: "presence" }, frames);
+    } catch {}
+    if (this.batchQ.size || this.legacyQ.size)
+      this.presenceTimer = setTimeout(() => this.flushPresence(), this.L.PRESENCE_TICK_MS);
   }
 
   peers() {
@@ -939,16 +1031,16 @@ export class Room extends DurableObject {
     let n = 0;
     const ended = this.endStale();
     for (const ws of this.ctx.getWebSockets()) if (ws !== except && !ended.has(ws)) { try { ws.send(s); n++; } catch {} }
-    const kind = frame.type === "entry" ? "entry" : frame.type === "presence" || frame.type === "left" ? "presence" : null;
-    if (kind && n) this.count("room.fanout.frames", { kind }, n);
+    if (frame.type === "entry" && n) this.count("room.fanout.frames", { kind: "entry" }, n);
+    const now = Date.now();
+    if (now - this.sentAt >= this.L.PRESENCE_TICK_MS) { this.sentAt = now; this.sent = 0; }
+    this.sent += n;
   }
 
-  // Ends sockets whose credential was revoked or has expired; returns the rest.
-  // One lookup per credential, not per socket.
   // Ends the sockets of revoked or expired credentials; returns the sockets ended.
   // Sockets are tagged with their credential id, so this reads at most
   // MAX_CREDENTIALS_PER_ROOM rows and never deserializes an attachment: it runs
-  // on every broadcast, and a per-socket sweep made presence fan-out O(N²).
+  // on every broadcast and every presence flush.
   endStale() {
     const ended = new Set();
     for (const { id, revoked } of this.sql.exec(`SELECT id, revoked FROM creds

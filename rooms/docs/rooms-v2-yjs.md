@@ -46,7 +46,7 @@ const provider = new BayLeafRoomProvider(Y, ydoc, {   // pass your Y module: one
 });
 provider.on("status", ({ status }) => {});   // "connecting" | "connected" | "read_only" | "diverged" | "ended"
 provider.on("synced", () => {});             // catch-up complete
-provider.awareness;                          // y-protocols Awareness: cursors and names; relayed opaquely as presence, never stored
+provider.awareness;                          // y-protocols Awareness: cursors and names; relayed opaquely as presence (batched, latest state), never stored
 provider.whoami;                             // {scopes, cred_label, room_label, expires_at}
 provider.can("append");                      // false until whoami arrives, and for links without the scope
 provider.forget();                           // remove stored link from this device
