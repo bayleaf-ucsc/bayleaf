@@ -148,9 +148,11 @@ jobs:
           Check a saved copy of the page against the public record:
 
           \`\`\`bash
-          gh attestation verify pouch.html --repo $GITHUB_REPOSITORY \\
+          gh attestation verify pouch.html --repo $GITHUB_REPOSITORY --deny-self-hosted-runners \\
             --cert-identity https://github.com/$GITHUB_REPOSITORY/.github/workflows/pouch-release.yml@refs/tags/$TAG
           \`\`\`
+
+          That command does not check that the tag's commit is on \`main\`, which a release also requires: [the full check](https://github.com/$GITHUB_REPOSITORY/blob/main/pouch/RELEASES.md#verify-a-copy) does.
 
           This is a record of what was built, not a deployment. What it proves and what it does not: [pouch/RELEASES.md](https://github.com/$GITHUB_REPOSITORY/blob/main/pouch/RELEASES.md).
           NOTES

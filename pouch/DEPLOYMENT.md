@@ -2,9 +2,10 @@
 
 Live at **https://pouch.bayleaf.dev/**, also **/pouch.html**. Releases are tags
 (`pouch-v<N>`) recorded with Sigstore, and a deploy is tied to one: [RELEASES.md](RELEASES.md)
-has the ritual and what the record proves. No release has been published yet, so the
-artifact below is an unreleased preview built from `main`. A checksum served by the
-same operator identifies bytes but is not independent evidence of their provenance.
+has the ritual and what the record proves. The live site serves release `pouch-v1`
+("Current artifact" below); artifacts before it were unreleased previews built from
+`main`. A checksum served by the same operator identifies bytes but is not independent
+evidence of their provenance: the release record is, for a copy someone checks.
 
 ## Architecture and privacy
 
@@ -256,6 +257,36 @@ cache headers. README "Install and the offline copy" has the policy.
 
 ## Current artifact
 
+### 2026-12-17: release `pouch-v1`, the first recorded release (#138)
+
+- Release `pouch-v1`: commit `6a6166b70b3f0ecdaadbb81e7f56bf153535a726` (`main` after
+  #216; its `pouch/` tree is the one #214 merged), label `6a6166b70b3f 2026-12-17`.
+  [GitHub release](https://github.com/bayleaf-ucsc/bayleaf/releases/tag/pouch-v1),
+  workflow run `50148201658`, Rekor log index `4452755544`.
+- Built in a clean checkout of the tag's commit with `npm ci` and `node build.mjs`;
+  `node release.mjs attested dist/SHA256SUMS --tag pouch-v1` passed (the laptop's build
+  is the recorded one), then `node deploy.mjs --check` and `node deploy.mjs`, which
+  printed `Release pouch-v1`: 43 checksum-listed files, 151 MiB; both model catalogs
+  match the lock. Only `pouch.html` and `SHA256SUMS` needed uploading.
+- HTML SHA-256: `8dd74d25bba86e9ff0013be9925495fa7247d4d6cdcb2167e21711ba826d754e`.
+  `SHA256SUMS` SHA-256: `a5408c03416d810fc8b5b64573faad227e5dbb5e42777a518ba7b2842c37f62a`.
+- Cloudflare version: `63cf098b-152b-48a1-860e-c48f8e81a241`.
+- `deploy.mjs` verified `/`, `/pouch.html` (on its second try, 15 s after the first saw
+  other bytes), `/SHA256SUMS`, seven shell files and 35 runtime parts.
+  `node release.mjs live --tag pouch-v1` passed from the laptop and, by manual dispatch
+  of `Pouch live check` (run `50150222837`, without `--tag`), from a GitHub runner.
+- What changed for people since `59ec59d`: the build label is the commit's first 12
+  hex digits and the commit's date, and the trust panel's "Check this page" gives the
+  release check (`gh attestation verify`) in place of the `shasum` recipe (#214).
+- Browser: a fresh profile in OpenChamber's browser loaded the live site, the header
+  showed "BayLeaf Sealed: enclave verified", and the trust panel showed build
+  `6a6166b70b3f 2026-12-17`, the release-check wording, offline copy and published
+  hash both `8dd74d25bba8`, and `sw.js` matching the build; no page errors were
+  reported. No inference sent. Node and browser suites were not re-run on this commit:
+  its `pouch/` tree is identical to #214's head, where 40 of 40 node suites passed.
+
+## Earlier artifacts
+
 ### 2026-12-13: sub-cent meters, Sealed cached-token pricing, QR color lint fix (#212)
 
 - `59ec59d` (label `59ec59d 2026-12-13`, UTC; deployed 2026-12-12 16:30 Pacific), clean
@@ -276,8 +307,6 @@ cache headers. README "Install and the offline copy" has the policy.
   `test/qr-browser.mjs` passed in Chromium and WebKit on #212's first commit (not re-run on
   `59ec59d`; the review-fix commit did not touch QR rendering). No other browser or live
   inference run.
-
-## Earlier artifacts
 
 ### 2026-12-12: allowance timing and attribution copy (#208)
 
@@ -410,8 +439,5 @@ Removing this public surface/domain is a separate operator decision, not automat
 
 ## Deferred
 
-The first published release (RELEASES.md "First release": the mechanism from issue
-#138 is built, and nothing has been tagged or signed), broader discovery/documentation
-and inference qualification.
-The page's release-check language describes a check that fails for the current build:
-it is an unreleased preview.
+Broader discovery/documentation and inference qualification. Release work still open
+is in RELEASES.md "Not yet observed" and "Follow-ups".

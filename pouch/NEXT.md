@@ -4,9 +4,9 @@ Open work not yet built. Read `README.md`, `JOURNEYS.md` (story map; the source 
 for scope) and `DEPLOYMENT.md` first. Tracked in issues:
 
 - Review bot tuning: #136.
-- Tagged public releases and an independent hash log: #138. Built (RELEASES.md); the
-  first release, and what only it can verify, is a runbook there. Follow-ups there too:
-  updates that require a logged release, a Rekor monitor.
+- Releases (RELEASES.md; #138, met by release `pouch-v1`): what the first release did
+  not exercise is under "Not yet observed" there, and the follow-ups too: updates that
+  require a logged release, a Rekor monitor.
 - Sign-in QR code and a phishing warning on approval: #140.
 - Trusted core (sans-IO Rust, formally verified protocols): #143.
 
