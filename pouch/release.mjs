@@ -9,11 +9,12 @@
 //                    [--against <dir>]      ...and compare the result with a third build (a download, say)
 //   node release.mjs served [--out <dir>]   download the live site and check it against its own SHA256SUMS
 //   node release.mjs attested <file>        was this file built by the release workflow at a pouch-v tag?
-//   node release.mjs live                   served, then attested: is the live site a published release?
+//   node release.mjs live                   served, then attested: is the live site a recorded release?
 //
 // Options: --origin <url> (default https://pouch.bayleaf.dev), --tag pouch-vN (require that
-// release, not just any), --keep (reproduce: keep the clones). Exit status: 0 yes, 3 the build
-// matches no release, 1 anything else (a mismatch, a missing tool, the network).
+// release, not just any), --keep (reproduce: keep the clones). Exit status: 0 yes; 3 a
+// completed lookup says the build matches no release; 1 anything else, including "could
+// not find out" (a mismatch, a missing tool, no login, the network).
 //
 // What each check can and cannot tell you:
 // - check, compare, reproduce: plain SHA-256 on your own machine. They trust nothing.
@@ -24,7 +25,7 @@
 //   It does not prove the code is harmless, and it does not stop anyone serving other bytes.
 import { createHash } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -123,6 +124,8 @@ export function reproduce(ref = 'HEAD', { keep = false, against } = {}) {
 // What the origin sends this computer now: SHA256SUMS, then every file it lists.
 export async function served({ origin = ORIGIN, out } = {}) {
   const dir = out ? resolve(out) : mkdtempSync(join(tmpdir(), 'pouch-served-'));
+  // A stale file from an earlier download would fail the final check, so start empty.
+  if (out && existsSync(dir) && readdirSync(dir).length) throw fail(`${dir} is not empty: give --out a new directory`);
   const get = async (path) => {
     const r = await fetch(`${origin}/${path}`, { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(120000) });
     if (!r.ok) throw fail(`${origin}/${path}: HTTP ${r.status}`);
@@ -150,33 +153,59 @@ export async function served({ origin = ORIGIN, out } = {}) {
 // Ask the public record about one file (any file of a build, or its SHA256SUMS).
 // gh fetches the Sigstore bundle GitHub stores for this digest and verifies it: the
 // signature, the Fulcio certificate chain, the Rekor inclusion proof, and that the
-// certificate names REPO, IDENTITY and a GitHub-hosted runner. Returns null when no
-// such attestation verifies. Only the certificate fields are trusted here: they come
-// from GitHub's OIDC token, not from anything the workflow could write.
+// certificate names REPO, IDENTITY and a GitHub-hosted runner. Only the certificate
+// fields are trusted here: they come from GitHub's OIDC token, not from anything the
+// workflow could write.
+//
+// Three outcomes, kept apart: { ok: true, ... } the record covers this file;
+// { ok: false, why } a completed lookup says it does not; and a thrown error (exit 1)
+// when the question could not be answered (no gh, no login, no network), which is
+// "unknown", never "no release".
 export function attested(file, { tag } = {}) {
   if (tag && !TAG.test(tag)) throw fail(`Not a Pouch release tag: ${tag}`);
+  const digest = sha256(readFileSync(file));
+  const gh = (args) => {
+    const r = spawnSync('gh', args, { encoding: 'utf8', maxBuffer: 2 ** 26 });
+    if (r.error) throw fail(`The GitHub CLI (gh) is needed for this check: ${r.error.message}`);
+    return { status: r.status, out: r.stdout, said: (r.stderr || r.stdout).trim().split('\n').filter(Boolean).pop() ?? `gh exited ${r.status}` };
+  };
+  const unknown = (what, r) => fail(`Could not ${what}, so whether this is a release is unknown (not "no release"): ${r.said}`);
+  // 1. Does GitHub hold any attestation for this digest? 404 is a completed "no".
+  const stored = gh(['api', `repos/${REPO}/attestations/sha256:${digest}`, '--jq', '.attestations | length']);
+  if (stored.status !== 0 && !/HTTP 404/.test(stored.said)) throw unknown('ask GitHub for attestations', stored);
+  if (stored.status !== 0 || stored.out.trim() === '0') return { ok: false, why: `GitHub holds no attestation in ${REPO} for sha256 ${digest}` };
+  // 2. Does one of them verify under the release identity? gh reports a policy or
+  // signature mismatch as "verifying with issuer ..."; anything else did not complete.
   const identity = tag ? ['--cert-identity', `https://github.com/${REPO}/${WORKFLOW}@refs/tags/${tag}`] : ['--cert-identity-regex', IDENTITY];
-  const gh = spawnSync('gh', ['attestation', 'verify', file, '--repo', REPO, ...identity, '--deny-self-hosted-runners', '--format', 'json'], { encoding: 'utf8', maxBuffer: 2 ** 26 });
-  if (gh.error) throw fail(`The GitHub CLI (gh) is needed for this check: ${gh.error.message}`);
-  if (gh.status !== 0) {
-    const said = (gh.stderr || gh.stdout).trim().split('\n').filter(Boolean).pop() ?? `gh exited ${gh.status}`;
-    return { ok: false, why: /HTTP 404|no attestations found/.test(said) ? `GitHub holds no attestation in ${REPO} for sha256 ${sha256(readFileSync(file))}` : said };
+  const verify = gh(['attestation', 'verify', file, '--repo', REPO, ...identity, '--deny-self-hosted-runners', '--format', 'json']);
+  if (verify.status !== 0) {
+    if (!/verifying with issuer|no attestations found/.test(verify.said)) throw unknown('verify the attestation', verify);
+    return { ok: false, why: `attestations exist for sha256 ${digest}, but none was signed by ${WORKFLOW} at ${tag ?? 'a pouch-v tag'} on a GitHub-hosted runner` };
   }
-  const [first] = JSON.parse(gh.stdout);
+  const [first] = JSON.parse(verify.out);
   const cert = first.verificationResult.signature.certificate;
   const release = cert.sourceRepositoryRef.slice('refs/tags/'.length);
   if (!TAG.test(release)) return { ok: false, why: `signed at ${cert.sourceRepositoryRef}, not a release tag` };
-  // The tag's commit must be in main's history: a tag on a side branch is not a release.
-  // GitHub's compare API answers from the repository as it stands now.
-  const where = spawnSync('gh', ['api', `repos/${REPO}/compare/${cert.sourceRepositoryDigest}...main`, '--jq', '.status'], { encoding: 'utf8' });
-  const onMain = where.status === 0 && ['ahead', 'identical'].includes(where.stdout.trim());
-  if (!onMain) return { ok: false, why: `commit ${cert.sourceRepositoryDigest} of ${release} is not in main's history` };
-  return { ok: true, release, commit: cert.sourceRepositoryDigest, run: cert.runInvocationURI,
+  // 3. The tag's commit must be in main's history: a tag on a side branch, carrying
+  // any workflow body it likes, is not a release. GitHub's compare API answers from
+  // the repository as it stands now; 404 means the repository does not know the commit.
+  const where = gh(['api', `repos/${REPO}/compare/${cert.sourceRepositoryDigest}...main`, '--jq', '.status']);
+  if (where.status !== 0 && !/HTTP 404/.test(where.said)) throw unknown(`check that ${release} is on main`, where);
+  if (where.status !== 0 || !['ahead', 'identical'].includes(where.out.trim())) return { ok: false, why: `commit ${cert.sourceRepositoryDigest} of ${release} is not in main's history` };
+  // 4. Not part of the verdict: is the GitHub release there, with the bundle people
+  // need for the cosign route? A workflow run interrupted between attesting and
+  // publishing leaves the record without it (RELEASES.md "The publication ritual").
+  const assets = gh(['release', 'view', release, '--repo', REPO, '--json', 'assets', '--jq', '[.assets[].name] | join(" ")']);
+  const published = assets.status !== 0 ? (/release not found|HTTP 404/.test(assets.said) ? 'missing' : 'not checked') : assets.out.split(/\s+/).includes(`${release}.sigstore.json`) ? 'yes' : 'incomplete';
+  return { ok: true, release, commit: cert.sourceRepositoryDigest, run: cert.runInvocationURI, published,
     logged: first.verificationResult.verifiedTimestamps?.map((t) => `${t.timestamp} (${t.uri})`).join(', '),
     logIndex: first.attestation?.bundle?.verificationMaterial?.tlogEntries?.[0]?.logIndex };
 }
 
-const describeRelease = (r) => `  release ${r.release}, commit ${r.commit}\n  workflow run ${r.run}\n  logged ${r.logged}${r.logIndex ? `, Rekor log index ${r.logIndex}` : ''}`;
+const describeRelease = (r) => `  release ${r.release}, commit ${r.commit} (in main's history)\n  workflow run ${r.run}\n  logged ${r.logged}${r.logIndex ? `, Rekor log index ${r.logIndex}` : ''}`
+  + ({ missing: `\n  Note: the attestation exists, but there is no GitHub release ${r.release} (rerun the workflow's release job).`,
+    incomplete: `\n  Note: GitHub release ${r.release} lacks ${r.release}.sigstore.json (the cosign route needs it).`,
+    'not checked': `\n  Note: could not check that GitHub release ${r.release} exists.` }[r.published] ?? '');
 const NO_RELEASE = 'This build matches no release: no Sigstore attestation from the release workflow at a pouch-v tag covers it.\nTreat it as an unreleased preview (RELEASES.md "When the served build matches no release").';
 
 async function main(argv) {
@@ -206,11 +235,12 @@ async function main(argv) {
       const r = attested(join(dir, 'SHA256SUMS'), flags);
       if (!r.ok) throw fail(`${NO_RELEASE}\n  (${r.why})`, 3);
       if (!r.commit.startsWith(b.label.split(' ')[0])) throw fail(`The page says it was built from ${b.label}, but the attestation names commit ${r.commit}`);
-      console.log(`It is a published release.\n${describeRelease(r)}`);
+      console.log(`It is a recorded release.\n${describeRelease(r)}`);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   } else throw fail(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(5, 17).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// realpath: reached through a symlink, a plain path comparison would skip main() and exit 0 having checked nothing.
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   main(process.argv.slice(2)).catch((e) => { console.error(e.status ? e.message : e); process.exit(e.status ?? 1); });
 }

@@ -82,8 +82,21 @@ if (!scripts.length || csp.match(/script-src ([^;]+)/)?.[1] !== expected.join(' 
   throw new Error('Script hash policy does not match scripts');
 
 // The public record (Sigstore, through gh): is this exact SHA256SUMS, and so every
-// file it lists, a build the release workflow made at a pouch-v tag on main?
-const release = attested(join(source, 'SHA256SUMS'));
+// file it lists, a build the release workflow made at a pouch-v tag on main? The
+// question is asked about the manifest already in memory (a private copy), the same
+// bytes that are staged and uploaded below, not about whatever dist/ holds by then.
+// A lookup that cannot complete stops a release deploy; --unreleased accepts "unknown".
+let release;
+{
+  const asked = mkdtempSync(join(tmpdir(), 'pouch-attested-'));
+  try {
+    writeFileSync(join(asked, 'SHA256SUMS'), manifest);
+    release = attested(join(asked, 'SHA256SUMS'));
+  } catch (e) {
+    if (!unreleased) throw e;
+    release = { ok: false, why: `release status unknown (${e.message})` };
+  } finally { rmSync(asked, { recursive: true, force: true }); }
+}
 console.log(release.ok ? `Release ${release.release} (commit ${release.commit}; logged ${release.logged})`
   : `Not a release: ${release.why}`);
 if (!release.ok && !unreleased) {
@@ -109,6 +122,9 @@ mkdirSync(join(staging, 'assets'));
 writeFileSync(join(staging, 'assets/pouch.html'), html);
 writeFileSync(join(staging, 'assets/SHA256SUMS'), manifest);
 for (const f of [...shellFiles, ...modelFiles]) { mkdirSync(dirname(join(staging, 'assets', f.path)), { recursive: true }); copyFileSync(join(source, f.path), join(staging, 'assets', f.path)); }
+// The files were hashed when read above and copied from disk again just now: hash the
+// staged copies, so what is uploaded is exactly what was checked and asked about.
+for (const f of files) if (createHash('sha256').update(readFileSync(join(staging, 'assets', f.path))).digest('hex') !== f.sha) throw new Error(`${f.path} changed on disk during staging`);
 writeFileSync(join(staging, 'assets/_redirects'), '/ /pouch.html 200\n');
 // Headers per path (headers.mjs): the page's CSP everywhere but /viewer.html,
 // which carries the report viewer's own network-less policy.

@@ -44,7 +44,7 @@ What this proves and what it does not:
 | That GitHub Actions, running `pouch-release.yml` at tag `pouch-vN` of `bayleaf-ucsc/bayleaf`, built exactly these bytes from exactly that commit, at a logged time. | That the code is harmless. It says where bytes came from. Whether the source at that commit leaks is a question for people who read it; the record makes sure they read what you run. |
 | That the record cannot be quietly withdrawn: the Rekor entry outlives the GitHub release, the tag and this repository. | That BayLeaf serves those bytes to everyone. The operator can still send different bytes to a person who does not check. Sigstore witnesses; it does not prevent. |
 | That a different build signed by the same workflow would also be in the log, for anyone watching it. | That an unsigned different build is noticed. It fails the check for whoever checks; nobody is told otherwise. |
-| That the tag's commit is in `main`'s history (checked by `release.mjs` against GitHub at verification time). | That GitHub, Sigstore's operators and your own tools are honest. They are now among the parties you rely on (see "Who you are trusting"). |
+| That the tag's commit is in `main`'s history, when the verifier checks it ("Verify a copy", condition 3; `release.mjs` does, against GitHub at verification time). | That GitHub, Sigstore's operators and your own tools are honest. They are now among the parties you rely on (see "Who you are trusting"). |
 
 So the honest sentence is: **a copy of Pouch that passes the release check was built
 from public source by a public process, and the operator cannot later deny or hide
@@ -115,8 +115,10 @@ Recorded with their reasons, in the order they were forced.
 9. **Verifiers pin the tag pattern, not just the workflow path.** A workflow file at
    the same path on a branch could sign anything; the certificate would then say
    `@refs/heads/...`. `release.mjs` and the published commands require
-   `@refs/tags/pouch-v<N>`, and `release.mjs` also requires the commit to be in `main`'s
-   history. Tinfoil's verifier applies the same tag rule.
+   `@refs/tags/pouch-v<N>`. A tag alone is not enough either (a side-branch commit
+   can be tagged, carrying its own workflow body), so `release.mjs` and every release
+   check in "Verify a copy" also require the commit to be in `main`'s history, checked
+   by the verifier and not only by the workflow. Tinfoil's verifier applies the tag rule.
 10. **Releases are an exception to "deploy first, commit later".** The repository's
     usual practice lets production run ahead of git. For Pouch the order is fixed:
     commit, tag, attest, then deploy.
@@ -178,6 +180,23 @@ Who tags: the operator (Adam), or whoever he delegates, from a reviewed commit o
    gh run watch "$(gh run list --workflow pouch-release.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
    ```
 
+   **If a build job does not finish, nothing is signed.** The `release` job needs
+   `compare`, which needs both builds: a failed, cancelled or never-started build skips
+   everything after it. This happens without any defect in Pouch: GitHub's hosted macOS
+   runners are sometimes not available, and the job is cancelled after about 15 minutes
+   with "The job was not acquired by Runner of type hosted". The remedy is to rerun the
+   unfinished jobs on the same tag, as often as needed:
+
+   ```bash
+   gh run rerun <run-id> --failed
+   ```
+
+   Do not release from one build, do not move the tag, and do not deploy with
+   `--unreleased` to get around a runner outage: wait and rerun. The same command is
+   the remedy if the `release` job stops after attesting but before the GitHub release
+   exists (`release.mjs attested` then prints a note that the release is missing). A
+   rerun attests again, which adds a second Rekor entry for the same bytes and is harmless.
+
 4. **Build the tag locally and deploy** (clean checkout at the tag's commit):
 
    ```bash
@@ -187,9 +206,11 @@ Who tags: the operator (Adam), or whoever he delegates, from a reviewed commit o
    node deploy.mjs
    ```
 
-   `deploy.mjs` repeats the attestation check and refuses an artifact that matches no
-   release. If the local build differs from the recorded one, stop: that is a
-   reproducibility failure to investigate, not to override.
+   `deploy.mjs` repeats the attestation check, on the same manifest bytes it then stages
+   and uploads, and refuses an artifact that matches no release. It also stops when the
+   lookup cannot complete (status unknown): retry, do not reach for `--unreleased`. If
+   the local build differs from the recorded one, stop: that is a reproducibility
+   failure to investigate, not to override.
 5. **Confirm from outside and record it:**
 
    ```bash
@@ -221,13 +242,25 @@ Three ways it can happen, and what each party sees:
 
 From outside these look the same, on purpose: `node release.mjs live` exits with
 status 3 and says the build matches no release, the scheduled check
-(`pouch-live.yml`, once enabled) fails, and `gh attestation verify` on a saved copy
-fails. The page cannot report this about itself (a page that lied about its bytes would
-lie about its status), so the trust panel does not claim to be a release. It states
-the build's commit, gives the command, and says what a failure means: this copy is an
-unreleased preview, with only BayLeaf's word for what it does. Someone who needs the
-guarantee should not use an unchecked copy for sensitive work; someone who finds a
-copy that fails should keep the file and report it ([SUPPORT.md](../SUPPORT.md)).
+(`pouch-live.yml`, once enabled) fails, and the checks in "Verify a copy" find no
+attestation that fits. The page cannot report this about itself (a page that lied
+about its bytes would lie about its status), so the trust panel does not claim to be a
+release. It states the build label, gives a command, and says what a completed check
+that finds no matching record means: this copy is an unreleased preview, with only
+BayLeaf's word for what it does. Someone who needs the guarantee should not use an
+unchecked copy for sensitive work; someone who finds a copy that matches no release
+should keep the file and report it ([SUPPORT.md](../SUPPORT.md)).
+
+**"No release" is not the same as "could not find out".** A check can also fail to
+complete: no network, no GitHub login, GitHub or Sigstore unreachable. That leaves the
+question open and says nothing about the copy. `release.mjs` keeps the two apart: exit
+status 3 only when a completed lookup found no fitting record (GitHub answered that it
+holds no attestation for this hash, or that none was signed by the release identity,
+or that the commit is not on `main`); exit status 1, with a message saying the status
+is unknown, when a lookup did not complete. `gh attestation verify` on its own exits 1
+in both cases; read its message (`HTTP 404` or `no attestations found` is a completed
+"no"; a connection or `HTTP 401` error is "unknown"). An unknown result is a reason to
+try again, never a reason to treat a build as a preview or to deploy with `--unreleased`.
 
 ## Verify a copy
 
@@ -235,48 +268,86 @@ All of these work for a person or an agent. Save the page first (the browser's "
 as", HTML only; or `curl -O https://pouch.bayleaf.dev/pouch.html`, which checks what
 the server sends that request, not what your browser already loaded).
 
-**With the GitHub CLI** (needs a GitHub login; fetches the record from GitHub):
+**What a release must satisfy.** Four conditions, and a check that skips one is weaker
+than the release policy:
+
+1. The file's hash is a subject of an attestation whose signature, certificate and
+   Rekor inclusion verify.
+2. The certificate's identity is `pouch-release.yml` of `bayleaf-ucsc/bayleaf` at
+   `refs/tags/pouch-v<N>`, issued for GitHub Actions.
+3. **The certificate's commit is in `main`'s history.** A release is valid only if its
+   tag's commit is on `main`. The workflow checks this itself before signing, but that
+   check is code at the tagged commit: anyone who can push a `pouch-v` tag can put it on
+   a side-branch commit whose `pouch-release.yml` has a different body, and the
+   resulting certificate still satisfies condition 2. So the verifier must check
+   ancestry independently. A tag ruleset can prevent such a tag; verification should
+   not depend on that setting.
+4. The job ran on a GitHub-hosted runner.
+
+**The full policy in one command** (this repository's script; needs `gh` and a GitHub
+login). Works on `pouch.html`, any other file of a build, or `SHA256SUMS`:
 
 ```bash
-gh attestation verify pouch.html --repo bayleaf-ucsc/bayleaf \
-  --cert-identity-regex '^https://github\.com/bayleaf-ucsc/bayleaf/\.github/workflows/pouch-release\.yml@refs/tags/pouch-v[0-9]+$'
+cd pouch && node release.mjs attested /path/to/pouch.html    # exit 0 release; 3 no release; 1 unknown
 ```
 
-Add `--format json` to read which tag and commit: in the output,
-`verificationResult.signature.certificate.sourceRepositoryRef` and
-`sourceRepositoryDigest`. Only the certificate fields come from GitHub's token; the
-statement's predicate is written by the workflow.
-
-**With cosign** (no GitHub account; the bundle is a release asset):
+**With the GitHub CLI alone.** Two commands: the first covers conditions 1, 2 and 4
+and prints the certificate's commit, the second covers condition 3 and must print
+`ahead` or `identical` (`main` contains that commit):
 
 ```bash
+commit=$(gh attestation verify pouch.html --repo bayleaf-ucsc/bayleaf --deny-self-hosted-runners \
+  --cert-identity-regex '^https://github\.com/bayleaf-ucsc/bayleaf/\.github/workflows/pouch-release\.yml@refs/tags/pouch-v[0-9]+$' \
+  --format json --jq '.[0].verificationResult.signature.certificate.sourceRepositoryDigest') && echo "$commit"
+gh api "repos/bayleaf-ucsc/bayleaf/compare/$commit...main" --jq .status
+```
+
+In the JSON, `verificationResult.signature.certificate.sourceRepositoryRef` is the
+tag. Only the certificate fields come from GitHub's token; the statement's predicate
+is written by the workflow.
+
+**With cosign and git** (no GitHub account; the bundle is a release asset). The clone
+supplies condition 3, and `--certificate-github-workflow-sha` ties the certificate to
+the commit whose ancestry was just checked. cosign has no flag for condition 4: the
+runner type is a field of the certificate in the bundle, and the `gh` route enforces it.
+
+```bash
+git clone https://github.com/bayleaf-ucsc/bayleaf && cd bayleaf
+commit=$(git rev-parse 'pouch-v<N>^{commit}')
+git merge-base --is-ancestor "$commit" origin/main && echo "on main"
 curl -fLO https://github.com/bayleaf-ucsc/bayleaf/releases/download/pouch-v<N>/pouch-v<N>.sigstore.json
-cosign verify-blob-attestation pouch.html \
+cosign verify-blob-attestation /path/to/pouch.html \
   --bundle pouch-v<N>.sigstore.json --type slsaprovenance1 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  --certificate-identity https://github.com/bayleaf-ucsc/bayleaf/.github/workflows/pouch-release.yml@refs/tags/pouch-v<N>
+  --certificate-identity https://github.com/bayleaf-ucsc/bayleaf/.github/workflows/pouch-release.yml@refs/tags/pouch-v<N> \
+  --certificate-github-workflow-sha "$commit"
 ```
 
-**In the log itself** (no GitHub, no tools beyond curl; shows that an entry exists for
-this hash, not who signed it):
+**In the log itself** (no GitHub, no tools beyond curl). This shows only that an entry
+exists for this hash. It checks none of the four conditions: not who signed, and not
+whether the commit is on `main`. Use it to confirm that a record found by another route
+is really in the public log, not as a release check:
 
 ```bash
 curl -s -X POST https://rekor.sigstore.dev/api/v1/index/retrieve -H 'Content-Type: application/json' \
   -d "{\"hash\":\"sha256:$(shasum -a 256 pouch.html | cut -d' ' -f1)\"}"
 ```
 
-**The whole live site, and whether it is a release** (this repository's script; `gh`):
+**The whole live site, and whether it is a release** (full policy; `gh`):
 
 ```bash
-cd pouch && node release.mjs live           # exit 0: a release; 3: matches no release
+cd pouch && node release.mjs live           # exit 0 release; 3 matches no release; 1 unknown
 ```
 
-**Without trusting the record at all**: rebuild and compare.
+**Without trusting the record at all**: rebuild and compare. This shows the served
+bytes are the public source at that tag; whether the tag is on `main` is the
+`git merge-base` line above.
 
 ```bash
 git clone https://github.com/bayleaf-ucsc/bayleaf && cd bayleaf/pouch
-node release.mjs served --out /tmp/pouch-served        # what the site serves you
-node release.mjs reproduce pouch-v<N> --against /tmp/pouch-served
+served=$(mktemp -d)                                    # a new, empty directory each time
+node release.mjs served --out "$served"                # what the site serves you
+node release.mjs reproduce pouch-v<N> --against "$served"
 ```
 
 `release.mjs` subcommands and exit statuses are documented at the top of the file.
@@ -401,7 +472,9 @@ Adam's to do.
 1. Review this branch, push it and open the pull request. The pull request runs
    `Pouch release` (Build on Linux, Build on macOS, Compare). **This is the first
    cross-operating-system evidence**: if Compare fails, the two builds differ and
-   that must be fixed before any tag.
+   that must be fixed before any tag. If the macOS build is never picked up by a
+   runner (see the ritual, step 3), `Compare` is skipped, which is no evidence either
+   way: rerun with `gh run rerun <run-id> --failed`.
 
    ```bash
    git push -u origin openchamber/pouch-sigstore-releases
@@ -435,8 +508,8 @@ Adam's to do.
 Local checks cannot show these. Each is expected to work; none has been observed.
 
 - The two hosted runners (Linux x64, macOS arm64) produce the same bytes as each
-  other and as the operator's laptop. Local evidence covers macOS arm64 and Linux
-  arm64 in a container.
+  other and as the operator's laptop: shown or not by the pull request's `Compare` job
+  (see [evidence/releases.md](evidence/releases.md)), without a tag.
 - `actions/attest` accepts `subjects.sha256` (44 subjects) and returns a bundle path;
   the job's permissions are sufficient; `gh release create --verify-tag` succeeds with
   the default token.
@@ -448,8 +521,11 @@ Local checks cannot show these. Each is expected to work; none has been observed
   patched in a scratch copy), and `deploy.mjs` accepts an attested build.
 - The tag-on-`main` check, both in the workflow (`git merge-base --is-ancestor`) and in
   `release.mjs` (GitHub's compare API).
-- The cosign command against Pouch's own bundle, and the Rekor index lookup for
-  Pouch's hashes.
+- The cosign command against Pouch's own bundle (its flags, including
+  `--certificate-github-workflow-sha`, were checked against another repository's
+  attestation), and the Rekor index lookup for Pouch's hashes.
+- The note `release.mjs` prints when an attestation exists without its GitHub release
+  (seen only against another repository), and a rerun of the `release` job.
 - The release notes render as intended, and the scheduled live check passes from a
   GitHub runner.
 

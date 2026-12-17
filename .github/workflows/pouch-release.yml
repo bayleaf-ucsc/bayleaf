@@ -24,6 +24,12 @@ concurrency:
   group: pouch-release-${{ github.ref }}
   cancel-in-progress: false
 
+# An explicit `shell: bash` runs steps with `-eo pipefail`. The default shell has no
+# pipefail, so `compare | tee` would report tee's status and a mismatch would pass.
+defaults:
+  run:
+    shell: bash
+
 # Actions are pinned by commit SHA: this workflow's output is a trust anchor, and a
 # moved tag in a dependency would change what it signs.
 jobs:
@@ -36,6 +42,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     defaults:
       run:
+        shell: bash
         working-directory: pouch
     steps:
       - name: Check out repository

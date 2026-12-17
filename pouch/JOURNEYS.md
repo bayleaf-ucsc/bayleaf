@@ -133,7 +133,7 @@ Motivated by factions and literacy; story citations are platform slugs.
 ### 2. Trust
 - T1 ok: the badge shows enclave verification; tapping it shows the attestation facts, and states the one network peer (CSP).
 - T2 ok: inference bodies leave as ciphertext; only `api.bayleaf.dev` is contacted.
-- T3 ok (revised; release check 2026-12-17, #138): the page cannot honestly show its own hash, so the trust dialog shows a build id (commit + commit date), a `gh attestation verify` recipe that asks the public Sigstore record whether the release workflow built the saved file, what a failure means (an unreleased preview), and a source link (RELEASES.md). Evidence: t7 for the dialog; the recipe was exercised against another repository's attestation only, since no Pouch release has been published. (t7)
+- T3 ok (revised; release check 2026-12-17, #138): the page cannot honestly show its own hash, so the trust dialog shows a build id (commit + commit date), a `gh attestation verify` recipe that asks the public Sigstore record whether the release workflow built the saved file, what a completed check that finds no record means (an unreleased preview; a check that could not finish means nothing is known), and a source link (RELEASES.md). Evidence: t7 for the dialog; the recipe was exercised against another repository's attestation only, since no Pouch release has been published. (t7)
 - T4 ok: it is clear which storage a file is in (browser, shared, memory, device folder). (t7: root tags carry a title and open the storage sheet on tap)
 
 ### 3. Bring files in

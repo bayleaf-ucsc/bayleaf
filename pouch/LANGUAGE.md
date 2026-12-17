@@ -188,7 +188,9 @@ date; `+dirty` marks a build of uncommitted source.
 a fact about a build held outside it, so the page never calls itself one. Not "version":
 the number counts releases and promises nothing. **Unreleased preview**: a build, served
 or saved, that the record does not cover. **Release check**: asking the record about a
-saved copy (`gh attestation verify`, `cosign`, `release.mjs`); it "passes" or "fails".
+saved copy (`gh attestation verify`, `cosign`, `release.mjs`). Three results: it *passes*,
+it *matches no release* (a completed lookup found no fitting record), or it is *unknown*
+(the lookup could not complete). Never report unknown as no release.
 
 **Worker.** A heavy tool's (or Transformers.js's) Web Worker, started from its add-on's
 verified files; `src/jobs.ts` runs **jobs** on workers. Not **engine**, which is the

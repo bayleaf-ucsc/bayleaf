@@ -18,6 +18,11 @@ permissions:
   contents: read
   attestations: read
 
+# `shell: bash` means `-eo pipefail`: without it `live | tee` would pass on a failed check.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   live:
     runs-on: ubuntu-latest
