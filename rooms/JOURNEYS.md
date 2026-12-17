@@ -153,8 +153,8 @@ use never renews it.
 - **trust-only-the-stamp** ok: an app can trust the server-stamped credential label (a slide change only from `projector`) and treat everything else as a claim; co-editing rooms deliberately carry no stamp. serves: journey:verify-before-relying. (`spike.mjs` presence `cred`, redact keeps `cred`, yjs entries carry no `cred`)
 - **edit-never-silently-lost** ok: an edit made across a dropped connection arrives once; an edit that can never sync is announced (`diverged`), never dropped silently. serves: journey:class-activity-by-link. (`spike.mjs` abrupt disconnect, 900 KB paste; `prod-browser.mjs` 1.15 MB paste)
 - **offline-reload-keeps-edits** gap: unsent edits survive a reload while offline. serves: journey:class-activity-by-link. (`docs/rooms-v2-yjs.md` says they live in memory only)
-- **whole-class-presence-holds** gap: a full room (200 people) sending presence at the published rate stays up. serves: journey:class-activity-by-link. (`prod-fanout.mjs`: FAIL, every socket closed `1013` within 3 s; QUALIFICATION "Known defect", not accepted)
-- **lecture-hall-signals-hold** ok: 150 presence-only phones and a projector stay responsive (p99 under 200 ms) through a burst of taps. serves: journey:class-activity-by-link. (`prod-fanout.mjs` audience-deck shape)
+- **whole-class-presence-holds** ok: a full room (200 people) sending presence at the published rate stays up. serves: journey:class-activity-by-link. (`prod-fanout.mjs` in production 2026-12-17, Worker `a6acbaed`: 200 sockets at 5/s for 10 s, none closed, every sender's last state delivered, each peer refreshed about every 0.6 s; legacy wire and 900 B states also stayed up, refreshed every 3.3 s and 9.6 s. Open edge: 53 of about 10,000 messages sent at exactly 5/s were refused `presence_rate` and had to be resent)
+- **lecture-hall-signals-hold** ?: 150 presence-only phones and a projector stay responsive (p99 under 200 ms) through a burst of taps. serves: journey:class-activity-by-link. (`prod-fanout.mjs` audience-deck shape: p99 140 ms steady and 185 ms burst on 2026-11-12; on 2026-12-17, after presence batching, every last tap arrived but p99 was 346 to 413 ms steady and 335 to 430 ms burst, on a network measuring p99 174 to 236 ms in a quiet room. Batching adds up to 100 ms by design; whether the rest is the day's network was not separated)
 - **one-copy-recipe** ok: a builder copying the demo's import map gets an editor with one Yjs and one ProseMirror, so collaboration does not break silently. serves: journey:shared-skill-works-unchanged. (`browser.mjs` no "Yjs was already imported", one module file each)
 - **plumbing-is-small** ?: with the provider, the builder agent writes about 90 lines of plumbing instead of about 525. serves: journey:rerunnable-open-weight-tool. (AX 04a vs 04b, hypothetical sketches)
 
@@ -265,8 +265,9 @@ them `pin:` when touched; do not change them because of this list.
   section is invisible here.
 - **journey:arrive-accessibly**: no Rooms story or test covers accessibility of the
   demo or the provider's status signals; the burden falls on every builder.
-- **journey:class-activity-by-link** cannot be ok while **rooms:whole-class-presence-holds**
-  fails at the published limits.
+- **journey:class-activity-by-link** was held back by **rooms:whole-class-presence-holds**,
+  which passed in production on 2026-12-17; **rooms:lecture-hall-signals-hold** is
+  now the unsettled one (latency after batching, see section 6).
 
 **(b) Proposed new platform stories.**
 - **journey:outsiders-know-terms** (Arrive; also Trust): someone who joins a

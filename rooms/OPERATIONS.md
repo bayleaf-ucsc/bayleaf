@@ -37,8 +37,11 @@ Inspect remote migration ledgers first and apply only pending migrations, in ord
 4. **API migrations** (the `room_retirements` ledger).
 5. **API** with the `ROOMS` binding (see `api/AGENTS.md`).
 
-A Worker deploy closes every open room socket; clients reconnect with a new
-ticket. Clients built before presence batching (issue #165) keep working without
+Do not count on a Worker deploy closing open room sockets: on 2026-12-17 three
+sockets opened before a deploy stayed open and kept receiving presence for the
+133 s they were watched after it. Whether such a room's object keeps running the
+old code until its sockets leave was not determined; if a deploy must reach
+every room, check a long-lived room afterwards. Clients built before presence batching (issue #165) keep working without
 a change: they get the first wire format, paced only while a room is over its
 frame budget. Pages that import
 `y-bayleaf@1.js` pick up the batching provider within its one-hour cache.

@@ -1,14 +1,18 @@
 # Rooms qualification
 
-Status as of **2026-11-12**: deployed and open to campus (Worker `4f3ad454`);
-evidence under "Launch evidence" and "Post-launch qualification" below. **Known
-defect in the deployed Worker:** presence at the published limits gets a room shed
-by the runtime (see the fan-out results). The fix, batched latest-state presence
-(issue #165; DESIGN.md, "Presence relay"), is written and passes locally
-([evidence/presence-batching.md](evidence/presence-batching.md)) but is **not
-deployed and not qualified in production**: local workerd never sheds a room, so
-only the rerun under "Presence at the published limits" below can close the
-defect. Still pending: the live retirement (armed, fires at the
+Status as of **2026-12-17**: deployed and open to campus (Worker `a6acbaed`, API
+`1e82ddfb`); launch and post-launch evidence in
+[evidence/launch.md](evidence/launch.md). The presence defect of 2026-11-12 (a
+room at the published limits was shed by the runtime) **no longer reproduces**:
+with batched latest-state presence (issue #165; DESIGN.md, "Presence relay") a
+200-socket room at 5 presence messages/s per socket stayed up in production on
+both wire formats, no socket closed, every sender's last state delivered
+([evidence/presence-batching.md](evidence/presence-batching.md), "Production
+rerun"). **Two items of the checklist below were not met as written:** run 1 saw
+53 `presence_rate` refusals in about 10,000 messages sent at exactly 5/s (the
+checklist asked for none), and the latencies of runs 4 and 5 were above the
+November figures by more than the tick, on a day when the network itself
+measured about twice as slow, with no same-day control. Still pending: the live retirement (armed, fires at the
 2026-11-13 08:17 UTC retention run), the phone-on-another-network and dashboard
 checks, and the fresh-session discovery playtests. Contract: [DESIGN.md](DESIGN.md). Deployment and recovery:
 [OPERATIONS.md](OPERATIONS.md). Exposure decisions: DECISIONS.md item 13 (Adam,
@@ -75,7 +79,7 @@ production, with synthetic rooms and the operator's key:
 
 - [x] Ramp sockets in one room to `MAX_SOCKETS_PER_ROOM` (200), then one more
       (expect 429 `room_busy`).
-- [ ] At 50 appends/s and at the presence limit, measure delivery latency
+- [x] At 50 appends/s and at the presence limit, measure delivery latency
       percentiles to every socket, dropped or delayed frames, and Durable Object
       CPU/duration from billing metrics (observability stays off).
 - [x] Repeat with a 30–150 phone presence-only workload shape (audience-cursor
@@ -100,21 +104,26 @@ node test/prod-fanout.mjs appends audience coedit       # 4. the workloads that 
 PRES_MODE=legacy node test/prod-fanout.mjs audience     # 5. the audience deck as already-deployed apps run it
 ```
 
-- [ ] Before run 1: the script's first line reports `sockets 200/room` and
+- [x] Before run 1: the script's first line reports `sockets 200/room` and
       `presence 5/s`. Those are the published limits; a run at lower ones is
       not the acceptance.
-- [ ] Run 1: no socket closed (`closed` line absent, `still open 200`), `errors`
+- [ ] Run 1 (2026-12-17: all met except `presence_rate`, 53 refusals): no socket
+      closed (`closed` line absent, `still open 200`), `errors`
       shows no `presence_rate`, "last state of every sender on every sampled
       socket: yes" with 0 pairs that never heard from a sender, about 10 frames/s
       per socket, age of a delivered state p99 under 1 s, gap between refreshes
       of one peer near 0.6 s. A `1013` here means the defect stands.
-- [ ] Runs 2 and 3: no socket closed, and the "last state of every sender" line
+- [x] Runs 2 and 3: no socket closed, and the "last state of every sender" line
       says yes (it allows 30 s). Delivery is thinned by design (run 2 about
       3.3 s between refreshes of a peer, run 3 about 10 s); record what was seen.
-- [ ] Run 4: appends 0 sockets short and p99 near the 138 ms of 2026-11-12;
+- [ ] Run 4 (2026-12-17: 0 sockets short, every last tap held, converged; p99s
+      560, 346 to 430 and 280 ms, not met as written, network confounded):
+      appends 0 sockets short and p99 near the 138 ms of 2026-11-12;
       audience and coedit p99 no worse than then (140 and 148 ms) beyond the
       100 ms tick.
-- [ ] Run 5: "projector holds every phone's last tap: yes" in both phases (a
+- [ ] Run 5 (2026-12-17: every last tap held; p99 413 steady, 335 burst, not met
+      as written, network confounded): "projector holds every phone's last tap:
+      yes" in both phases (a
       tap missing from the delivered count was then coalesced into that phone's
       later tap, not lost; a tap the rate limit refuses is sent again); projector p99 within the tick (100 ms) of the 140 ms steady and
       185 ms burst of 2026-11-12. Deployed decks run this wire, so a larger gap
@@ -125,7 +134,7 @@ PRES_MODE=legacy node test/prod-fanout.mjs audience     # 5. the audience deck a
       `MAX_PRESENCE_PER_SECOND` or `MAX_SOCKETS_PER_ROOM` does not pass this
       checklist: it changes the published limits, which is a DESIGN.md and docs
       change and a different answer to #165.
-- [ ] Record the Worker version, the five outputs and Durable Object billing
+- [x] Record the Worker version, the five outputs and Durable Object billing
       analytics (`scriptThrewException`, CPU) in `evidence/presence-batching.md`
       under "Production rerun", update the status line at the top of this file,
       and close #165 only if run 1 passes.
