@@ -12,7 +12,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import {
   runAxe, axTree, summarizeTree, outline, focusState, focusedAx, press, tabWalk, tabCycle,
-  briefStep, liveLogInit, liveLog, liveSummary, motion,
+  liveLogInit, liveLog, liveSummary,
 } from '../lib.mjs';
 
 const origin = process.env.ORIGIN || 'http://localhost:3101';

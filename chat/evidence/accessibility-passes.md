@@ -198,7 +198,7 @@ each with defaults and with Accessibility Mode on. Chromium 149.0.7827.55.
 | Grouped tool calls named "Toggle details" | yes | yes | yes | yes |
 | Non-tab button inside the tab strip `tablist` | yes | yes | yes | yes |
 | Streaming adds about 2.4x the reply's text as fragments | yes | yes | yes | yes |
-| Cursor pulse and spinner under reduced motion | yes | yes | yes | yes |
+| Cursor pulse, spinner and token fade under reduced motion | yes | yes | yes | yes |
 | Tools view drops focus, ignores arrows | no | no | no | no |
 | Sign-in title is not a heading | no | no | no | no |
 | `maximum-scale=1` | yes | no | yes | no |
