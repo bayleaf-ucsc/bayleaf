@@ -119,9 +119,10 @@ ws.onmessage = (m) => {
   if (f.type === "entry") apply(f.entry);      // {seq, ts, cred, data, redacted?}; dedupe by seq
   if (f.type === "ready") { live = true; me = f.conn; peers = new Map(f.peers.map((p) => [p.conn, p])); }
   if (f.type === "presence") {                 // a batch: everyone who changed or left since the last one
-    for (const p of f.peers) peers.set(p.conn, p);             // {conn, cred, state}: changed or joined
-    for (const conn of f.left) peers.delete(conn);
+    for (const p of f.peers ?? [f.peer]) peers.set(p.conn, p); // {conn, cred, state}; f.peer: the older wire
+    for (const conn of f.left ?? []) peers.delete(conn);
   }
+  if (f.type === "left") peers.delete(f.conn); // the older wire
   if (f.type === "ack") settle(f.idem, f.seq);
   if (f.type === "error") retryOrFail(f.idem, f.status, f.retry_after);  // 400, 409 read_only, 413, 429
   if (f.type === "end") onEnd(f.reason);       // revoked | deleted | expired: stop; otherwise reconnect
@@ -161,7 +162,12 @@ for one change and `{"type":"left","conn"}` for one departure. They still work a
 are still latest-state, but each change is its own frame, so the room paces them
 under a frame budget (12,000 frames/s, with half a second saved up for bursts).
 A room under that rate sees no pacing; a full room in a storm refreshes each
-peer every few seconds. New code should ask for batches.
+peer every few seconds. If such a room falls too far behind, it sends these
+sockets `end` with reason `resync` and closes them: reconnect, as for any `end`
+that is not `revoked`, `deleted` or `expired`, and `ready` brings a fresh
+snapshot. New code should ask for batches and still handle the older frames, as
+the example does: a room that does not know the ticket option (an older
+deployment, or a rollback) answers with them.
 
 Reconnect with a new ticket and the highest `seq` applied, using bounded backoff.
 An open socket does not keep a room alive.

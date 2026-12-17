@@ -93,27 +93,38 @@ service, in synthetic rooms the script deletes.
 ```bash
 cd rooms/worker
 set -a; . ~/.tokens/bayleaf-api; set +a
-node test/prod-fanout.mjs presence                      # 1. acceptance: 200 sockets, all at 5/s, batches
+node test/prod-fanout.mjs presence                      # 1. acceptance: 200 sockets, all at 5/s (PRES_MS defaults to 200), batches
 PRES_MODE=legacy node test/prod-fanout.mjs presence     # 2. the same storm on the first wire format
 PRES_BYTES=900 node test/prod-fanout.mjs presence       # 3. states near 1 KiB: the byte budget
 node test/prod-fanout.mjs appends audience coedit       # 4. the workloads that passed on 2026-11-12
 PRES_MODE=legacy node test/prod-fanout.mjs audience     # 5. the audience deck as already-deployed apps run it
 ```
 
-- [ ] Run 1: no socket closed (`closed` line absent, `still open 200`), about 10
-      frames/s per socket, age of a delivered state p99 under 1 s, gap between
-      refreshes of one peer near 0.6 s. A `1013` here means the defect stands.
-- [ ] Runs 2 and 3: no socket closed. Delivery is thinned by design (run 2 about
+- [ ] Before run 1: the script's first line reports `sockets 200/room` and
+      `presence 5/s`. Those are the published limits; a run at lower ones is
+      not the acceptance.
+- [ ] Run 1: no socket closed (`closed` line absent, `still open 200`), `errors`
+      shows no `presence_rate`, "last state of every sender on every sampled
+      socket: yes" with 0 pairs that never heard from a sender, about 10 frames/s
+      per socket, age of a delivered state p99 under 1 s, gap between refreshes
+      of one peer near 0.6 s. A `1013` here means the defect stands.
+- [ ] Runs 2 and 3: no socket closed, and the "last state of every sender" line
+      says yes (it allows 30 s). Delivery is thinned by design (run 2 about
       3.3 s between refreshes of a peer, run 3 about 10 s); record what was seen.
 - [ ] Run 4: appends 0 sockets short and p99 near the 138 ms of 2026-11-12;
       audience and coedit p99 no worse than then (140 and 148 ms) beyond the
       100 ms tick.
-- [ ] Run 5: every tap delivered or coalesced into a later one by the same
-      phone; projector p99 within the tick (100 ms) of the 140 ms steady and
+- [ ] Run 5: "projector holds every phone's last tap: yes" in both phases (a
+      tap missing from the delivered count was then coalesced into that phone's
+      later tap, not lost; a tap the rate limit refuses is sent again); projector p99 within the tick (100 ms) of the 140 ms steady and
       185 ms burst of 2026-11-12. Deployed decks run this wire, so a larger gap
       is a regression to fix before leaving the deploy in place.
-- [ ] If run 1 sheds, see OPERATIONS.md, "Troubleshooting", change one env var,
-      redeploy, rerun, and record each attempt.
+- [ ] If run 1 sheds, see OPERATIONS.md, "Troubleshooting", change one relay
+      tuning var (`PRESENCE_TICK_MS`, `PRESENCE_TICK_BYTES`, `FANOUT_TICK_FRAMES`),
+      redeploy, rerun, and record each attempt. Lowering
+      `MAX_PRESENCE_PER_SECOND` or `MAX_SOCKETS_PER_ROOM` does not pass this
+      checklist: it changes the published limits, which is a DESIGN.md and docs
+      change and a different answer to #165.
 - [ ] Record the Worker version, the five outputs and Durable Object billing
       analytics (`scriptThrewException`, CPU) in `evidence/presence-batching.md`
       under "Production rerun", update the status line at the top of this file,

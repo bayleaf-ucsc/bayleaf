@@ -114,7 +114,12 @@ is no production restore route; adding one is a material change.
   Lower `FANOUT_TICK_FRAMES` or `PRESENCE_TICK_BYTES`, or lengthen
   `PRESENCE_TICK_MS` (DESIGN.md, "Presence relay"), then rerun the presence phase
   in QUALIFICATION.md. If 1,000 inbound presence messages/s is itself too much,
-  lower `MAX_PRESENCE_PER_SECOND`; `/rooms/limits` then reports the new rate.
+  lowering `MAX_PRESENCE_PER_SECOND` stops the shedding and `/rooms/limits`
+  reports the new rate, but that changes a published limit: update DESIGN.md
+  and the guide with it, and it does not count as passing the #165 acceptance.
+- Legacy sockets ended with `resync`: their presence backlog passed twice the
+  socket limit (many reconnects while the frame budget was spent) and the room
+  made them reconnect for a fresh snapshot. Expected to be rare.
 - Presence feels slow in a big room: that is the byte or frame budget thinning to
   latest state. Check whether the app sends large states or still uses the first
   wire format before raising a budget.

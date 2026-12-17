@@ -429,6 +429,26 @@ if (phase === "low") {
     check(await until(() => seen().some((f) => f.peer.state.a === 2) && seen().some((f) => f.peer.state.b === 1), 3000),
       "legacy sockets under the frame budget still converge on the latest states");
     for (const s of [q1, q2, q3]) s.ws.close();
+    await sleep(500);
+
+    // A backlog legacy sockets cannot drain (here: one change per tick, while a third
+    // connection comes and goes 30 times) is dropped, and they are told to reconnect.
+    const k1 = await sock(pb.id, pb.key), k2 = await sock(pb.id, pb.key);
+    for (let i = 0; i < 30 && !k1.ended(); i++) (await sock(pb.id, pb.key)).ws.close();
+    check(await until(() => k1.ended() === "resync" && k2.ended() === "resync", 3000),
+      `a legacy presence backlog past twice the socket limit ends legacy sockets with 'resync', which clients treat as reconnect (${k1.ended()}, ${k2.ended()})`);
+    k1.ws.close(); k2.ws.close();
+    await sleep(500);
+    const k3 = await sock(pb.id, pb.key);
+    check(k3.frames.find((f) => f.type === "ready").peers.length === 0, "after the resync a new socket's ready snapshot is right");
+    k3.ws.close();
+    // A batch socket is never closed for it: departures ride along in its batches.
+    const g1 = await sock(pb.id, pb.key, "batch");
+    let shut = false; g1.ws.addEventListener("close", () => (shut = true));
+    for (let i = 0; i < 30; i++) (await sock(pb.id, pb.key)).ws.close();
+    await sleep(500);
+    check(!shut, "a batch socket stays open through the same churn");
+    g1.ws.close();
   }
 
   // Telemetry: counts reach metric_windows within ~10 s, closed vocabulary only.

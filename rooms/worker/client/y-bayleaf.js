@@ -224,8 +224,10 @@ export class BayLeafRoomProvider {
       const ids = this.connClients.get(conn) ?? new Set();
       const seen = ({ added, updated }) => { for (const id of [...added, ...updated]) ids.add(id); };
       this.awareness.on("update", seen);
-      this.ap.applyAwarenessUpdate(this.awareness, dec(state), this);
-      this.awareness.off("update", seen);
+      // State is a peer's claim: one that is not an awareness update must not
+      // stop the rest of a batch from being applied.
+      try { this.ap.applyAwarenessUpdate(this.awareness, dec(state), this); } catch {}
+      finally { this.awareness.off("update", seen); }
       this.connClients.set(conn, ids);
     }
     if (!quiet) this.emit("presence", this.peerList());

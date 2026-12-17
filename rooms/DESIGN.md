@@ -81,11 +81,11 @@ asks for batches when it mints its ticket: `POST /{room}/tickets`
 ticket URL then carries `&presence=batch` and the socket is tagged at accept.
 
 **Byte budget.** Frames now scale with N, bytes still scale with N². Each flush
-spends at most `PRESENCE_TICK_BYTES` (512 KiB) across the room, so a batch
-carries at most `PRESENCE_TICK_BYTES / batch sockets` bytes of peer entries
-(always at least one entry). What does not fit stays queued, oldest first, still
-coalescing. Worst case presence egress is therefore about 5 MiB/s per room
-whatever N is. The effect on delivery, with every socket sending at 5/s:
+spends at most `PRESENCE_TICK_BYTES` (512 KiB) across the room: each socket, on
+either wire, is sent at most `PRESENCE_TICK_BYTES / sockets` bytes of peer
+entries per tick (always at least one entry). What does not fit stays queued,
+oldest first, still coalescing. Worst case presence egress is therefore about
+5 MiB/s per room whatever N is, batch and legacy sockets together. The effect on delivery, with every socket sending at 5/s:
 
 | Sockets | Budget per batch | Cursor-sized states (under 100 B) | States near 1 KiB |
 |---|---|---|---|
@@ -106,8 +106,9 @@ bucket of outbound frames that refills at `FANOUT_TICK_FRAMES` (1,200 per tick,
 worth (6,000). Every frame the room sends spends it: entries, batches, legacy
 presence. Entries and batches are never delayed by it. A legacy change costs one
 frame per legacy socket and goes out while the bucket covers it; otherwise it
-waits, never less than one change per tick. So legacy presence is thinned only
-while the room is actually over budget, and before the room can be shed. The
+waits, never less than one change per tick, and within the same byte budget per
+socket as a batch. So legacy presence is thinned only while the room is actually
+over budget, and before the room can be shed. The
 workloads that passed before stay under it: the audience deck (150 legacy
 phones) spends about 470 frames per tick steady and 1,125 in its burst, and the
 bucket absorbs its join storm, so the only change such a room sees is the tick.
@@ -115,6 +116,20 @@ A full room of legacy sockets in a storm sees each peer refreshed every 3 s or
 so, slower still while appends run at the limit. Legacy frames stay for as long
 as apps written from the first month's docs may be in use; the docs teach
 batches only.
+
+**Backlog.** A queue holds at most one entry per connection, but departed
+connections leave entries too, so connections that come and go faster than the
+legacy queue drains (one change per tick when appends hold the frame budget)
+could grow it without bound and leave legacy peers ever staler. Past twice
+`MAX_SOCKETS_PER_ROOM` entries the room drops the legacy queue and sends its
+legacy sockets `end` with reason `resync`, then closes them (`1013`). Clients
+have always reconnected on an `end` that is not `revoked`, `deleted` or
+`expired`, and `ready` hands them a fresh snapshot. The batch queue cannot grow
+this way: departures cost a few bytes each and ride in the next batch.
+
+**Expiry.** A flush sends nothing once the room is past `expires_at` or being
+torn down, so a timer that fires while the alarm is still asking D1 relays no
+presence from an expired room.
 
 **Rate.** `MAX_PRESENCE_PER_SECOND` (5) per connection, as a virtual-schedule
 limiter kept in the attachment: two messages may arrive back to back, the

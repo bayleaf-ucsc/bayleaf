@@ -969,17 +969,24 @@ export class Room extends DurableObject {
   flushPresence() {
     this.presenceTimer = null;
     this.presenceAt = Date.now();
+    // Nothing is relayed from a room that is being torn down or is past its expiry.
+    // (The alarm may be mid-expire(), waiting on D1; teardown clears the queues.)
+    if (!this.exists || this.destroying) { this.batchQ.clear(); this.legacyQ.clear(); return; }
+    if (this.presenceAt >= this.expiresAt) return;
     try {
       const ended = this.endStale(), asked = new Set(this.ctx.getWebSockets(BATCH)), batch = [], legacy = [];
       for (const ws of this.ctx.getWebSockets()) if (!ended.has(ws)) (asked.has(ws) ? batch : legacy).push(ws);
       let frames = 0;
+      // The byte budget is the room's for this tick, split evenly across its sockets
+      // of either kind: the most presence any one socket is sent per tick.
+      const budget = this.L.PRESENCE_TICK_BYTES / Math.max(1, batch.length + legacy.length);
 
       // Batch sockets: one frame each, the same text for all but the peers named in
-      // it, who get it without their own entry. The byte budget is the room's, split
-      // across its batch sockets; what does not fit waits, oldest first.
+      // it, who get it without their own entry. What does not fit the budget waits,
+      // oldest first.
       if (!batch.length) this.batchQ.clear();
       else if (this.batchQ.size) {
-        const budget = this.L.PRESENCE_TICK_BYTES / batch.length, parts = [], own = new Map(), left = [];
+        const parts = [], own = new Map(), left = [];
         let bytes = 0;
         for (const [conn, e] of this.batchQ) {
           if (bytes && bytes + e.bytes > budget) break;       // always at least one
@@ -997,14 +1004,22 @@ export class Room extends DurableObject {
       }
 
       // Legacy sockets: the original wire, one frame per change. They spend what
-      // the room's frame budget holds after entries and batches (never less than
-      // one change a tick), so they are thinned only when the room is actually
-      // over budget, and before it can be shed.
-      let left = this.spend(frames), any = false;
+      // the room's frame budget holds after entries and batches, within the same
+      // byte budget per socket (never less than one change a tick), so they are
+      // thinned only when the room is actually over budget, and before it can be shed.
+      let left = this.spend(frames), bytes = 0;
       if (!legacy.length) this.legacyQ.clear();
-      else for (const [conn, e] of this.legacyQ) {
-        if (any && left < legacy.length) break;
-        any = true;
+      else if (this.legacyQ.size > 2 * this.L.MAX_SOCKETS_PER_ROOM) {
+        // Departures of connections that came and went can outrun the drain when the
+        // frame budget is spent elsewhere. Do not let the backlog or the staleness
+        // grow without bound: drop it and make these sockets reconnect, which hands
+        // each a fresh snapshot in `ready`. An `end` whose reason is not revoked,
+        // deleted or expired has always meant "reconnect" to clients.
+        this.legacyQ.clear();
+        for (const ws of legacy) { try { ws.send('{"type":"end","reason":"resync"}'); ws.close(1013, "resync"); } catch {} }
+      } else for (const [conn, e] of this.legacyQ) {
+        if (bytes && (left < legacy.length || bytes + e.bytes > budget)) break;
+        bytes += e.bytes;
         this.legacyQ.delete(conn);
         const s = e.part ? `{"type":"presence","peer":${e.part}}` : JSON.stringify({ type: "left", conn });
         let n = 0;

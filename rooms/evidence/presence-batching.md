@@ -125,6 +125,39 @@ storm with departures (25 presence frames in 2.7 s where one per change would be
 (Tiptap carets through the provider on batches). `api`: `npm run test:docs` and
 `npm run test:rooms` pass.
 
+## Local measurement after review (2026-12-17, the code as merged)
+
+Review of PR #216 changed four things that the tables above predate: the
+harness now sends at exactly 5/s (200 ms, it was 210 ms), it numbers every state
+and checks that each sampled socket ends on every sender's last one (so loss can
+be told from coalescing), it resends a state the rate limit refused, and the
+byte budget now covers legacy frames too. Same machine and method.
+
+| Run | Frames/s, per socket | Changes delivered | Gap between refreshes p50 / max | Last state of every sender arrived | `presence_rate` | Closed |
+|---|---|---|---|---|---|---|
+| Batch, 25 sockets | 227, 9.1 | 94% | 203 / 322 ms | yes, at once | 0 | 0 |
+| Batch, 50 | 469, 9.4 | 96% | 205 / 315 ms | yes, 66 ms | 0 | 0 |
+| Batch, 100 | 971, 9.7 | 97% | 205 / 310 ms | yes, 88 ms | 0 | 0 |
+| Batch, 200 (run 1) | 1,921, 9.6 | 31.5% | 621 / 886 ms | yes, 619 ms | 0 | 0 |
+| Legacy, 200 (run 2) | 11,986, 59.9 | 7.8% | 3,304 / 3,502 ms | yes, 3.3 s | 0 | 0 |
+| Batch, 200, 900 B states (run 3) | 1,920, 9.6 | 3.9% | 10,419 / 10,503 ms | yes, 10.4 s | 0 | 0 |
+
+No sampled socket ever went without hearing from a sender. Run 4 (batches): 50
+appends/s to 200 listeners, 200,000 frames, 0 sockets short, p99 11 ms; audience
+deck steady p99 133 ms and burst p99 134 ms, the projector ending on every
+phone's last tap in both (one tap was refused by the rate limit, a third within
+about 250 ms from one phone, and arrived on the resend); co-editing converged,
+p99 52 ms. Run 5 (the deck on legacy frames): steady p50 80, p99 157, max 359
+ms; burst p99 127 ms; the projector ended on every phone's last tap in both.
+
+A legacy storm with 900 B states, which the byte budget now also bounds:
+about 8,000 frames/s, each peer refreshed every 10.4 s, every last state
+arrived, no socket closed (measured before the harness resend was added).
+
+Contract suite on this code: all phases passed (once the unrelated process had
+left port 8799), with new checks for the legacy backlog resync and for a batch
+socket staying open through the same churn.
+
 ## Production rerun
 
 Not run. To fill in after the Worker is deployed, following QUALIFICATION.md:

@@ -3,7 +3,7 @@
 // Phases (default: all): ramp appends presence audience coedit
 //   ramp      fill one json room to MAX_SOCKETS_PER_ROOM, then one more (expect 429 room_busy)
 //   appends   one writer at MAX_APPENDS_PER_SECOND over its socket, every socket listening
-//   presence  every socket at the presence limit (5/s); a sample of sockets parses frames
+//   presence  every socket at the presence limit (5/s); a sample of sockets checks latency and that nothing is lost
 //   audience  the audience-cursor deck: 150 presence-only phones + a read-only projector
 //   coedit    12 y-bayleaf providers, one keystroke each per 500 ms
 // Synthetic rooms labelled "fanout test" with a one-day expiry, all deleted at the end.
@@ -58,16 +58,23 @@ const ticket = async (id, secret) => {
   return (await r.json()).url;
 };
 
-// A socket that counts every frame and parses only when `parse` is set (the sample).
+// A socket that counts every frame and parses only when `parse` is set (the sample),
+// except errors, which every socket counts. Like an honest client it sends a refused
+// presence state again after retry_after (`c.state` is its latest), so a state missing
+// at the end of a run was lost by the room, not refused by the rate limit.
 function connect(url, parse, onFrame) {
   return new Promise((resolve) => {
-    const ws = new WebSocket(url), c = { ws, frames: 0, ready: false, errors: {}, closed: null };
+    const ws = new WebSocket(url), c = { ws, frames: 0, ready: false, errors: {}, closed: null, state: null };
     ws.onmessage = (m) => {
       c.frames++;
-      if (!parse && c.ready) return;
+      if (!parse && c.ready && !m.data.startsWith('{"type":"error"')) return;
       const f = JSON.parse(m.data);
       if (f.type === "ready") { c.ready = true; resolve(c); }
-      else if (f.type === "error") c.errors[f.error] = (c.errors[f.error] ?? 0) + 1;
+      else if (f.type === "error") {
+        c.errors[f.error] = (c.errors[f.error] ?? 0) + 1;
+        if (f.error === "presence_rate" && !c.again) c.again = setTimeout(() => { c.again = null;
+          if (c.state && ws.readyState === 1) ws.send(JSON.stringify({ type: "presence", state: c.state })); }, 1000 * (f.retry_after ?? 0.2) + 20);
+      }
       else onFrame?.(f, c);
     };
     ws.onclose = (e) => { c.closed = e.code; c.closedAt = Date.now(); c.reason = e.reason; resolve(c); };
@@ -141,34 +148,45 @@ try {
       // count them. The room coalesces: a batch carries each peer's latest state, so under
       // load fewer changes arrive than were sent. That is the design, not loss; what must
       // stay bounded is the age of a delivered state and the gap between a peer's refreshes.
-      const SAMPLE = 10, SECONDS = 10, presLat = [], gaps = [], last = new Map(), N = Number(process.env.PRES_SOCKETS ?? FILL), EVERY = Number(process.env.PRES_MS ?? 210);
+      // Loss is checked apart from that: every sender numbers its states, and after the
+      // storm each sampled socket must hold every other sender's last one.
+      const SAMPLE = 10, SECONDS = 10, presLat = [], gaps = [], last = new Map(), N = Number(process.env.PRES_SOCKETS ?? FILL), EVERY = Number(process.env.PRES_MS ?? 200);
       const pad = "x".repeat(Number(process.env.PRES_BYTES ?? 0));
       let changes = 0;
+      const sentN = [], got = Array.from({ length: SAMPLE }, () => new Map());   // sender → last number sent; per sampled socket, sender → last number held
       for (const c of full) c.frames = 0, c.errors = {};
       full.slice(0, SAMPLE).forEach((c, i) => c.ws.addEventListener("message", (m) => {
         const now = Date.now();
         for (const p of changed(JSON.parse(m.data))) {
           if (!p.state?.t) continue;
-          changes++; presLat.push(now - p.state.t);
+          changes++; presLat.push(now - p.state.t); got[i].set(p.state.x, p.state.n);
           const k = `${i} ${p.conn}`; if (last.has(k)) gaps.push(now - last.get(k)); last.set(k, now);
         } }));
       const live = full.filter((c) => c.ready && c.ws.readyState === 1);
       const senders = live.slice(0, N);
       t = Date.now();
-      const timers = senders.map((c, i) => setInterval(() => c.ws.readyState === 1 && c.ws.send(JSON.stringify({ type: "presence", state: { x: i, t: Date.now(), ...(pad && { pad }) } })), EVERY));
-      await sleep(SECONDS * 1000); timers.forEach(clearInterval); await sleep(3000);
+      const timers = senders.map((c, i) => setInterval(() => c.ws.readyState === 1 && c.ws.send(JSON.stringify({ type: "presence",
+        state: (c.state = { x: i, n: (sentN[i] = (sentN[i] ?? 0) + 1), t: Date.now(), ...(pad && { pad }) }) })), EVERY));
+      await sleep(SECONDS * 1000); timers.forEach(clearInterval);
+      // Drain: up to 30 s for every sampled socket to hold every other sender's last state.
+      const missing = () => got.reduce((n, g, r) => n + senders.filter((_, i) => i !== r && sentN[i] && g.get(i) !== sentN[i]).length, 0);
+      const stopped = Date.now(), drained = await until(() => missing() === 0, 30_000), drainMs = Date.now() - stopped;
+      await sleep(500);
       const sentP = senders.length * Math.floor((SECONDS * 1000) / EVERY);
       const out = live.reduce((n, c) => n + c.frames, 0);
       console.log(`\npresence (${MODE ?? "legacy"}): ${senders.length} of ${live.length} sockets x ~${(1000 / EVERY).toFixed(1)}/s for ${SECONDS} s, ~${sentP} sent${pad ? `, ${pad.length} B padding` : ""}`);
       const closes = live.filter((c) => c.closed != null);
       if (closes.length) console.log(`  closed ${closes.length}: codes ${JSON.stringify(closes.reduce((m, c) => (m[c.closed] = (m[c.closed] ?? 0) + 1, m), {}))}, first at +${Math.min(...closes.map((c) => c.closedAt)) - t} ms, last at +${Math.max(...closes.map((c) => c.closedAt)) - t} ms, reasons ${JSON.stringify([...new Set(closes.map((c) => c.reason))])}`);
-      console.log(`  frames received ${out} (${Math.round(out / SECONDS)}/s, ${(out / live.length / SECONDS).toFixed(1)}/s per socket); one frame per change to every other socket would be ~${sentP * (live.length - 1)}`);
+      const span = SECONDS + drainMs / 1000;
+      console.log(`  frames received ${out} in ${span.toFixed(1)} s with the drain (${Math.round(out / span)}/s, ${(out / live.length / span).toFixed(1)}/s per socket); one frame per change to every other socket would be ~${sentP * (live.length - 1)}`);
       const want = sentP * SAMPLE;
       console.log(`  changes delivered to ${SAMPLE} sampled sockets: ${changes} of ~${want} sent (${(100 * changes / want).toFixed(1)}%; the rest were coalesced into a later state)`);
       console.log(`  age of a delivered state ${summary(presLat)}`);
       console.log(`  gap between refreshes of one peer ${summary(gaps)}`);
+      const never = got.reduce((n, g, r) => n + senders.filter((_, i) => i !== r && sentN[i] && !g.has(i)).length, 0);
+      console.log(`  last state of every sender on every sampled socket: ${drained ? `yes, ${drainMs} ms after the storm stopped` : `NO, ${missing()} of ${SAMPLE * senders.length - Math.min(SAMPLE, senders.length)} sender-socket pairs still stale after 30 s`}; pairs that never heard from a sender: ${never}`);
       const errs = live.reduce((e, c) => { for (const [k, v] of Object.entries(c.errors)) e[k] = (e[k] ?? 0) + v; return e; }, {});
-      console.log(`  errors (sampled sockets only parse): ${JSON.stringify(errs)}; still open ${live.filter((c) => c.ws.readyState === 1).length}`);
+      console.log(`  errors (all sockets; a refused state is sent again): ${JSON.stringify(errs)}; still open ${live.filter((c) => c.ws.readyState === 1).length}`);
     }
     closeAll(full);
   }
@@ -185,15 +203,22 @@ try {
     const phones = await fill(aid, phone.secret, PHONES, { sample: 10, onFrame: lat(phoneLat) });
     console.log(`\naudience: ${phones.filter((p) => p.ready).length}/${PHONES} phones + projector in ${Date.now() - t} ms`);
     const reset = () => { projLat.length = phoneLat.length = 0; for (const c of [projector, ...phones]) c.frames = 0, c.errors = {}; };
-    const tap = (p, i) => p.ws.readyState === 1 && p.ws.send(JSON.stringify({ type: "presence", state: { x: Math.random(), y: Math.random(), k: i, t: Date.now() } }));
+    // Each phone numbers its taps, so a tap that never arrives can be told from one
+    // coalesced into the same phone's later tap: the projector must end on each phone's last.
+    const tapN = [], held = new Map();
+    projector.ws.addEventListener("message", (m) => { for (const p of changed(JSON.parse(m.data))) if (p.state?.t) held.set(p.state.k, p.state.n); });
+    const tap = (p, i) => p.ws.readyState === 1 && p.ws.send(JSON.stringify({ type: "presence",
+      state: (p.state = { x: Math.random(), y: Math.random(), k: i, n: (tapN[i] = (tapN[i] ?? 0) + 1), t: Date.now() }) }));
+    const stale = () => phones.filter((_, i) => tapN[i] && held.get(i) !== tapN[i]).length;
     async function run(name, ms, schedule) {
       reset();
       const timers = phones.flatMap((p, i) => schedule(i).map((at) => setTimeout(() => tap(p, i), at)));
-      await sleep(ms); await until(() => projLat.length >= timers.length, 10_000);
+      await sleep(ms); await until(() => stale() === 0, 10_000);
       const out = projector.frames + phones.reduce((n, p) => n + p.frames, 0);
       const limited = [projector, ...phones].reduce((n, c) => n + (c.errors.presence_rate ?? 0), 0);
       console.log(`  ${name}: ${timers.length} taps in ${ms / 1000} s`);
-      console.log(`    projector ${summary(projLat)} (${projLat.length}/${timers.length} delivered, ${limited} presence_rate seen)`);
+      console.log(`    projector ${summary(projLat)} (${projLat.length}/${timers.length} delivered, ${limited} presence_rate refusals, each sent again)`);
+      console.log(`    projector holds every phone's last tap: ${stale() === 0 ? "yes" : `NO, ${stale()} phones stale`}`);
       console.log(`    phones (10 sampled) ${summary(phoneLat)}`);
       console.log(`    frames out ${out} total, ${Math.round(out / (ms / 1000))}/s`);
     }

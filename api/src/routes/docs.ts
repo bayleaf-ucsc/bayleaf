@@ -330,9 +330,10 @@ ws.onmessage = (m) => {
   if (f.type === "entry") apply(f.entry);      // {seq, ts, cred, data, redacted?}; dedupe by seq
   if (f.type === "ready") { live = true; me = f.conn; peers = new Map(f.peers.map((p) => [p.conn, p])); }
   if (f.type === "presence") {                 // a batch: everyone who changed or left since the last one
-    for (const p of f.peers) peers.set(p.conn, p);             // {conn, cred, state}
-    for (const conn of f.left) peers.delete(conn);
+    for (const p of f.peers ?? [f.peer]) peers.set(p.conn, p); // {conn, cred, state}; f.peer: the older wire
+    for (const conn of f.left ?? []) peers.delete(conn);
   }
+  if (f.type === "left") peers.delete(f.conn); // the older wire
   if (f.type === "ack") settle(f.idem, f.seq);
   if (f.type === "error") retryOrFail(f.idem, f.status, f.retry_after);  // 400, 409 read_only, 413, 429
   if (f.type === "end") onEnd(f.reason);       // revoked | deleted | expired: stop; otherwise reconnect
@@ -365,7 +366,9 @@ a full room.
 A ticket minted without "presence": "batch" gets the older wire, which apps
 written before December 2026 use: one frame per change, {type:"presence", peer}
 and {type:"left", conn}. It still works; when a large room is busy the room paces
-those frames, so peers refresh more slowly than on batches. Use batches in new code.
+those frames, so peers refresh more slowly than on batches. Use batches in new
+code, and keep the two older-wire lines in the handler above: a room that does not
+know the ticket option (an older deployment, or a rollback) answers with that wire.
 Reconnect with a new ticket and the highest seq applied, with bounded backoff. An
 open socket does not keep a room alive.
 
