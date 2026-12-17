@@ -308,13 +308,16 @@ is written by the workflow.
 
 **With cosign and git** (no GitHub account; the bundle is a release asset). The clone
 supplies condition 3, and `--certificate-github-workflow-sha` ties the certificate to
-the commit whose ancestry was just checked. cosign has no flag for condition 4: the
+the commit whose ancestry was just checked. Run it as one script (or stop by hand if
+the ancestry line fails): a signature that verifies for a commit off `main` is not a
+release. cosign has no flag for condition 4: the
 runner type is a field of the certificate in the bundle, and the `gh` route enforces it.
 
 ```bash
+set -e    # stop at the first failure: a commit that is not on main must not reach cosign
 git clone https://github.com/bayleaf-ucsc/bayleaf && cd bayleaf
 commit=$(git rev-parse 'pouch-v<N>^{commit}')
-git merge-base --is-ancestor "$commit" origin/main && echo "on main"
+git merge-base --is-ancestor "$commit" origin/main || { echo "pouch-v<N> is not on main: not a release"; exit 3; }
 curl -fLO https://github.com/bayleaf-ucsc/bayleaf/releases/download/pouch-v<N>/pouch-v<N>.sigstore.json
 cosign verify-blob-attestation /path/to/pouch.html \
   --bundle pouch-v<N>.sigstore.json --type slsaprovenance1 \
@@ -340,12 +343,14 @@ cd pouch && node release.mjs live           # exit 0 release; 3 matches no relea
 ```
 
 **Without trusting the record at all**: rebuild and compare. This shows the served
-bytes are the public source at that tag; whether the tag is on `main` is the
-`git merge-base` line above.
+bytes are the public source at that tag; the `git merge-base` line shows the tag is
+on `main`.
 
 ```bash
+set -e
 git clone https://github.com/bayleaf-ucsc/bayleaf && cd bayleaf/pouch
 served=$(mktemp -d)                                    # a new, empty directory each time
+git merge-base --is-ancestor 'pouch-v<N>^{commit}' origin/main || { echo "pouch-v<N> is not on main: not a release"; exit 3; }
 node release.mjs served --out "$served"                # what the site serves you
 node release.mjs reproduce pouch-v<N> --against "$served"
 ```
@@ -508,8 +513,9 @@ Adam's to do.
 Local checks cannot show these. Each is expected to work; none has been observed.
 
 - The two hosted runners (Linux x64, macOS arm64) produce the same bytes as each
-  other and as the operator's laptop: shown or not by the pull request's `Compare` job
-  (see [evidence/releases.md](evidence/releases.md)), without a tag.
+  other and as the operator's laptop: **shown** by the pull request's `Compare` job
+  ([evidence/releases.md](evidence/releases.md)), on a pull-request merge commit. Not
+  yet seen on a tag.
 - `actions/attest` accepts `subjects.sha256` (44 subjects) and returns a bundle path;
   the job's permissions are sufficient; `gh release create --verify-tag` succeeds with
   the default token.

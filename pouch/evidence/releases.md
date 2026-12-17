@@ -68,3 +68,44 @@ rejects this branch's head.
 `test/*-node.mjs` suites passed. No browser suite was run, so the reworded trust panel
 was not rendered in a browser, and WALKTHROUGH.md's `arrive-trust` screenshot still
 shows the old recipe.
+
+## 2026-12-17: first cross-operating-system builds on GitHub's runners (PR #214)
+
+Still nothing tagged, signed, released or deployed: these are pull-request runs of
+`Pouch release`, whose `release` job is skipped off a tag.
+
+- **Run 50126821572** (head `a9d54e4`): no evidence either way. `Build
+  (ubuntu-latest)` passed; `Build (macos-latest)` was cancelled by GitHub after 15
+  minutes ("The job was not acquired by Runner of type hosted even after multiple
+  attempts", with a notice about macOS arm64 capacity), so `Compare` was skipped.
+- **Review finding, confirmed:** `Compare` and the live check piped into `tee` under
+  the default shell, which has no pipefail, so a mismatch would have left the step
+  green. Fixed with `shell: bash` in both workflows (`47d4f98`). Negative test of the
+  step's exact line, on two builds that differ in `pouch.html`: under `bash -e` it
+  printed "Builds differ" and exited 0; under `bash --noprofile --norc -eo pipefail`
+  it exited 1; on two equal builds it printed "Same bytes." and exited 0. The live
+  check's line on today's unreleased site: 0 under the old shell, 3 under the new.
+  While testing, `release.mjs` was found to do nothing and exit 0 when run through a
+  symlinked path; fixed in the same commit.
+- **Run 50130714282** (head `47d4f98`, pull-request merge commit `1825c3efc80a`):
+  `Build (ubuntu-latest)`, `Build (macos-latest)` and `Compare the two builds` all
+  passed; the run log shows every step under `bash --noprofile --norc -e -o pipefail`.
+  - Linux: runner image `ubuntu-26.04` (20261129.15.1), x64, Node 26.13.1.
+  - macOS: runner image `macos-26-arm64` (20261207.0551.1), arm64, Node 26.15.0.
+  - Both builds and `Compare`: label `1825c3efc80a 2026-12-17`, 43 files, 151 MiB,
+    `pouch.html` SHA-256 `ea3d8b4b245268ce3ec4fcc33d955fcf2409bc03b8f714c02246f2c461761d42`,
+    `SHA256SUMS` SHA-256 `ccb5400bf8c093c9edf42dbed24b9486ee4226ec8c77f3dffa16bac66742701f`.
+    `Compare` printed "Same bytes."
+
+  So two CPU architectures, two operating systems and two Node 26 patch releases give
+  the same bytes. The hashes differ from the local runs above only because the commit
+  differs. Not shown here: that the operator's laptop reproduces a hosted-runner build
+  of the same commit (a pull-request merge commit exists only on GitHub; the tag run
+  will show it), and anything about signing.
+- **Verifier after the review fixes** (`47d4f98`): `release.mjs attested` exits 3 for
+  an unattested file, and 1 with "whether this is a release is unknown" for an
+  unreachable host and for bad credentials. Against the `cli/cli` attestation with a
+  patched scratch copy: success path (with the note that no GitHub release of that
+  name exists), and exit 3 when the identity pattern does not fit. `cosign` with
+  `--certificate-github-workflow-sha` accepts the right commit and rejects a wrong one.
+  40 of 40 node suites passed; `actionlint` clean.
