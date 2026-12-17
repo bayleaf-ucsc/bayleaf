@@ -64,7 +64,8 @@ Before: BayLeaf alone. After, to accept a release check you rely on:
   Rekor's own honesty is checkable (its signed tree head, witnesses), Fulcio's through
   certificate transparency.
 - **Whoever can push a `pouch-v*` tag** to the repository: they decide what gets the
-  name "release". Today that is anyone with write access. A tag is not a review.
+  name "release". A tag ruleset limits that to repository admins ("Repository
+  settings"); an admin can change the ruleset. A tag is not a review.
 - **Your verifier** (`gh` or `cosign`) and the Sigstore root keys it ships with.
 
 BayLeaf is still trusted for the source itself. What changed is that BayLeaf can no
@@ -227,6 +228,39 @@ retraction: say what was wrong in the next release's notes.
 **Rollback** to an earlier release: build that tag and deploy it (its attestation
 still verifies). Rollback to a build from before the first release needs
 `--unreleased`.
+
+### Repository settings
+
+Two GitHub settings back the ritual. Verification does not depend on either (the
+verifier checks the tag's commit against `main` itself); they narrow who can make a
+release and keep one from being altered.
+
+- **Tag ruleset "Pouch release tags"**, id `29839202`, active since 2026-12-17:
+  targets `refs/tags/pouch-v*`; restricts creation, update and deletion; bypass for
+  the repository admin role only (always). So only a repository admin can push,
+  move or delete a `pouch-v` tag. The release workflow needs no bypass: it never
+  creates or changes a tag, and `gh release create --verify-tag` aborts when the tag
+  does not exist instead of creating it. Inspect, or remove:
+
+  ```bash
+  gh api repos/bayleaf-ucsc/bayleaf/rulesets/29839202
+  gh api -X DELETE repos/bayleaf-ucsc/bayleaf/rulesets/29839202
+  ```
+
+- **Immutable releases**, enabled 2026-12-17 for the repository. Once a release is
+  published, its assets cannot be changed or removed and its tag cannot be moved or
+  deleted; deleting the release frees the tag for deletion but the name can never be
+  reused, which is the ritual's own rule. GitHub also signs a release attestation,
+  checked with `gh release verify pouch-v<N>` (that the release's tag and assets are
+  as published; it is separate from, and says less than, the build attestation). It
+  fits the workflow because `gh release create` with assets makes a draft, uploads,
+  and publishes last, deleting the draft if an upload fails: a release is locked only
+  when complete, and a rerun after a failure finds no half-made release in its way.
+  Turn off:
+
+  ```bash
+  gh api -X DELETE repos/bayleaf-ucsc/bayleaf/immutable-releases
+  ```
 
 ### When the served build matches no release
 
@@ -467,7 +501,7 @@ OPENCHAMBER.md pins, are published with SLSA provenance attestations signed thro
 Sigstore (`npm view tinfoil@1.3.0 dist.attestations`; `npm audit signatures` checks
 them). **GitHub immutable releases** add a second, GitHub-signed attestation that a
 release's tag and assets were not changed after publication (`gh release verify`); it
-is a repository setting, currently off, and would complement this design.
+is a repository setting, on for this repository ("Repository settings").
 
 ## First release
 
@@ -487,10 +521,14 @@ Adam's to do.
    gh pr checks --watch
    ```
 
-2. Optional but recommended, in GitHub settings (Settings > Rules > Rulesets > New
-   tag ruleset): target `pouch-v*`; restrict creations, updates and deletions; bypass
-   for repository admins only. This narrows "whoever can push a tag" to the operator.
-   Consider also turning on immutable releases for the repository.
+2. Done 2026-12-17: the tag ruleset and immutable releases ("Repository settings"
+   below). Confirm they are still as recorded before tagging:
+
+   ```bash
+   gh api repos/bayleaf-ucsc/bayleaf/rulesets/29839202 --jq '{enforcement, current_user_can_bypass}'
+   gh api repos/bayleaf-ucsc/bayleaf/immutable-releases --jq .enabled
+   ```
+
 3. Merge. Then tag `main` and push the tag (the ritual, step 2, with `pouch-v1`).
    The first Rekor entry and GitHub release are created by the workflow.
 4. Check the record before deploying:
@@ -534,6 +572,12 @@ Local checks cannot show these. Each is expected to work; none has been observed
   (seen only against another repository), and a rerun of the `release` job.
 - The release notes render as intended, and the scheduled live check passes from a
   GitHub runner.
+- That the tag ruleset lets an admin push `pouch-v1` and does not stop the workflow's
+  `gh release create` (reasoned from what each does; the API reports
+  `current_user_can_bypass: always` for the operator), and that the draft-then-publish
+  sequence works with immutable releases on (read from the GitHub CLI's source and
+  GitHub's documentation, not run). If release creation is refused, the attestation
+  already exists: fix the setting and rerun the job.
 
 ## Follow-ups
 

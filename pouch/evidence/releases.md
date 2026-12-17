@@ -109,3 +109,24 @@ Still nothing tagged, signed, released or deployed: these are pull-request runs 
   name exists), and exit 3 when the identity pattern does not fit. `cosign` with
   `--certificate-github-workflow-sha` accepts the right commit and rejects a wrong one.
   40 of 40 node suites passed; `actionlint` clean.
+
+## 2026-12-17: repository settings for releases
+
+Changed through `gh api` with Adam's authorization; nothing else was changed. Before:
+one ruleset (id 19519543, a branch ruleset, disabled, untouched), `main` not
+protected, immutable releases off, no organization rulesets (not available on the
+plan), no tags or releases in the repository.
+
+- `POST repos/bayleaf-ucsc/bayleaf/rulesets`: created ruleset **29839202** "Pouch
+  release tags": target `tag`, include `refs/tags/pouch-v*`, rules `creation`,
+  `update`, `deletion`, bypass `RepositoryRole` 5 (admin), mode `always`, enforcement
+  `active`. The response reported `current_user_can_bypass: "always"` for `rndmcnlly`
+  (repository admin, organization admin, the only collaborator).
+- `PUT repos/bayleaf-ucsc/bayleaf/immutable-releases`: now `{"enabled":true}`.
+- Not tested: pushing a `pouch-v` tag (with or without bypass) and creating a release
+  under these settings. Compatibility was checked by reading: `gh release create`
+  (cli/cli `pkg/cmd/release/create/create.go`) saves a draft while uploading assets,
+  publishes afterwards and deletes the draft on failure; GitHub's documentation
+  recommends exactly that order for immutable releases.
+- To undo: `gh api -X DELETE repos/bayleaf-ucsc/bayleaf/rulesets/29839202` and
+  `gh api -X DELETE repos/bayleaf-ucsc/bayleaf/immutable-releases`.
