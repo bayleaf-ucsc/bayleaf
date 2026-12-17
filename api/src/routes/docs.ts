@@ -364,8 +364,8 @@ a full room.
 
 A ticket minted without "presence": "batch" gets the older wire, which apps
 written before December 2026 use: one frame per change, {type:"presence", peer}
-and {type:"left", conn}. It still works, paced more tightly in large rooms. Use
-batches in new code.
+and {type:"left", conn}. It still works; when a large room is busy the room paces
+those frames, so peers refresh more slowly than on batches. Use batches in new code.
 Reconnect with a new ticket and the highest seq applied, with bounded backoff. An
 open socket does not keep a room alive.
 

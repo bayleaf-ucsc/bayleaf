@@ -35,7 +35,12 @@ for (const p of PHASES) {
   for (const args of p.run) {
     try { execFileSync("node", args, { stdio: "inherit" }); } catch { failed++; }
   }
-  process.kill(-dev.pid);
+  // wrangler dev 4.123.0 sometimes exits on its own mid-phase ("Error inside
+  // ProxyWorker ... Network connection lost"; about 1 run in 5, see README.md).
+  // Killing its process group then fails (EPERM on macOS while it is exiting).
+  // Say so instead of dying here, and go on so the remaining phases still report.
+  try { process.kill(-dev.pid); }
+  catch (e) { console.log(`wrangler dev was already exiting on its own in phase ${p.name} (${e.code}): rerun the suite`); failed++; try { dev.kill(); } catch {} }
   await new Promise((r) => setTimeout(r, 1500));
 }
 console.log(failed ? `\n${failed} test file(s) failed` : "\nall phases passed");

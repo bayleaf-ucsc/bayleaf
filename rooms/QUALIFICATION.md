@@ -104,12 +104,14 @@ PRES_MODE=legacy node test/prod-fanout.mjs audience     # 5. the audience deck a
       frames/s per socket, age of a delivered state p99 under 1 s, gap between
       refreshes of one peer near 0.6 s. A `1013` here means the defect stands.
 - [ ] Runs 2 and 3: no socket closed. Delivery is thinned by design (run 2 about
-      3.5 s between refreshes of a peer, run 3 about 10 s); record what was seen.
+      3.3 s between refreshes of a peer, run 3 about 10 s); record what was seen.
 - [ ] Run 4: appends 0 sockets short and p99 near the 138 ms of 2026-11-12;
       audience and coedit p99 no worse than then (140 and 148 ms) beyond the
       100 ms tick.
-- [ ] Run 5: every tap delivered; record the projector p99 (the deck's burst
-      was 185 ms before; legacy frames are now paced).
+- [ ] Run 5: every tap delivered or coalesced into a later one by the same
+      phone; projector p99 within the tick (100 ms) of the 140 ms steady and
+      185 ms burst of 2026-11-12. Deployed decks run this wire, so a larger gap
+      is a regression to fix before leaving the deploy in place.
 - [ ] If run 1 sheds, see OPERATIONS.md, "Troubleshooting", change one env var,
       redeploy, rerun, and record each attempt.
 - [ ] Record the Worker version, the five outputs and Durable Object billing

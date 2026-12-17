@@ -100,17 +100,21 @@ arrives. The audience deck (150 phones, a tap every 5 s) never reaches the budge
 **Legacy frames.** A socket that did not ask for batches (every client written
 before this change) keeps the original wire: `{"type":"presence","peer":{...}}`
 and `{"type":"left","conn"}`, one frame per change, never its own. They are fed
-from a second queue by the same tick, under the room's frame budget:
-`FANOUT_TICK_FRAMES` (1,200 per tick, 12,000 frames/s, inside what production
-carried cleanly). Entry frames are never delayed and are counted first, then
-this tick's batches; legacy sockets share what is left, never less than one
-change per tick. So legacy presence is thinned before the room can be shed. The
-workloads that passed before still fit: the audience deck (150 legacy phones) has
-room for 7 changes per tick, 70/s, against 30/s steady and 75/s in its burst. A
-full room of legacy sockets in a storm sees each peer refreshed every 3 s or so,
-slower still while appends run at the limit. Legacy frames stay for as long as
-apps written from the first month's docs may be in use; the docs teach batches
-only.
+from a second queue by the same tick, under the room's frame budget: a token
+bucket of outbound frames that refills at `FANOUT_TICK_FRAMES` (1,200 per tick,
+12,000 frames/s, inside what production carried cleanly) and holds five ticks'
+worth (6,000). Every frame the room sends spends it: entries, batches, legacy
+presence. Entries and batches are never delayed by it. A legacy change costs one
+frame per legacy socket and goes out while the bucket covers it; otherwise it
+waits, never less than one change per tick. So legacy presence is thinned only
+while the room is actually over budget, and before the room can be shed. The
+workloads that passed before stay under it: the audience deck (150 legacy
+phones) spends about 470 frames per tick steady and 1,125 in its burst, and the
+bucket absorbs its join storm, so the only change such a room sees is the tick.
+A full room of legacy sockets in a storm sees each peer refreshed every 3 s or
+so, slower still while appends run at the limit. Legacy frames stay for as long
+as apps written from the first month's docs may be in use; the docs teach
+batches only.
 
 **Rate.** `MAX_PRESENCE_PER_SECOND` (5) per connection, as a virtual-schedule
 limiter kept in the attachment: two messages may arrive back to back, the
@@ -120,7 +124,8 @@ the network bunched their messages; coalescing makes a burst of two harmless.
 **The whole room at the limits**, in frames/s out: entries 50 × 200 = 10,000 and
 batches 200 × 10 = 2,000, which together are the frame budget; legacy presence
 only adds its one change per tick on top (at most 2,000 more, in a room where
-legacy sockets replace batch ones). Inbound, 200 × 5 = 1,000 presence messages/s; the
+legacy sockets replace batch ones). The bucket lets one burst of 6,000 frames
+through on top of the rate, so the worst second is 18,000 frames. Inbound, 200 × 5 = 1,000 presence messages/s; the
 most production has carried is 250/s, so the production rerun in
 `QUALIFICATION.md` is the acceptance test, and `MAX_PRESENCE_PER_SECOND`,
 `PRESENCE_TICK_MS`, `PRESENCE_TICK_BYTES` and `FANOUT_TICK_FRAMES` are env vars

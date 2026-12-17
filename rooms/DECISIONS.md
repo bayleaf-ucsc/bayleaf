@@ -70,6 +70,13 @@ Provisional decisions from the AX playtests in `ax/`. Each cites its evidence.
       handlers; a new type would leave them silently stale. Legacy sockets keep
       their wire under a frame budget, so they degrade under a storm instead of
       breaking on deploy, and they can no longer sink the room for others.
+    - *The legacy frame budget is a token bucket, not a per-tick cap.* A flat
+      cap of changes per tick thinned a 150-phone deck while its joins drained
+      (steady p99 853 ms locally, against about 110 ms on batches), though the
+      room was far under budget on average. Deployed decks are legacy clients,
+      so that would have been a visible regression on deploy. The bucket holds
+      half a second of budget: rooms under the rate are never thinned, storms
+      still are.
     - *`y-bayleaf` stays `@1`.* The major names the provider's JavaScript
       interface, which did not change. Pages importing `@1` get batches within
       the one-hour cache window, with no edit.

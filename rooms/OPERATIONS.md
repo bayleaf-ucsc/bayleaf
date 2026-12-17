@@ -39,7 +39,8 @@ Inspect remote migration ledgers first and apply only pending migrations, in ord
 
 A Worker deploy closes every open room socket; clients reconnect with a new
 ticket. Clients built before presence batching (issue #165) keep working without
-a change: they get the first wire format, paced. Pages that import
+a change: they get the first wire format, paced only while a room is over its
+frame budget. Pages that import
 `y-bayleaf@1.js` pick up the batching provider within its one-hour cache.
 
 The Worker must be live before any API deploy that includes the `ROOMS` binding.

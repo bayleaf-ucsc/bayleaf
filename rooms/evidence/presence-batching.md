@@ -50,31 +50,63 @@ latest state: every peer is still refreshed about every 0.6 s. No
 With 900 byte states at 200 sockets: 25,199 frames, 2.6% of changes delivered,
 each peer refreshed every 10.3 s. Bounded, slow, and what the guide now says.
 
-**After, legacy sockets** (no ticket option, the first wire format):
+**After, legacy sockets** (no ticket option, the first wire format; frame budget
+as a token bucket, the form that ships):
 
 | Sockets | Frames/s | Changes delivered | Gap between refreshes of a peer p50 / max |
 |---|---|---|---|
-| 25 | 2,878 | 96% | 211 / 228 ms |
-| 50 | 11,275 | 95% | 204 / 418 ms |
-| 100 | 12,553 | 26% | 827 / 1,035 ms |
-| 200 | 15,044 (11,600 over the 13 s the frames actually spanned) | 7.9% | 3,444 / 3,651 ms |
+| 25 | 2,878 | 96% | 211 / 236 ms |
+| 50 | 11,579 | 98% | 211 / 226 ms |
+| 100 | 13,157 | 28% | 820 / 1,027 ms |
+| 200 | 15,602 (12,000 over the 13 s the frames actually spanned) | 8.1% | 3,299 / 3,502 ms |
 
-Unchanged for small rooms, capped near the 12,000 frames/s budget above 50
-sockets. Before, the same 200-socket storm demanded 187,000 frames/s.
+Unchanged up to 50 sockets, held at the 12,000 frames/s budget above that.
+Before, the same 200-socket storm demanded 187,000 frames/s.
 
 **Workloads that passed on 2026-11-12**, same script, local:
 
 | Workload | Batch sockets | Legacy sockets |
 |---|---|---|
-| 50 appends/s, 200 listeners, 20 s | 200,000 frames, 0 short, p99 10 ms | 200,000 frames, 0 short, p99 18 ms |
-| Audience deck steady (150 phones, ~31 taps/s) | projector p50 57, p99 113 ms; 1,478 frames/s | p50 65, p95 116, p99 853 ms; 5,198 frames/s |
-| Audience deck burst (150 taps in 2 s) | 150/150, p99 114 ms; 1,585 frames/s | 150/150, p99 356 ms; 11,250 frames/s |
-| 12 y-bayleaf writers | p99 22 ms, converged | p99 30 ms, converged |
+| 50 appends/s, 200 listeners, 20 s | 200,000 frames, 0 short, p99 8 ms | 200,000 frames, 0 short, p99 10 ms |
+| Audience deck steady (150 phones, ~31 taps/s) | projector p50 60, p99 118 ms; 1,478 frames/s | two runs: p50 67 and 72, p95 110 and 112, p99 129 and 320, max 251 and 424 ms; about 4,800 frames/s |
+| Audience deck burst (150 taps in 2 s) | 150/150, p99 118 ms; 1,510 frames/s | 150/150, p99 114 ms both runs; 11,250 frames/s |
+| 12 y-bayleaf writers | p99 40 ms, converged | p99 40 ms, converged |
 
-The deck's steady phase delivered 622 of 635 taps on batches and 623 of 631 on
-legacy frames: two taps by one phone inside a tick coalesce into the later one.
-The legacy p99 of 853 ms is the tail of 150 joins draining under the frame
-budget as the phase starts. Appends were not delayed by presence in either mode.
+In the deck's steady phase a few taps are coalesced on either wire (637 of 640
+delivered on batches, 595 of 600 and 628 of 636 on legacy frames): two taps by
+one phone inside a tick become the later one. Appends were not delayed by
+presence in either mode.
+
+**The legacy budget was first a flat cap** (commit `5b720f0`: at most
+1,200 / sockets changes per tick). With it the legacy deck measured steady p99
+853 ms, max 1,137 ms, and burst p99 356 ms, because its 150 joins and then its
+taps queued behind a 7-changes-per-tick limit while the room was far under
+budget on average. Production measured 140 ms (steady) and 185 ms (burst) on
+2026-11-12, so deployed decks would have noticed. The token bucket removes the
+effect: what remains against the old numbers is the tick (up to 100 ms) and, in
+this harness, a short tail when all 150 phones join inside half a second.
+
+**Suite stability, before and after.** The first full runs of the suite on this
+change failed twice in six, so both commits were run ten times each,
+interleaved, from clean `git archive` copies, with the tests instrumented to
+print any non-JSON owner response and to keep the wrangler log:
+
+| Commit | Passed | Failed | Every failure |
+|---|---|---|---|
+| `f8042e6` (before) | 8 of 10 (141 checks) | 2 | phase main, at "participant paths cannot reach owner operations" |
+| `5b720f0` (after) | 8 of 10 (152 checks) | 2 | the same step |
+
+All four failures are one event: `wrangler dev` 4.123.0 exits with code 1
+(`Error in ProxyController: Error inside ProxyWorker`, cause `Network connection
+lost`, after `Uncaught TypeError: Can't read from request stream after response
+has been sent`), the next request fails with `fetch failed` / `ECONNRESET`, and
+the runner's process-group kill then throws `EPERM`. That is the dev server's
+proxy, not the Worker, and it predates this change at the same rate. The same
+`Uncaught TypeError` is logged three times in every run of both commits,
+normally without harm. One earlier failure, a room create that returned a
+non-JSON body in the low-limits phase, did not recur in these 20 runs, so its
+body was never captured; `prod.mjs` now prints the status and body if it does.
+`run.mjs` now reports the wrangler exit instead of dying on the kill.
 
 **Suites:** `npm test` (contract suite, three phases) all passed, 152 checks,
 including the new ones: batch frame shape, legacy wire kept, no self echo, the

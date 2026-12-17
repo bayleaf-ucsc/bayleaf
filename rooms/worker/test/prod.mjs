@@ -21,7 +21,12 @@ const acct = (name) => `acct-${name}-${Math.random().toString(36).slice(2, 12)}`
 
 const owner = (who, path, method = "GET", body) => fetch(`${BASE}/owner${path}`, {
   method, headers: { Authorization: `Bearer ${TOKEN}`, "X-Dev-Owner": who, "Content-Type": "application/json" },
-  body: body && JSON.stringify(body) }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => null) }));
+  body: body && JSON.stringify(body) }).then(async (r) => {
+    const text = await r.text();
+    try { return { status: r.status, body: JSON.parse(text) }; }
+    // The owner shim always answers JSON; anything else is wrangler dev's own page. Name it.
+    catch { console.log(`NONJSON ${method} ${path} -> ${r.status} ${JSON.stringify(text.slice(0, 800))}`); return { status: r.status, body: null }; }
+  });
 const part = (room, key, path = "", method = "GET", body, headers = {}) => fetch(`${BASE}/${room}${path}`, {
   method, headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...headers },
   body: body && JSON.stringify(body) });

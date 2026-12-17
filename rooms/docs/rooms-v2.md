@@ -159,8 +159,9 @@ last state before a pause always arrives.
 client used before December 2026: `{"type":"presence","peer":{conn, cred, state}}`
 for one change and `{"type":"left","conn"}` for one departure. They still work and
 are still latest-state, but each change is its own frame, so the room paces them
-under a frame budget: a full room in a storm refreshes each peer every few
-seconds. New code should ask for batches.
+under a frame budget (12,000 frames/s, with half a second saved up for bursts).
+A room under that rate sees no pacing; a full room in a storm refreshes each
+peer every few seconds. New code should ask for batches.
 
 Reconnect with a new ticket and the highest `seq` applied, using bounded backoff.
 An open socket does not keep a room alive.

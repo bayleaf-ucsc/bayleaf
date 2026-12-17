@@ -43,6 +43,7 @@ const IDEM_MS = DAY;                  // idempotency keys are honored for 24 hou
 // UTF-8 bytes of its JSON; the other half of the cap is headroom for conn, cred, pts.
 const MAX_PRESENCE = 1024;
 const BATCH = "presence:batch";       // socket tag: this socket asked for batch frames (never a credential id)
+const BURST_TICKS = 5;                // the room's frame budget saves up at most this many ticks' worth
 
 const ROOM_ID = /^r_[A-Za-z0-9_-]{16}$/;
 const CRED_ID = /^c_[A-Za-z0-9_-]{12}$/;
@@ -466,8 +467,6 @@ export class Room extends DurableObject {
     this.legacyQ = new Map();
     this.presenceTimer = null;
     this.presenceAt = 0;
-    this.sentAt = 0;                      // broadcast (entry, mode) frames sent in the current tick-long
-    this.sent = 0;                        // window, which legacy presence frames must leave room for
     this.schema();
   }
 
@@ -997,19 +996,21 @@ export class Room extends DurableObject {
         }
       }
 
-      // Legacy sockets: the original wire, one frame per change. They get what is
-      // left of the room's frame budget for this tick after entries and batches
-      // (never less than one change), so they are thinned before the room is shed.
+      // Legacy sockets: the original wire, one frame per change. They spend what
+      // the room's frame budget holds after entries and batches (never less than
+      // one change a tick), so they are thinned only when the room is actually
+      // over budget, and before it can be shed.
+      let left = this.spend(frames), any = false;
       if (!legacy.length) this.legacyQ.clear();
-      else {
-        const spent = frames + (this.presenceAt - this.sentAt < this.L.PRESENCE_TICK_MS ? this.sent : 0);
-        let n = Math.max(1, Math.floor((this.L.FANOUT_TICK_FRAMES - spent) / legacy.length));
-        for (const [conn, e] of this.legacyQ) {
-          if (!n--) break;
-          this.legacyQ.delete(conn);
-          const s = e.part ? `{"type":"presence","peer":${e.part}}` : JSON.stringify({ type: "left", conn });
-          for (const ws of legacy) if (ws !== e.ws) { try { ws.send(s); frames++; } catch {} }
-        }
+      else for (const [conn, e] of this.legacyQ) {
+        if (any && left < legacy.length) break;
+        any = true;
+        this.legacyQ.delete(conn);
+        const s = e.part ? `{"type":"presence","peer":${e.part}}` : JSON.stringify({ type: "left", conn });
+        let n = 0;
+        for (const ws of legacy) if (ws !== e.ws) { try { ws.send(s); n++; } catch {} }
+        left = this.spend(n);
+        frames += n;
       }
       if (frames) this.count("room.fanout.frames", { kind: "presence" }, frames);
     } catch {}
@@ -1032,9 +1033,18 @@ export class Room extends DurableObject {
     const ended = this.endStale();
     for (const ws of this.ctx.getWebSockets()) if (ws !== except && !ended.has(ws)) { try { ws.send(s); n++; } catch {} }
     if (frame.type === "entry" && n) this.count("room.fanout.frames", { kind: "entry" }, n);
-    const now = Date.now();
-    if (now - this.sentAt >= this.L.PRESENCE_TICK_MS) { this.sentAt = now; this.sent = 0; }
-    this.sent += n;
+    this.spend(n);
+  }
+
+  // The room's outbound frame budget (DESIGN.md, "Presence relay"): a token bucket
+  // that refills at FANOUT_TICK_FRAMES per tick and holds BURST_TICKS ticks' worth.
+  // Every frame sent to sockets spends it; only legacy presence frames wait for it.
+  // Returns what is left. In memory: hibernation only ever refills it.
+  spend(n) {
+    const now = Date.now(), rate = this.L.FANOUT_TICK_FRAMES;
+    this.budget = Math.min(BURST_TICKS * rate, (this.budget ?? BURST_TICKS * rate) + ((now - (this.budgetAt ?? now)) * rate) / this.L.PRESENCE_TICK_MS);
+    this.budgetAt = now;
+    return (this.budget = Math.max(0, this.budget - n));
   }
 
   // Ends the sockets of revoked or expired credentials; returns the sockets ended.
