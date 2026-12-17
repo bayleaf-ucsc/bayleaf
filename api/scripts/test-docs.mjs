@@ -166,7 +166,8 @@ try {
     for (const phrase of ['Status: available', 'https://bayleaf-rooms.dev/client/y-bayleaf@1.js', 'rooms/worker/client/demo/editor.html',
       'effectively public: give it\n   only presence', 'operator can technically read', 'docs#tag/rooms',
       // rooms:whole-class-presence-holds (issue #165): the guide teaches the batch wire and names the older one
-      '"presence": "batch"', 'for (const p of f.peers ?? [f.peer]) peers.set(p.conn, p)', 'if (f.type === "left") peers.delete(f.conn)', '{type:"left", conn}'])
+      '"presence": "batch"', 'for (const p of f.peers ?? [f.peer]) peers.set(p.conn, p)', 'if (f.type === "left") peers.delete(f.conn)',
+      'When presence is refused', 'send it once retry_after seconds later', '{type:"left", conn}'])
       assert.ok(roomGuide.includes(phrase), phrase);
     const roomOperations = Object.entries(spec.paths).filter(([path]) => path.startsWith('/rooms')).flatMap(([, ops]) => Object.values(ops));
     assert.equal(roomOperations.length, 10); // pin: current OpenAPI operation count

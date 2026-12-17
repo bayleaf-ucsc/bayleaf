@@ -124,7 +124,8 @@ ws.onmessage = (m) => {
   }
   if (f.type === "left") peers.delete(f.conn); // the older wire
   if (f.type === "ack") settle(f.idem, f.seq);
-  if (f.type === "error") retryOrFail(f.idem, f.status, f.retry_after);  // 400, 409 read_only, 413, 429
+  if (f.type === "error" && f.error?.startsWith("presence")) presenceRefused(f);    // no idem: see below
+  else if (f.type === "error") retryOrFail(f.idem, f.status, f.retry_after);         // 400, 409 read_only, 413, 429
   if (f.type === "end") onEnd(f.reason);       // revoked | deleted | expired: stop; otherwise reconnect
 };
 ws.onopen = () => {                           // sending while CONNECTING throws
@@ -146,6 +147,14 @@ changes only from the credential labelled `projector`. `state` is any JSON up to
 connection on average, two may arrive back to back (429 `presence_rate` with
 `retry_after` otherwise): send the latest state, not every change.
 
+**When presence is refused.** A `presence_rate` error carries no `idem` and the
+refused state was dropped, not queued. Stop sending presence, keep only your
+newest state, and send it once `retry_after` seconds later, even if the person
+has stopped moving: otherwise peers are left on an older state. Sending at
+exactly 5/s will meet this now and then, because a network can deliver two or
+three messages together; 4/s (one per 250 ms, what the provider does) is
+refused less often. `presence_too_large` (413) is not retried: send less.
+
 **Presence is latest-state, not a stream.** Between batches the room keeps only
 each connection's newest state. Anything that must not be missed belongs in the
 log. A batch also has a byte budget, shared by the room (512 KiB per tick divided
@@ -154,7 +163,8 @@ a later batch, oldest waiting first, newest state only. With cursor-sized states
 (under 100 bytes) every change arrives within a tick up to about 100 sockets; at
 200 sockets each peer is refreshed about every 0.6 s when all move at once.
 States near 1 KiB take about 2 s per peer at 100 sockets and 10 s at 200. The
-last state before a pause always arrives.
+last state the room accepted before a pause always arrives; a refused one
+never does until you send it again.
 
 **Older wire.** A ticket minted without `"presence":"batch"` gets the frames every
 client used before December 2026: `{"type":"presence","peer":{conn, cred, state}}`

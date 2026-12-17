@@ -186,60 +186,98 @@ said. Not determined: whether that room's object went on running the old code
 for as long as its sockets stayed open. If it does, a room that is open across
 a deploy keeps the old relay until it empties.
 
-**The five runs** (`prod-fanout.mjs`, limits reported as 200 sockets, 5/s):
+**The five runs** (`prod-fanout.mjs`, limits reported as 200 sockets, 5/s).
+What each column can and cannot show: "closed" is reported only by the presence
+storm (runs 1 to 3), which lists every socket that closed and how many are still
+open; the other phases do not report closes. Frames/s counts every frame a
+socket received, error frames included. Latency and final-state checks in the
+storm cover the first 10 sockets as receivers, not all 200. The count of updates
+is the schedule (sockets × sends), not a count of attempts: it leaves out the
+harness's resends.
 
-| Run | Sockets closed | Frames/s, per socket | Last state of every sender arrived | Latency | `presence_rate` refusals |
+| Run | Sockets closed | Frames received per second, per socket | Final state | Latency | `presence_rate` refusal responses |
 |---|---|---|---|---|---|
-| 1. Batches, 200 sockets at 5/s | 0 (200 still open) | 1,952, 9.8 | yes, 581 ms after the storm; 0 pairs never heard | age of a delivered state p50 220, p95 389, p99 583, max 681 ms; gap between refreshes p50 615, max 989 ms | 53 of about 10,000 |
-| 2. Legacy wire, same storm | 0 | 12,518, 62.6 | yes, 3.2 s | gap p50 3,318, max 4,095 ms | 6,308 |
-| 3. Batches, 900 B states | 0 | 2,167, 10.8 | yes, 9.9 s | gap p50 9,597, max 10,552 ms | 4,188 |
-| 4. 50 appends/s to 200 listeners | 0 | 10,000 | 200,000 frames, 0 sockets short | p50 91, p95 261, p99 560, max 6,356 ms | none |
-| 4. Audience deck on batches | 0 | about 1,500 | projector held every phone's last tap, steady and burst | projector steady p50 154, p99 346, max 593 ms; burst p99 430 ms | 0 |
-| 4. 12 y-bayleaf writers | 0 | | converged | p50 80, p99 280, max 486 ms | |
-| 5. Audience deck on legacy frames | 0 | 4,411 steady, 10,690 burst | projector held every phone's last tap, steady and burst | projector steady p50 150, p99 413 ms; burst p99 335 ms | 1 |
+| 1. Batches, 200 sockets at a nominal 5/s | 0, 200 still open | 1,952, 9.8 | all 10 sampled receivers ended with every other sender's final state, 581 ms after the storm; no sampled pair never heard from a sender | age of a delivered state p50 220, p95 389, p99 583, max 681 ms; gap between refreshes p50 615, max 989 ms | 53, against about 10,000 scheduled updates |
+| 2. Legacy wire, same storm | 0, 200 still open | 12,518, 62.6 | same check passed, 3.2 s after the storm | gap p50 3,318, max 4,095 ms | 6,308 |
+| 3. Batches, 900 B states | 0, 200 still open | 2,167, 10.8 (the 4,188 error frames are about 1.05 of that) | same check passed, 9.9 s after the storm | gap p50 9,597, max 10,552 ms | 4,188 |
+| 4. 50 appends/s to 200 listeners | not reported | 10,000 | all 200 sockets received all 1,000 entries | p50 91, p95 261, p99 560, max 6,356 ms | none seen |
+| 4. Audience deck on batches | not reported | about 1,500 in total | the projector ended on every phone's final tap, steady and burst | projector steady p50 154, p99 346, max 593 ms; burst p99 430 ms | 0 |
+| 4. 12 y-bayleaf writers | not reported | | converged (equal text on all 12) | p50 80, p99 280, max 486 ms | |
+| 5. Audience deck on legacy frames | not reported | 4,411 steady, 10,690 burst, in total | the projector ended on every phone's final tap, steady and burst | projector steady p50 150, p99 413 ms; burst p99 335 ms | 1 |
 
-**Verdict on `1013`: none.** A room at the published limits stayed up on both
-wires and with near-1 KiB states, where on 2026-11-12 every socket was closed
-within 1.3 to 3 s. Delivery in run 1 is bounded as designed: every peer
-refreshed about every 0.6 s, the last state of every sender delivered.
+**`1013` in the three monitored storms: none.** A room at the published socket
+limit and a nominal 5/s per socket stayed up on both wires and with near-1 KiB
+states, where on 2026-11-12 every socket was closed within 1.3 to 3 s. Runs 4
+and 5 did not monitor closes, so they neither show nor exclude one.
 
 **Billing analytics** (Cloudflare GraphQL, 20:15 to 20:32 UTC, read 3 minutes
-after the last run, so possibly incomplete): Worker invocations on `a6acbaed`
+after the last run, so possibly incomplete). Worker invocations on `a6acbaed`:
 2,186 `success` and 196 `responseStreamDisconnected`, no `scriptThrewException`
-(the signal of the November failure). Durable Objects: 46,220 requests
-`success`, 205 `responseStreamDisconnected`, 1 `clientDisconnected`;
-`exceededCpuErrors` 0, `exceededMemoryErrors` 0; 627,250 outbound WebSocket
-messages; CPU 16.8 s; 254,466 rows read, 15,492 written; at most 200
-connections on one object.
+(the signal of the November failure). Durable Object invocations for the script:
+46,220 `success`, 205 `responseStreamDisconnected`, 1 `clientDisconnected`.
+Durable Object periodic figures cannot be filtered by script; these are for the
+one namespace in the account that reached 200 connections in the window, taken
+to be Rooms: `exceededCpuErrors` 0, `exceededMemoryErrors` 0, 627,250 outbound
+WebSocket messages, CPU 16.8 s, active time 124.7 s, 254,466 rows read, 15,492
+written. All are sums over the whole window (smoke, watcher and every run), not
+per run, and not per object.
 
-**What does not meet the checklist as written, and why it stays open.**
+**What does not meet the checklist as written.**
 
-1. *Refusals at exactly the published rate.* Run 1 saw 53 `presence_rate`
-   refusals (0.5%); the checklist asked for none, and local runs had none. The
-   limiter allows two messages back to back; over a real network three
-   sometimes bunch. Each refused state was sent again and arrived, but a client
-   sending at exactly 5/s is refused now and then, so the published rate is not
-   quite true at its edge. The thousands of refusals in runs 2 and 3 are mostly
-   the harness: its one event loop falls behind under 12,500 frames/s or 900 KB/s
-   of sends, bunches its own timers, and its resends add to the count.
-   Candidate fix, not made: widen the limiter's slack from one interval to two.
-2. *Latency against 2026-11-12.* The checklist asked for run 4 and 5 latencies
-   within the 100 ms tick of the November figures (appends p99 138, deck p99 140
-   steady and 185 burst, co-editing p99 148). Measured p99s were 560, 346 to
-   430, and 280. Appends do not pass through the presence relay at all and were
-   four times slower at p99, so the day's network is in these numbers: a quiet
-   two-socket room on the new Worker, measured right after, had a round trip of
-   p50 61 to 88 ms and p99 174 to 236 ms (60 samples each), against a p50 of 34
-   to 50 ms in November, and the 200-socket ramp took 5.7 to 7.3 s against 3.1 s.
-   The deck's numbers equal that floor plus the tick (local runs showed the same
-   50 to 100 ms added). That is consistent with no regression beyond the tick,
-   and it is not proof: there was no same-day run of the old Worker to compare.
-   What is certain is the tick itself: presence now arrives up to 100 ms later
-   than before, so the deck's "p99 under 200 ms" holds only on a network whose
-   own p99 is under 100 ms.
-3. *One extra measurement* beyond the five commands: the quiet two-socket room
-   above (60 appends and 60 presence changes at 2/s), run once to read the
-   network floor.
+1. *Refusals at a nominal 5/s.* Run 1 returned 53 `presence_rate` refusals; the
+   checklist asked for none, and local runs had none. What was counted is refusal
+   responses, not which states were refused or how many sends were attempted:
+   on a refusal the harness sends its *current* state once after `retry_after`,
+   and the 200 ms interval keeps replacing that state, so the refused state
+   itself may never have been resent. The cause of the refusals and the share
+   of attempts refused are **unknown**. The 6,308 and 4,188 of runs 2 and 3 are
+   unexplained too; harness load and its own resends may contribute, which this
+   run cannot separate. It follows that changes missing at a receiver are not
+   all server coalescing: some were refused.
+2. *Latency against 2026-11-12.* The checklist asked for run 4 and 5 p99s within
+   the 100 ms tick of the November figures (appends 138, deck 140 steady and
+   185 burst, co-editing 148 ms). Measured: 560; 346 to 430; 280. End-to-end
+   timings were slower, the 200-socket ramp too (5.7 to 7.3 s against 3.1 s),
+   and the **cause is unknown**. Appends, which do not pass through the presence
+   relay, were slower as well, which points away from the relay but does not
+   clear it. A quiet two-socket room on the new Worker measured, right after, a
+   round trip of p50 61 to 88 ms and p99 174 to 236 ms (60 samples each); that
+   includes client and Worker time, has no November counterpart (November's 34
+   and 50 ms medians were under load), and percentiles do not add, so it does
+   not explain the gap. There was no same-day run of the pre-batching Worker.
+   `QUALIFICATION.md` calls a miss on run 5 "a regression to fix before leaving
+   the deploy in place": whether to leave it is recorded there as an operator
+   decision, not as something this comparison settled.
+3. *One measurement beyond the five commands:* the quiet two-socket room above
+   (60 appends and 60 presence changes at 2/s), run once.
+
+**A local experiment on the rate limiter** (2026-12-17, local workerd, not
+production evidence, and not a finding about what happened in run 1). One
+sender at exactly 5/s, 30 messages, whose transport stalls once so that the
+messages due during the stall arrive together and in order:
+
+| Stall | Refused, limiter as deployed (one interval of slack) | Refused with two intervals of slack |
+|---|---|---|
+| none | 0 | 0 |
+| 150 ms | 1 | 0 |
+| 250 to 450 ms | 2 | 1 to 2 |
+| 650 ms | 4 | 3 |
+| 1,050 ms | 5 | 5 |
+
+At 4/s (the provider's rate) the same stalls refuse 1, 2 and 4 messages (350,
+650, 1,050 ms). So a client sending at the published rate that has one
+compressed arrival is refused at least once, on any network: the limiter leaves
+no room to catch up at exactly 5/s. Whether that is what produced the 53 is not
+shown. Widening the slack moves the threshold and does not remove it.
+
+**Found while writing this up: the kill switch does not stop established
+sockets.** `ROOMS_ENABLED` is checked where requests and upgrades enter the
+Worker; the room's message handler checks the credential and the room's
+lifetime, not the switch, and a deploy was just seen not to close sockets. So
+`OPERATIONS.md`'s "participants stop at once" was untrue for anyone already
+connected, and with the switch off the owner plane cannot delete or revoke
+either. Documented as it is; a switch that really ends established sockets
+would be a separate change. Not exercised in production.
 
 **Late review findings on PR #216:** none. CodeRabbit's full re-review of the fix
 commits was rate limited and had not run by the merge; no new comment arrived

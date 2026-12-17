@@ -3,18 +3,25 @@
 Status as of **2026-12-17**: deployed and open to campus (Worker `a6acbaed`, API
 `1e82ddfb`); launch and post-launch evidence in
 [evidence/launch.md](evidence/launch.md). The presence defect of 2026-11-12 (a
-room at the published limits was shed by the runtime) **no longer reproduces**:
-with batched latest-state presence (issue #165; DESIGN.md, "Presence relay") a
-200-socket room at 5 presence messages/s per socket stayed up in production on
-both wire formats, no socket closed, every sender's last state delivered
+room at the published limits was shed by the runtime) **did not reproduce** in
+three monitored storms: with batched latest-state presence (issue #165;
+DESIGN.md, "Presence relay") a 200-socket room at a nominal 5 presence
+messages/s per socket stayed up in production on both wire formats, no socket
+closed, and all 10 sampled receivers ended with every other sender's final state
 ([evidence/presence-batching.md](evidence/presence-batching.md), "Production
-rerun"). **Two items of the checklist below were not met as written:** run 1 saw
-53 `presence_rate` refusals in about 10,000 messages sent at exactly 5/s (the
-checklist asked for none), and the latencies of runs 4 and 5 were above the
-November figures by more than the tick, on a day when the network itself
-measured about twice as slow, with no same-day control. Still pending: the live retirement (armed, fires at the
-2026-11-13 08:17 UTC retention run), the phone-on-another-network and dashboard
-checks, and the fresh-session discovery playtests. Contract: [DESIGN.md](DESIGN.md). Deployment and recovery:
+rerun"). **Issue #165 stays open. Two items of the checklist below were not met
+as written:** run 1 returned 53 `presence_rate` refusals against about 10,000
+scheduled updates (the checklist asked for none; cause and share of attempts
+unknown), and the end-to-end latencies of runs 4 and 5 were above the November
+figures by more than the tick (cause unknown, no same-day control).
+**Operator decision (the lead agent under Adam's delegation, 2026-12-17): the
+batched Worker stays deployed with the latency question open.** The alternative
+closes every socket of a full room within seconds, the worse failure, and the
+deck's slower p99 (335 to 430 ms) is an unexplained measurement, not an
+established regression. This is a decision, not a finding that the comparison
+cleared the deploy. Still pending: the live retirement (it was scheduled for the
+2026-11-13 08:17 UTC retention run; its outcome is not recorded here), the
+phone-on-another-network and dashboard checks, and the fresh-session discovery playtests. Contract: [DESIGN.md](DESIGN.md). Deployment and recovery:
 [OPERATIONS.md](OPERATIONS.md). Exposure decisions: DECISIONS.md item 13 (Adam,
 2026-11-11), recorded here per
 `.agents/skills/bayleaf-ops-router/playbooks/bayleaf-powered-agent-capabilities.md`.
@@ -79,9 +86,13 @@ production, with synthetic rooms and the operator's key:
 
 - [x] Ramp sockets in one room to `MAX_SOCKETS_PER_ROOM` (200), then one more
       (expect 429 `room_busy`).
-- [x] At 50 appends/s and at the presence limit, measure delivery latency
-      percentiles to every socket, dropped or delayed frames, and Durable Object
-      CPU/duration from billing metrics (observability stays off).
+- [x] At 50 appends/s, measure delivery latency percentiles to every socket and
+      dropped frames (2026-11-12 and 2026-12-17).
+- [ ] At the presence limit, the same to every socket. Measured so far only on
+      10 sampled receivers of 200 (2026-12-17).
+- [ ] Durable Object CPU and duration per workload from billing metrics
+      (observability stays off). On record: sums over a whole test window, not
+      per run or per object (2026-12-17).
 - [x] Repeat with a 30–150 phone presence-only workload shape (audience-cursor
       deck in DECISIONS.md) to price fan-in rooms.
 - [x] Record cost per room-hour; adjust limits only by DESIGN.md change.
@@ -107,7 +118,8 @@ PRES_MODE=legacy node test/prod-fanout.mjs audience     # 5. the audience deck a
 - [x] Before run 1: the script's first line reports `sockets 200/room` and
       `presence 5/s`. Those are the published limits; a run at lower ones is
       not the acceptance.
-- [ ] Run 1 (2026-12-17: all met except `presence_rate`, 53 refusals): no socket
+- [ ] Run 1 (2026-12-17: all met except `presence_rate`, 53 refusal responses;
+      latency and final state on 10 sampled receivers): no socket
       closed (`closed` line absent, `still open 200`), `errors`
       shows no `presence_rate`, "last state of every sender on every sampled
       socket: yes" with 0 pairs that never heard from a sender, about 10 frames/s
@@ -116,16 +128,19 @@ PRES_MODE=legacy node test/prod-fanout.mjs audience     # 5. the audience deck a
 - [x] Runs 2 and 3: no socket closed, and the "last state of every sender" line
       says yes (it allows 30 s). Delivery is thinned by design (run 2 about
       3.3 s between refreshes of a peer, run 3 about 10 s); record what was seen.
-- [ ] Run 4 (2026-12-17: 0 sockets short, every last tap held, converged; p99s
-      560, 346 to 430 and 280 ms, not met as written, network confounded):
+- [ ] Run 4 (2026-12-17: 0 sockets short, every final tap held, converged; p99s
+      560, 346 to 430 and 280 ms, not met as written, cause unknown; closes not
+      monitored in these phases):
       appends 0 sockets short and p99 near the 138 ms of 2026-11-12;
       audience and coedit p99 no worse than then (140 and 148 ms) beyond the
       100 ms tick.
-- [ ] Run 5 (2026-12-17: every last tap held; p99 413 steady, 335 burst, not met
-      as written, network confounded): "projector holds every phone's last tap:
+- [ ] Run 5 (2026-12-17: every final tap held; p99 413 steady, 335 burst, not met
+      as written, cause unknown; the deploy was left in place by the operator
+      decision in the status paragraph above): "projector holds every phone's last tap:
       yes" in both phases (a
       tap missing from the delivered count was then coalesced into that phone's
-      later tap, not lost; a tap the rate limit refuses is sent again); projector p99 within the tick (100 ms) of the 140 ms steady and
+      later tap or refused by the rate limit, which the harness answers by sending
+      the phone's current state once more); projector p99 within the tick (100 ms) of the 140 ms steady and
       185 ms burst of 2026-11-12. Deployed decks run this wire, so a larger gap
       is a regression to fix before leaving the deploy in place.
 - [ ] If run 1 sheds, see OPERATIONS.md, "Troubleshooting", change one relay

@@ -66,8 +66,9 @@ anywhere Rooms are described, as with Inboxes.
   Object alarm), owner delete, retirement and the cron backstop all call it.
   Never add a second cleanup path, and never let use renew `expires_at`.
 - **Kill switch:** `ROOMS_ENABLED` must be exactly `"true"` on the Worker and the
-  API. Off means 503 for participants, `disabled` for RPC, 404 for `/rooms`.
-  `retireOwner` keeps working while disabled.
+  API. Off means 503 for participant requests and new sockets, `disabled` for
+  RPC, 404 for `/rooms`. `retireOwner` keeps working while disabled. It does
+  not end sockets that are already open (OPERATIONS.md, "Kill switch").
 - **Ownership before touch:** check `rooms.owner = ?` in D1 before any Durable
   Object call; the Durable Object trusts only internal requests from its own
   Worker. Unknown, foreign, expired and destroyed rooms return the same 404.

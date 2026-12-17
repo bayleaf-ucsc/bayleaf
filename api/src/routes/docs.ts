@@ -335,7 +335,8 @@ ws.onmessage = (m) => {
   }
   if (f.type === "left") peers.delete(f.conn); // the older wire
   if (f.type === "ack") settle(f.idem, f.seq);
-  if (f.type === "error") retryOrFail(f.idem, f.status, f.retry_after);  // 400, 409 read_only, 413, 429
+  if (f.type === "error" && f.error?.startsWith("presence")) presenceRefused(f);    // no idem: see below
+  else if (f.type === "error") retryOrFail(f.idem, f.status, f.retry_after);         // 400, 409 read_only, 413, 429
   if (f.type === "end") onEnd(f.reason);       // revoked | deleted | expired: stop; otherwise reconnect
 };
 ws.onopen = () => {                           // sending while CONNECTING throws
@@ -353,6 +354,14 @@ Each peer's cred is stamped by the server, so an app can trust it where state is
 only a claim (follow slide changes only from the credential labelled projector).
 state is any JSON up to 1 KiB, at most 5 updates/s per connection on average
 (429 presence_rate with retry_after): send the latest state, not every change.
+
+When presence is refused: a presence_rate error carries no idem and the refused
+state was dropped, not queued. Stop sending presence, keep only your newest state,
+and send it once retry_after seconds later, even if the person has stopped moving,
+or peers stay on an older state. Sending at exactly 5/s meets this now and then,
+because a network can deliver two or three messages together; 4/s (one per 250 ms,
+what the provider does) is refused less often. presence_too_large (413) is not
+retried: send less.
 
 Presence is latest-state, not a stream. The room keeps only each peer's newest
 state between batches, so never put an event in presence that must not be missed

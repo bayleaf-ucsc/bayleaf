@@ -94,8 +94,9 @@ oldest first, still coalescing. Worst case presence egress is therefore about
 | 200 | 2.6 KiB | each peer refreshed about every 0.6 s | each peer refreshed about every 10 s |
 
 The bound on staleness is (queued bytes / budget per batch) ticks. A delivered
-state is always the sender's latest, and the last state before a pause always
-arrives. The audience deck (150 phones, a tap every 5 s) never reaches the budget.
+state is always the sender's latest, and the last *accepted* state before a
+pause always arrives. A state the rate limit refused (429 `presence_rate`) was
+never queued: the client must send its latest state again after `retry_after`. The audience deck (150 phones, a tap every 5 s) never reaches the budget.
 
 **Legacy frames.** A socket that did not ask for batches (every client written
 before this change) keeps the original wire: `{"type":"presence","peer":{...}}`
@@ -276,7 +277,10 @@ never published (`telemetry/qualification/rooms.md`).
 
 - `ROOMS_ENABLED` must be exactly `"true"` on both the API and the Worker. Off on
   the API means `/rooms` returns 404. Off on the Worker means participant
-  requests get 503 and RPC returns `disabled` (`retireOwner` still works).
+  requests and new WebSocket upgrades get 503 and RPC returns `disabled`
+  (`retireOwner` still works). Sockets already open are not gated: their
+  messages are checked against the credential and the room's lifetime only, so
+  they continue until the room ends (OPERATIONS.md, "Kill switch").
 - No pilot-owner stage: the service opens to campus at launch (DECISIONS.md
   item 13).
 - Deploy order:
