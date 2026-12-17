@@ -371,7 +371,9 @@ if (phase === "main") {
 }
 
 if (phase === "low") {
-  // Telemetry collector stand-in: records what the cron would POST.
+  // Telemetry collector stand-in: records what the cron would POST. Another process
+  // on its port takes the Worker's POSTs without an error here, so look first.
+  check(await fetch("http://localhost:8799/").then(() => false, () => true), "port 8799 is free for the collector stand-in (if not, the export checks below fail)");
   const received = [];
   const stubServer = http.createServer((req, res) => {
     let b = ""; req.on("data", (d) => (b += d));

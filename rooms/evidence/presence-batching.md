@@ -108,6 +108,15 @@ non-JSON body in the low-limits phase, did not recur in these 20 runs, so its
 body was never captured; `prod.mjs` now prints the status and body if it does.
 `run.mjs` now reports the wrangler exit instead of dying on the kill.
 
+Ten more runs on `9969e7f` (the token bucket): 5 passed, 2 failed with the same
+wrangler exit, and 3 consecutive runs failed two telemetry checks ("cron exports
+to the collector (0 batch, 0 points)", "exported windows are deleted"). Cause:
+another program on the same machine (an unrelated `mock_llm.py 8799`) was
+listening on port 8799, the port of the suite's collector stand-in, and took the
+Worker's POSTs. Reproduced: with that process up the same two checks failed in 2
+of 2 runs, and the suite passed as soon as it was gone. `prod.mjs` now checks the
+port first and says so.
+
 **Suites:** `npm test` (contract suite, three phases) all passed, 152 checks,
 including the new ones: batch frame shape, legacy wire kept, no self echo, the
 rate limiter's burst of two, convergence of 12 sockets on both wires after a
