@@ -1,0 +1,57 @@
+{
+ "scene": "motion",
+ "capturedAt": "2026-12-17T18:23:46.831Z",
+ "surface": "https://chat.bayleaf.dev",
+ "axe": "4.14.1",
+ "chromium": "149.0.7827.55",
+ "no-preference": {
+  "landing": {
+   "prefersReduced": false,
+   "visibleElementsWithTransition": 29,
+   "visibleAnimations": {
+    "svelte-6tnq1o-fadeInUp 0.2s x1 on button 632x48 in button[]": 6
+   },
+   "reducedMotionMediaRules": 6
+  },
+  "scrollBehavior": "auto",
+  "samples": 67,
+  "runningDuringStream": {
+   "cursor-pulse 1500ms xInfinity": 66,
+   "spinner_AtaB 750ms xInfinity": 185,
+   "pulse 2000ms xInfinity": 59,
+   "shimmer 1500ms xInfinity": 1,
+   "fade-in-token 100ms x1": 284
+  },
+  "sixSecondsAfterAnswer": {
+   "prefersReduced": false,
+   "visibleElementsWithTransition": 23,
+   "visibleAnimations": {},
+   "reducedMotionMediaRules": 6
+  }
+ },
+ "reduce": {
+  "landing": {
+   "prefersReduced": true,
+   "visibleElementsWithTransition": 29,
+   "visibleAnimations": {
+    "svelte-6tnq1o-fadeInUp 0.2s x1 on button 632x48 in button[]": 6
+   },
+   "reducedMotionMediaRules": 6
+  },
+  "scrollBehavior": "auto",
+  "samples": 59,
+  "runningDuringStream": {
+   "cursor-pulse 1500ms xInfinity": 58,
+   "spinner_AtaB 750ms xInfinity": 161,
+   "pulse 2000ms xInfinity": 51,
+   "shimmer 1500ms xInfinity": 1,
+   "fade-in-token 100ms x1": 296
+  },
+  "sixSecondsAfterAnswer": {
+   "prefersReduced": true,
+   "visibleElementsWithTransition": 23,
+   "visibleAnimations": {},
+   "reducedMotionMediaRules": 6
+  }
+ }
+}

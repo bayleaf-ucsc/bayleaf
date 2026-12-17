@@ -4,9 +4,11 @@
   "type": "module",
   "scripts": {
     "record": "node record.mjs",
-    "check": "node --check record.mjs"
+    "pass": "node pass.mjs",
+    "check": "node --check record.mjs && node --check lib.mjs && node --check pass.mjs"
   },
   "dependencies": {
+    "axe-core": "4.14.1",
     "playwright": "^1.61.1",
     "puppeteer-core": "^25.16.0",
     "rrweb-player": "^2.1.4"

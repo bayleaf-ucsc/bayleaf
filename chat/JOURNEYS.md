@@ -113,7 +113,7 @@ Exits:
 - **non-campus-told-why** ok (local callback branch): Chat works off campus for UCSC identities. The guarded image explains a non-UCSC identity refusal, including how to retry and where to work without an account. serves: journey:offcampus-way-in. (`image/test_oauth_border.py`; live sign-in readback pending image release)
 - **course-agent-waiting** ?: an enrolled student signing in for the first time finds the course agent already in their model list, with nothing to do. serves: journey:course-fit-without-operator. (DESIGN.md §1b placeholder merge)
 - **chat-on-phone** ?: Chat works on a phone and installs as a home-screen app. serves: journey:arrive-on-phone. (USE-CASES "funding opportunity"; no phone test)
-- **chat-accessible** ?: sign-in, the composer, the sidebar and toolkit toggles work by keyboard and screen reader. serves: journey:arrive-accessibly. (politics/VPAT-chat.md, chat/vpat-recordings/; not rerun per upgrade)
+- **chat-accessible** ?: sign-in, the composer, the sidebar and toolkit toggles work by keyboard and screen reader. serves: journey:arrive-accessibly. (politics/VPAT-chat.md, chat/vpat-recordings/; keyboard and accessibility-tree pass 2026-12-17 on v0.13.5, no screen-reader session yet: politics/VPAT-chat-screen-reader-protocol.md; not rerun per upgrade)
 - **arrival-count-off-by-default** ok: the signed-out arrival counter loads only when explicitly switched on, and refuses foreign loaders. serves: journey:claims-independently-verifiable. (chat/image/test_browser_assets.py; signed-in non-collection has local proof only)
 
 ### 2. Orient (platform: Trust, Deepen)

@@ -2,10 +2,16 @@
 
 **Service:** BayLeaf Chat ([`chat.bayleaf.dev`](https://chat.bayleaf.dev)), a surface of BayLeaf<br>
 **Operator:** Adam Smith, Associate Professor, Dept. of Computational Media, UC Santa Cruz<br>
-**Status:** Working draft. Not a signed ACR. A first empirical pass (2026-04-29) covered the authenticated landing page and produced concrete findings for the criteria most relevant to a chat surface. A recorded keyboard-only chat flow (2026-09-15) added inspectable evidence for keyboard reachability and focus visibility. The remainder are still Not Evaluated, pending (in part) a published ACR from upstream Open WebUI (see [§ 1](#1-surface-description)).<br>
+**Status:** Working draft. Not a signed ACR. Three empirical passes inform it: a first headless pass (2026-04-29), a recorded keyboard-only chat flow (2026-09-15), and a broader headless pass on Open WebUI v0.13.5 (2026-12-17) covering sign-in, a streamed conversation, the model picker, toolkits, the Help model, folders and Temporary Chat. **No pass has included a person using a screen reader.** Statements about what assistive technology would announce are inferences from the browser's accessibility tree and are labeled as such. No row is marked Supports on that kind of evidence. The remainder are Not Evaluated, pending (in part) a published ACR from upstream Open WebUI (see [§ 1](#1-surface-description)).<br>
 **Template:** [VPAT® 2.5 INT](https://www.itic.org/policy/accessibility/vpat), covering [WCAG 2.1](https://www.w3.org/TR/WCAG21/) Level A and AA, [Revised Section 508](https://www.access-board.gov/ict/), and [EN 301 549](https://www.etsi.org/deliver/etsi_en/301500_301599/301549/).
 
 **Methodology.** The 2026-04-29 pass used headless Chromium driven by [rodney](https://github.com/simonw/rodney), authenticated to `chat.bayleaf.dev` via JWT cookie, running [axe-core](https://github.com/dequelabs/axe-core) v4.10.2 with the `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa` tag filter, plus targeted DOM/CSS probes for focus visibility, landmarks, headings, live-region structure, and accessible-name coverage on composer and send controls. On 2026-09-15, a Cloudflare Browser Run session traversed the production Basic chat by keyboard: `Shift+Tab` to the composer, first prompt and completed answer, follow-up prompt and completed answer, then Chat actions, Delete, confirmation, and return to the empty opening screen. The exact marked chat was deleted through the UI and its absence independently verified through the API. The [MP4 rendering](vpat-chat-videos/2.1.1-keyboard-two-turn-delete.mp4) and [measurement manifest](vpat-chat-videos/2.1.1-keyboard-two-turn-delete.json) are retained as reference evidence; the full-DOM rrweb intermediate is not retained. This recorded pass used an injected ordinary-user session and therefore did not test CILogon. Neither pass included a real screen-reader run (NVDA/VoiceOver), settings modals, admin views, or the model workspace builder. Findings below therefore establish Does Not Support claims where evidence is unambiguous, and leave broad Supports claims off the table until a screen-reader pass is done.
+
+**2026-12-17 pass.** Local headless Chromium 149 driven by Playwright ([harness](../chat/vpat-recordings/pass.mjs)), signed in as the dedicated non-admin synthetic account, against production Open WebUI v0.13.5 at 1280x720 unless stated. Four instruments: (1) axe-core 4.14.1 with the same `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa` tags as April, run on 19 page states including open menus and dialogs; (2) real key events (`Tab`, `Shift+Tab`, arrows, `Enter`, `Space`, `Escape`) with the focused element's computed outline and accessible name read after every press, including full laps of the tab order; (3) the Chromium accessibility tree (roles, names, states, headings, landmarks) read over the DevTools protocol; (4) a mutation log of every live region while answers streamed. Zoom and reflow used emulated viewports of 640x360 CSS px (1280x720 at 200%) and 320x256 CSS px (1280x1024 at 400%); reduced motion used the emulated `prefers-reduced-motion: reduce` media feature. Per-scene manifests are in [vpat-chat-videos/2026-12-17/](vpat-chat-videos/2026-12-17/); the run record, including cleanup verification and the location of screenshots and videos (kept outside git), is in [../chat/evidence/accessibility-passes.md](../chat/evidence/accessibility-passes.md).
+
+**What that pass is a proxy for, and what it is not.** Instruments (3) and (4) show what the page offers to assistive technology. They do not show what a screen reader speaks, in what order, or whether a blind person can complete a task: screen readers filter, queue and drop live-region updates in ways that differ by product and version. Every finding that depends on that gap is marked *(proxy)* below. Instruments (1) and (2), and the layout measurements, are direct observations of the page, limited to the views exercised. Not covered on any date: a screen reader, voice control, switch access, a real mobile device, high-contrast or dark themes, CILogon's own pages, Settings, file upload, voice input, artifacts, the workspace builder, admin views, and invoking Code Sandbox tools (its toggle was tested; see the run record for why its tools were not run). A [one-hour protocol](VPAT-chat-screen-reader-protocol.md) for a real screen-reader session is ready for whoever can run it.
+
+**How levels are assigned here.** *Supports* only where the criterion is narrow and was observed directly on every view tested. *Partially Supports* where the pass found both conforming and failing instances. *Does Not Support* where a failure is pervasive. *N/E (tested flows pass)* is not a VPAT level: it marks rows where every instance exercised met the criterion but coverage is too thin for a claim, and it counts as Not Evaluated.
 
 > This is a per-surface ACR. Framing, inheritance map, evaluation methodology, open questions, and references live in [VPAT-overview.md](VPAT-overview.md). Read that document first for the posture; read this one for surface-specific findings and the conformance table.
 
@@ -66,76 +72,147 @@ This is a weaker posture than the comparable inheritance argument in
 the subprocessor DPAs are published artifacts. A reasonable next step
 is to open an upstream issue asking whether an ACR is planned.
 
-**Observed defects (2026-04-29, authenticated landing page at `/`).** The pass
-surfaced concrete defects in the upstream Open WebUI UI. These are not BayLeaf
-configurations; they are inherited from the upstream Svelte/SvelteKit
-application and would require upstream contributions or a fork to remediate.
-Each item maps to a row in [§ 3](#3-wcag-21-level-a-conformance) or
-[§ 4](#4-wcag-21-level-aa-conformance).
+**Findings as of 2026-12-17 (Open WebUI v0.13.5).** Upstream has changed
+substantially since April. Most of the April defects are fixed; several new ones
+came with new features (tabs, split screen, editable code blocks, the tool menu).
+Unless marked as BayLeaf's, each is inherited from upstream and needs an upstream
+contribution, a patch in BayLeaf's image, or a fork. Drafts of upstream issues are
+in [vpat-chat-upstream-drafts.md](vpat-chat-upstream-drafts.md); none has been filed.
 
-- **No heading structure** (1.3.1, 2.4.6): the landing page has zero `<h1>` or
-  `<h2>` elements. The visually prominent "Basic" model title and "Suggested"
-  prompts section are styled divs, not heading elements. Screen-reader users
-  cannot navigate by heading structure.
-- **Single unlabeled landmark** (1.3.1, 2.4.1): the page contains one `<nav>`
-  with no `aria-label`, no `<main>`, no `<header>`, no `<footer>`, and no skip
-  link. Keyboard users must Tab through the full sidebar on every page load
-  to reach content.
-- **Missing `:focus-visible` styling on core chrome** (2.4.7): an inspection
-  of loaded stylesheets found nine `:focus-visible` rules, all for third-party
-  widgets (Sonner toasts, Svelte Flow). In that pass, the core Open WebUI chrome
-  had no consistent authored replacement style. The 2026-09-15 recorded pass
-  found Chromium's 2px default outline on the 10 traversed buttons between the
-  body and composer, but reached the composer after 12 `Shift+Tab` presses and measured its
-  focused style as `outline: none 0px` with no box shadow. The criterion still
-  fails for that essential control.
-- **Composer name and role** (4.1.2, 3.3.2): on 2026-04-29, `#chat-input` was a
-  `<div contenteditable="true">` with no `role`, `aria-label`, or
-  `aria-placeholder`; its visible placeholder came from a CSS pseudo-element.
-  The 2026-09-15 pass found that upstream now supplies `aria-label="How can I
-  help you today?"`, but still found no explicit role. The prior accessible-name
-  defect is not claimed as current; role and accessibility-tree behavior need a
-  targeted screen-reader/AX-tree re-evaluation.
-- **Send button has no accessible name** (4.1.2): `#send-message-button` is a
-  `<button>` containing only an SVG, with no `aria-label`, no `title`, and no
-  `<title>` inside the SVG. The button only renders after text is entered
-  in the composer, which is why axe-core did not flag it in the automated
-  pass. The same structural issue likely affects the voice-input and
-  stop-generation buttons visible during streaming.
-- **Icon button without accessible name** (4.1.2, axe `button-name`): on
-  2026-04-29, `#temporary-chat-button` rendered an SVG with no label. The
-  2026-09-15 keyboard pass found `aria-label="Temporary Chat"`, so this specific
-  defect appears fixed upstream and awaits a broader 4.1.2 re-test.
-- **Focusable `aria-hidden` element** (4.1.2, axe `aria-hidden-focus`):
-  a button labeled "Get information on Basic in the UI" is marked
-  `aria-hidden="true"` while remaining focusable, which exposes
-  contradictory state to assistive technology.
-- **Nested interactive element** (4.1.2, axe `nested-interactive`): an outer
-  `<button class="flex flex-col flex-1 cursor-[e-resize]">` contains
-  focusable descendants.
-- **Viewport scaling disabled** (1.4.4, axe `meta-viewport`): the page sets
-  `<meta viewport maximum-scale=1>`, which disables pinch-to-zoom on mobile.
-- **Contrast shortfalls** (1.4.3, axe `color-contrast`): the yellow "WARNING"
-  banner pill measures 4.32:1 (needs 4.5:1); the subtitle text
-  "Available to the entire campus community" under the model title measures
-  2.77:1.
+*April and September claims, re-tested:*
 
-**Observed supports (2026-04-29).** A handful of items on the landing page
-are structurally correct:
+| Earlier claim | 2026-12-17 | Rows |
+|---|---|---|
+| No heading elements | **Changed.** Opening screen: "Basic" (h2), "Suggested" (h3). Conversation: "Chat Conversation" (h2), one h3 per assistant message naming the model. Sidebar: "Folders", "Chats" (h2). The sign-in page still has none: its title is a `div`. | 1.3.1, 2.4.6 |
+| One unlabeled `<nav>`, no `<main>` | **Changed.** `navigation` "Chat history", `main`, a second unnamed `navigation`, an unnamed `form`. | 1.3.1 |
+| No skip link | **Fixed.** "Skip to main content" is the first tab stop on sign-in and in the app; it moves focus to `#main-content`, and the next `Tab` lands in the composer. The composer also takes focus on load. | 2.4.1 |
+| Composer: no name, no role | **Fixed.** `role="textbox"`, `aria-multiline="true"`, named "How can I help you today?" (empty chat) or "Send a Message". | 4.1.2, 3.3.2 |
+| Send button unnamed; Stop probably unnamed | **Fixed.** "Send message" (exposed as disabled when empty) and "Stop". | 4.1.2 |
+| Temporary Chat button unnamed | **Name fixed, state missing.** Named "Temporary Chat", but activating it changes neither name nor state and announces nothing. See below. | 4.1.2 |
+| Focusable `aria-hidden` button | **Not reproduced.** No focus stop inside an `aria-hidden` subtree in any lap. | 4.1.2 |
+| Nested interactive (`cursor-[e-resize]` button) | **Moved.** That node is gone; axe now flags the model picker, where each `option` contains a "More Options" button. | 4.1.2 |
+| `maximum-scale=1` in the viewport meta | **Still present** on every view, including sign-in. axe 4.14 rates it moderate. | 1.4.4 |
+| "WARNING" banner pill at 4.32:1 | **Not applicable today.** No banner was configured. Re-test if one returns. | 1.4.3 |
+| Model subtitle at 2.77:1 | **Still present, and wider.** `#9b9b9b` on white (2.77:1) is the secondary text color throughout: model description, form labels in the folder dialog, picker hints, dialog text. Sidebar section labels are `#b4b4b4` on `#f8f8f8` (1.95:1); the tool-call summary line is 2.07:1. | 1.4.3 |
+| Only third-party `:focus-visible` rules; composer has no indicator | **Changed.** Every button, link, tab, menu item and checkbox reached (62 distinct controls) showed an authored 2px solid outline, or an equivalent ring on its row. Text inputs are the exception: the composer, model search, tool search, folder fields and code editor set `outline: none` and show no computed style change on focus across seven ancestor levels, leaving the text caret as the only indicator. | 2.4.7 |
+| `role="log"` transcript, `#svelte-announcer` | **Holds, with additions.** See the live-region findings below. | 4.1.3 |
+| `lang="en-US"`, meaningful title | **Holds.** A saved chat's title becomes "<chat title> / BayLeaf (Open WebUI)". Sign-in and the opening screen share one title. | 3.1.1, 2.4.2 |
+| Keyboard flow: compose, send, follow up, delete (September) | **Holds**, by a shorter path: focus starts in the composer, and Chat actions sits in the tab strip. | 2.1.1 |
 
-- `<html lang="en-US">` is present (3.1.1).
-- The page title "BayLeaf (Open WebUI)" is meaningful (2.4.2).
-- Most icon-only controls in the sidebar and top bar carry `aria-label`
-  attributes (sidebar toggle, New Chat, Search, Workspace, Add Model,
-  Controls, Close Banner).
-- The chat transcript is wrapped in
-  `<ul role="log" aria-live="polite" aria-atomic="false" aria-relevant="additions">`,
-  which is the correct ARIA pattern for streamed chat output (partial 4.1.3,
-  see [§ 2](#2-ai-generated-output-as-an-accessibility-surface)). SvelteKit's
-  `#svelte-announcer` live region is also present. A real screen-reader pass
-  is still needed to verify token-by-token streaming announcement behavior.
-- No `accesskey` attributes and no single-character shortcut bindings were
-  observed, so 2.1.4 concerns are low.
+*New in this pass:*
+
+- **Code blocks capture `Tab`** (2.1.2, 2.1.1). A code block in an answer is an
+  editable CodeMirror field named "Code Editor". `Tab` inside it inserts a tab
+  character instead of moving focus. `Escape` then `Tab` leaves it. Nothing on
+  the page or in the field's description says so. Any answer containing code
+  puts this in the tab order between the message and its action buttons.
+- **Focus is dropped to the page body** (2.4.3) in four places: on entering the
+  Tools view of the composer's "More" menu; after activating Stop (the button
+  is removed); after `Escape` from the model picker when focus is on an option;
+  and after opening the sidebar at narrow widths. Each time the next `Tab`
+  resumes from a sensible place, but nothing is focused in between.
+- **Tools view ignores arrow keys** (2.1.1, 4.1.2). The "More" menu itself
+  follows the menu pattern (arrows move, `Escape` closes). Its Tools view, where
+  Web Context and Code Sandbox are switched on, responds only to `Tab`. The rows
+  are correct once reached: `menuitemcheckbox` with a checked state that follows
+  `Enter` and `Space`. axe flags the search field inside that `menu`
+  (`aria-required-children`).
+- **Nothing outside the menu shows which toolkits are on.** After closing it the
+  composer's controls read the same as before. A user must reopen the menu to
+  check. (Not a WCAG failure by itself; it matters most to people for whom
+  reopening a menu is expensive.)
+- **Tool calls are named "Toggle details"** (2.5.3, 4.1.2, 2.4.6). The visible
+  text of the collapsed tool-call line ("Read skill, search") is replaced by an
+  `aria-label`, so the name neither matches the label nor says which tool ran.
+  The rows inside, once expanded, are named properly ("View Result from search").
+- **Temporary Chat has no programmatic state** (4.1.2). The button carries no
+  `aria-pressed` and its name does not change. Turning it on adds the plain text
+  "Temporary Chat" above the model name and a `temporary-chat=true` query
+  parameter, and announces nothing *(proxy)*. This is the control that decides
+  whether a conversation is stored where the operator can read it, so an
+  unannounced state is a privacy problem as well as an accessibility one.
+- **Tab strip markup** (1.3.1, 4.1.2). The new `tablist` contains non-tab
+  buttons (axe `aria-required-children`, critical), and in document and tab
+  order the strip, Split screen and Temporary Chat come after the composer
+  although they are drawn at the top.
+- **Model output headings outrank their container** (1.3.1). The renderer keeps
+  markdown structure intact: an answer's heading, bulleted list and table
+  appeared in the accessibility tree as a heading, a list with list items, and a
+  table with column headers and cells. But a `##` in an answer becomes h2 beneath
+  the h3 that names the model, so heading navigation runs out of order.
+- **Repeated generic names** (2.4.6). One answer with a table and a code block
+  exposes three buttons named "Copy" and two named "Edit"; the sidebar and the
+  header each have a link named "New Chat"; "More" names two different menus.
+- **Reduced motion is not honored for streaming** (WCAG 2.3.3, AAA, outside this
+  report's tables). With `prefers-reduced-motion: reduce`, the same animations
+  ran during a streamed answer as without it (`cursor-pulse`, `pulse`,
+  `fade-in-token`, a spinner). Six seconds after the answer finished nothing
+  visible was animating. Streaming can be stopped from the keyboard.
+
+*What the live regions do while an answer streams (proxy):*
+
+- A dedicated `aria-live="polite" aria-atomic="true"` region receives
+  "Generating..." when a message is sent and "Response complete" when it ends,
+  including after Stop. The model picker's filter writes "1 item" to a similar
+  region. Neither existed in April.
+- The transcript is `role="log" aria-live="polite" aria-atomic="false"
+  aria-relevant="additions"`, named only by an adjacent heading. During one
+  seven-second answer the page made 180 node additions inside it, 126 of them
+  carrying text, totaling 2,042 characters against a final transcript of 1,041.
+  The renderer rebuilds parts of the answer as it grows, so the same words are
+  added more than once, some as fragments ("bul", then "bulleted") and, for a
+  table, first as raw markdown ("| Column"). Only four changes were edits to
+  existing text, which `additions` excludes.
+- Read strictly, that offers a screen reader about twice the answer, in pieces.
+  Read as screen readers often behave, much of it is dropped or coalesced. The
+  pass cannot tell which. The honest statement is that the structure for
+  announcing streamed answers exists, a completion message exists, and the
+  listening experience is unverified.
+- Tool activity ("Reading skill", then "Read skill, search") enters the same
+  log as additions. Creating a folder, toggling a toolkit and toggling
+  Temporary Chat wrote nothing to any live region.
+
+*Zoom and reflow (emulated viewports):* no horizontal page scrolling at 640 or
+320 CSS px on sign-in, the opening screen, or a conversation containing a table
+and a code block. The table fit; the code block scrolls inside its own box. The
+sidebar becomes an overlay that covers the composer and can be closed from the
+keyboard. At 320x256 the fixed header and composer leave a short band for the
+transcript, and text scrolls visibly under the translucent header. A crude
+text-spacing check (the 1.4.12 overrides injected at 640 px) found no clipped
+text in the conversation view.
+
+*Keyboard operation exercised end to end:* sign-in button (to `cilogon.org`,
+not beyond); compose and send; Stop; model picker with type-to-filter; toolkit
+toggles; a tool-using turn; tool-call disclosure; Temporary Chat; folder create,
+move a chat into it by menu (no dragging), delete with confirmation; chat delete
+with confirmation. Dialogs were named, `aria-modal`, took focus, kept `Tab`
+inside, and closed on `Escape`.
+
+**What BayLeaf can change without upstream.** These are options, not
+commitments, and none was applied in this pass:
+
+1. *Say it in BayLeaf's own words.* [SUPPORT.md](../SUPPORT.md) and the Help
+   model can state the keyboard facts users need today: focus starts in the
+   message box; `Escape` then `Tab` leaves a code block; the Tools list moves
+   with `Tab`, not arrows; "Response complete" marks the end of an answer;
+   Temporary Chat does not announce itself. This costs one documentation edit
+   and one prompt edit, and it is the only item that helps before upstream moves.
+2. *System-prompt conventions* for Basic and Help ([§ 2](#2-ai-generated-output-as-an-accessibility-surface)):
+   begin headings at `###` so they nest under the per-message h3, and introduce
+   tables with a sentence. Worth an AX trial on the small model before adoption.
+3. *Patch the viewport meta in BayLeaf's image.* The production image already
+   applies a guarded startup patch ([../chat/AGENTS.md](../chat/AGENTS.md),
+   customization rung 4). Removing `maximum-scale=1` from the served HTML is a
+   one-token change, at the price of another pinned upstream file to requalify
+   on every upgrade. Reasonable only if upstream declines the fix.
+4. *Keep the model description short or drop it.* "Available to the entire
+   campus community." is BayLeaf's text in upstream's 2.77:1 gray. Removing it
+   removes one failing instance from the opening screen and no information that
+   the landing page does not already give. It does not fix the color.
+5. *If a banner returns, measure it.* April's failing "WARNING" pill was a
+   BayLeaf-configured banner in an upstream color.
+6. *Re-run on every Open WebUI upgrade.* The harness takes about six minutes.
+   Upstream released v0.14.1 on the day of this pass; nothing here describes it.
 
 **Links for the future evaluation pass.**
 
@@ -231,6 +308,17 @@ settled best practices. Relevant entry points:
 - [ARIA Authoring Practices Guide (APG)](https://www.w3.org/WAI/ARIA/apg/)
   for the general live-region patterns the UI should implement.
 
+**What has been observed so far (2026-12-17).** One synthetic answer with a
+heading, a bulleted list, a table and a code block was inspected in the
+accessibility tree: the markdown renderer exposed each with its proper role
+(heading, list and list items, table with column headers and cells). Two caveats
+belong to this section. The answer's `##` heading became an h2 beneath the h3
+that names the model, so a system-prompt convention of starting at `###` would
+repair heading order without any upstream change. And the code block is an
+editable field that captures `Tab` (see [§ 1](#1-surface-description)): for
+people who navigate by keyboard, every answer containing code currently costs
+an unexplained `Escape`. No generated image has been tested.
+
 **Where this lives in the conformance table.** [the conformance tables below](#3-wcag-21-level-a-conformance)
 marks AI-output criteria as Not Evaluated with remarks pointing here.
 A future evaluation pass would need to decide whether to fold AI output
@@ -250,36 +338,36 @@ Remarks have been trimmed to the Chat surface. Sentences in the pre-split draft 
 
 | # | Criterion | Chat | Remarks |
 |---|---|---|---|
-| 1.1.1 | [Non-text Content](https://www.w3.org/WAI/WCAG21/Understanding/non-text-content) | N/E | Chat: see [§ 2](#2-ai-generated-output-as-an-accessibility-surface) for AI-generated images. |
+| 1.1.1 | [Non-text Content](https://www.w3.org/WAI/WCAG21/Understanding/non-text-content) | N/E | Chat: see [§ 2](#2-ai-generated-output-as-an-accessibility-surface) for AI-generated images, which no pass has generated. 2026-12-17: every icon-only control encountered had an accessible name (no unnamed button, link, tab, menu item or text field across all scenes). Images in the interface and in model output were not examined. |
 | 1.2.1 | [Audio-only and Video-only (Prerecorded)](https://www.w3.org/WAI/WCAG21/Understanding/audio-only-and-video-only-prerecorded) | N/A | No prerecorded media on any BayLeaf surface. |
 | 1.2.2 | [Captions (Prerecorded)](https://www.w3.org/WAI/WCAG21/Understanding/captions-prerecorded) | N/A | No prerecorded media. |
 | 1.2.3 | [Audio Description or Media Alternative (Prerecorded)](https://www.w3.org/WAI/WCAG21/Understanding/audio-description-or-media-alternative-prerecorded) | N/A | No prerecorded media. |
-| 1.3.1 | [Info and Relationships](https://www.w3.org/WAI/WCAG21/Understanding/info-and-relationships) | Does Not Support | 2026-04-29 pass: landing page has zero `<h1>` or `<h2>` elements; visually-prominent "Basic" model title and "Suggested" section header are non-heading divs. Only one landmark (`<nav>`, unlabeled) on the page; no `<main>`, `<header>`, or `<footer>`. Upstream Open WebUI defect. See [§ 1 observed defects](#1-surface-description).
-| 1.3.2 | [Meaningful Sequence](https://www.w3.org/WAI/WCAG21/Understanding/meaningful-sequence) | N/E | Not yet evaluated for this surface; see [VPAT-api.md](VPAT-api.md), [VPAT-pages.md](VPAT-pages.md) for sibling-surface observations. |
+| 1.3.1 | [Info and Relationships](https://www.w3.org/WAI/WCAG21/Understanding/info-and-relationships) | Partially Supports | Was Does Not Support (2026-04-29: no headings, one unlabeled landmark). 2026-12-17, v0.13.5: headings and landmarks now exist on the opening screen, conversation and sidebar, and rendered model output keeps heading, list and table semantics in the accessibility tree. Remaining failures: the sign-in title is not a heading; the tab strip `tablist` and the Tools `menu` contain children their roles do not allow (axe `aria-required-children`, critical, 9 of 19 states); a sidebar `list` has a `role=status` child (axe `list`); one `navigation` and the composer `form` are unnamed; answer headings (h2) sit under the per-message h3. How a screen reader conveys this structure is unverified *(proxy)*. Upstream. See [§ 1](#1-surface-description). |
+| 1.3.2 | [Meaningful Sequence](https://www.w3.org/WAI/WCAG21/Understanding/meaningful-sequence) | N/E | 2026-12-17 observation, not a full evaluation: document order places the tab strip, Split screen and Temporary Chat after the composer although they are drawn at the top. No instance was found where order changes meaning. |
 | 1.3.3 | [Sensory Characteristics](https://www.w3.org/WAI/WCAG21/Understanding/sensory-characteristics) | N/E | Not yet evaluated for this surface; see [VPAT-api.md](VPAT-api.md), [VPAT-pages.md](VPAT-pages.md) for sibling-surface observations. |
 | 1.4.1 | [Use of Color](https://www.w3.org/WAI/WCAG21/Understanding/use-of-color) | N/E | Not yet evaluated for this surface; see [VPAT-api.md](VPAT-api.md), [VPAT-pages.md](VPAT-pages.md) for sibling-surface observations. |
 | 1.4.2 | [Audio Control](https://www.w3.org/WAI/WCAG21/Understanding/audio-control) | N/A | No auto-playing audio. |
-| 2.1.1 | [Keyboard](https://www.w3.org/WAI/WCAG21/Understanding/keyboard) | N/E | 2026-09-15 recorded pass: one production flow reached the Basic composer after 12 `Shift+Tab` presses; submitted a prompt and follow-up with `Enter`; rendered both completed answers; reached Chat actions, Delete, and confirmation by keyboard; and deleted the exact marked chat through the UI. See the [video and manifest](vpat-chat-videos/). This establishes keyboard operation for that bounded flow only, not all Chat functionality, so the criterion remains Not Evaluated. |
-| 2.1.2 | [No Keyboard Trap](https://www.w3.org/WAI/WCAG21/Understanding/no-keyboard-trap) | N/E | Not yet evaluated for this surface; see [VPAT-api.md](VPAT-api.md), [VPAT-pages.md](VPAT-pages.md) for sibling-surface observations. |
-| 2.1.4 | [Character Key Shortcuts](https://www.w3.org/WAI/WCAG21/Understanding/character-key-shortcuts) | Supports (provisional) | 2026-04-29 pass: no `accesskey` attributes and no single-character shortcut bindings observed on the landing page. Open WebUI's documented shortcuts use Ctrl/Cmd/Shift modifiers. Re-verify if upstream adds new shortcuts. |
+| 2.1.1 | [Keyboard](https://www.w3.org/WAI/WCAG21/Understanding/keyboard) | N/E (tested flows pass) | 2026-09-15: one recorded compose, follow-up and delete flow ([video and manifest](vpat-chat-videos/)). 2026-12-17: sign-in, compose, send, Stop, model picker with filter, toolkit toggles, a tool-using turn, tool-call disclosure, Temporary Chat, folder create/move/delete and chat delete were all completed with real key events alone ([manifests](vpat-chat-videos/2026-12-17/)). Friction, not failure: the Tools view ignores arrow keys and is reached only by `Tab` after focus is dropped. Untested: Settings, file upload, voice, artifacts, split screen, drag reordering, admin and workspace views, Code Sandbox tool output. Criterion-wide conformance is not claimed. |
+| 2.1.2 | [No Keyboard Trap](https://www.w3.org/WAI/WCAG21/Understanding/no-keyboard-trap) | Partially Supports | Was Not Evaluated. 2026-12-17: full laps of the tab order closed on the sign-in page, opening screen (sidebar closed and open) and conversations; dialogs hold focus by design and release on `Escape`. One failure: the editable code block in an answer ("Code Editor") consumes `Tab`; the exit is `Escape` then `Tab`, and the user is not advised of it anywhere, which the criterion requires for a non-standard exit. Upstream. |
+| 2.1.4 | [Character Key Shortcuts](https://www.w3.org/WAI/WCAG21/Understanding/character-key-shortcuts) | Supports (provisional) | 2026-04-29 pass: no `accesskey` attributes and no single-character shortcut bindings observed on the landing page. Open WebUI's documented shortcuts use Ctrl/Cmd/Shift modifiers. Not re-tested on 2026-12-17; v0.13.5 shows modifier shortcuts beside sidebar items (for example ⌘⇧O). Re-verify before relying on this row. |
 | 2.2.1 | [Timing Adjustable](https://www.w3.org/WAI/WCAG21/Understanding/timing-adjustable) | N/E | Not yet evaluated for this surface; see [VPAT-api.md](VPAT-api.md), [VPAT-pages.md](VPAT-pages.md) for sibling-surface observations. |
-| 2.2.2 | [Pause, Stop, Hide](https://www.w3.org/WAI/WCAG21/Understanding/pause-stop-hide) | N/E | Streamed chat responses are arguably "moving" content; examine in Chat evaluation with [§ 2](#2-ai-generated-output-as-an-accessibility-surface) in mind. |
+| 2.2.2 | [Pause, Stop, Hide](https://www.w3.org/WAI/WCAG21/Understanding/pause-stop-hide) | N/E | 2026-12-17 observations: a streaming answer can be stopped from the keyboard (Stop is four `Tab` presses after the composer; `Enter` halts it). Six seconds after an answer completed, no visible element was animating. The spinner and pulse during generation are not separately pausable. Auto-scrolling during streaming was not examined. See [§ 2](#2-ai-generated-output-as-an-accessibility-surface). |
 | 2.3.1 | [Three Flashes or Below Threshold](https://www.w3.org/WAI/WCAG21/Understanding/three-flashes-or-below-threshold) | N/E | No flashing content on any BayLeaf-authored surface. |
-| 2.4.1 | [Bypass Blocks](https://www.w3.org/WAI/WCAG21/Understanding/bypass-blocks) | Does Not Support | 2026-04-29 pass: no skip link present; only one landmark (`<nav>`) with no label, no `<main>`. Keyboard users must traverse the sidebar on every page load. Upstream defect. |
-| 2.4.2 | [Page Titled](https://www.w3.org/WAI/WCAG21/Understanding/page-titled) | Supports | 2026-04-29 pass: `<title>BayLeaf (Open WebUI)</title>`. |
-| 2.4.3 | [Focus Order](https://www.w3.org/WAI/WCAG21/Understanding/focus-order) | N/E | Not yet evaluated for this surface; see [VPAT-api.md](VPAT-api.md), [VPAT-pages.md](VPAT-pages.md) for sibling-surface observations. |
-| 2.4.4 | [Link Purpose (In Context)](https://www.w3.org/WAI/WCAG21/Understanding/link-purpose-in-context) | N/E | Not yet evaluated for this surface; see [VPAT-api.md](VPAT-api.md), [VPAT-pages.md](VPAT-pages.md) for sibling-surface observations. |
+| 2.4.1 | [Bypass Blocks](https://www.w3.org/WAI/WCAG21/Understanding/bypass-blocks) | Supports | Was Does Not Support (2026-04-29: no skip link, no `main`). 2026-12-17: "Skip to main content" is the first tab stop on the sign-in page and in the app, visible on focus, and moves focus to `#main-content`; the next `Tab` reaches the composer. A `main` landmark exists. Observed directly with key events on sign-in, the opening screen (sidebar closed and open). Landmark navigation with a screen reader is unverified. |
+| 2.4.2 | [Page Titled](https://www.w3.org/WAI/WCAG21/Understanding/page-titled) | Supports | 2026-04-29: `<title>BayLeaf (Open WebUI)</title>`. 2026-12-17: unchanged on sign-in and the opening screen (the two share one title); a saved chat becomes `<chat title> / BayLeaf (Open WebUI)`. |
+| 2.4.3 | [Focus Order](https://www.w3.org/WAI/WCAG21/Understanding/focus-order) | Partially Supports | Was Not Evaluated. 2026-12-17: tab order is stable and operable across all laps, and dialogs take and return focus correctly (folder creation returns to "New Folder"; deletion returns to the composer). Failures: focus falls to the page body on entering the Tools view, after Stop, after `Escape` from the model picker with an option focused, and after opening the sidebar at 640 and 320 px; closing a menu with `Escape` returns focus to the composer, not the button that opened it. The top strip follows the composer in order. Upstream. |
+| 2.4.4 | [Link Purpose (In Context)](https://www.w3.org/WAI/WCAG21/Understanding/link-purpose-in-context) | N/E | 2026-12-17 observation: the four links encountered are named ("Skip to main content", "New Chat" twice, "BayLeaf (Open WebUI)"). Links inside model output were not examined. |
 | 2.5.1 | [Pointer Gestures](https://www.w3.org/WAI/WCAG21/Understanding/pointer-gestures) | N/E | Not yet evaluated for this surface; see [VPAT-api.md](VPAT-api.md), [VPAT-pages.md](VPAT-pages.md) for sibling-surface observations. |
 | 2.5.2 | [Pointer Cancellation](https://www.w3.org/WAI/WCAG21/Understanding/pointer-cancellation) | N/E | Not yet evaluated for this surface; see [VPAT-api.md](VPAT-api.md), [VPAT-pages.md](VPAT-pages.md) for sibling-surface observations. |
-| 2.5.3 | [Label in Name](https://www.w3.org/WAI/WCAG21/Understanding/label-in-name) | N/E | Not yet evaluated for this surface; see [VPAT-api.md](VPAT-api.md), [VPAT-pages.md](VPAT-pages.md) for sibling-surface observations. |
+| 2.5.3 | [Label in Name](https://www.w3.org/WAI/WCAG21/Understanding/label-in-name) | Partially Supports | Was Not Evaluated. 2026-12-17: visible labels are contained in accessible names for the model button ("Selected model: Basic"), picker options ("Select Help model"), suggestions and menu items. One failure: the collapsed tool-call line shows text such as "Read skill, search" but is named "Toggle details" (axe `label-content-name-mismatch`), which breaks voice-control targeting by visible label. Upstream. |
 | 2.5.4 | [Motion Actuation](https://www.w3.org/WAI/WCAG21/Understanding/motion-actuation) | N/A | No motion-based functionality. |
-| 3.1.1 | [Language of Page](https://www.w3.org/WAI/WCAG21/Understanding/language-of-page) | Supports | 2026-04-29 pass: `<html lang="en-US">`. |
-| 3.2.1 | [On Focus](https://www.w3.org/WAI/WCAG21/Understanding/on-focus) | N/E | Not yet evaluated for this surface; see [VPAT-api.md](VPAT-api.md), [VPAT-pages.md](VPAT-pages.md) for sibling-surface observations. |
+| 3.1.1 | [Language of Page](https://www.w3.org/WAI/WCAG21/Understanding/language-of-page) | Supports | 2026-04-29 and 2026-12-17: `<html lang="en-US">`, on the sign-in page as well. |
+| 3.2.1 | [On Focus](https://www.w3.org/WAI/WCAG21/Understanding/on-focus) | N/E | 2026-12-17 observation: across every focus stop in every lap, moving focus opened tooltips but changed no context. Not evaluated beyond the views exercised. |
 | 3.2.2 | [On Input](https://www.w3.org/WAI/WCAG21/Understanding/on-input) | N/E | Not yet evaluated for this surface; see [VPAT-api.md](VPAT-api.md), [VPAT-pages.md](VPAT-pages.md) for sibling-surface observations. |
 | 3.3.1 | [Error Identification](https://www.w3.org/WAI/WCAG21/Understanding/error-identification) | N/E | Not yet evaluated for this surface; see [VPAT-api.md](VPAT-api.md), [VPAT-pages.md](VPAT-pages.md) for sibling-surface observations. |
-| 3.3.2 | [Labels or Instructions](https://www.w3.org/WAI/WCAG21/Understanding/labels-or-instructions) | N/E | The 2026-04-29 pass found no programmatic label on the chat composer. The 2026-09-15 recorded pass found that upstream now supplies `aria-label="How can I help you today?"`; this specific defect was not reproduced. A complete labels/instructions pass is still required before making a Supports claim. |
+| 3.3.2 | [Labels or Instructions](https://www.w3.org/WAI/WCAG21/Understanding/labels-or-instructions) | N/E (tested flows pass) | 2026-04-29 found no programmatic label on the composer; fixed by 2026-09-15. 2026-12-17: all six text inputs encountered have accessible names (composer, "Search In Models", "Search tools", "Folder Name", "Description", "Code Editor"), and the folder fields have visible labels. No instructions exist for leaving the code editor (see 2.1.2). Error states and Settings forms were not exercised. |
 | 4.1.1 | [Parsing](https://www.w3.org/WAI/WCAG21/Understanding/parsing) | N/E | Not yet evaluated for this surface; see [VPAT-api.md](VPAT-api.md), [VPAT-pages.md](VPAT-pages.md) for sibling-surface observations. |
-| 4.1.2 | [Name, Role, Value](https://www.w3.org/WAI/WCAG21/Understanding/name-role-value) | Does Not Support | 2026-04-29 pass: multiple upstream defects, including an unnamed composer and Temporary Chat button, an SVG-only send button with no accessible name, a focusable `aria-hidden` button, and nested interactive controls. The 2026-09-15 bounded pass found `aria-label` values on the composer and Temporary Chat button, so those two name defects appear fixed; the composer still had no explicit role. Re-test the full criterion against the current version before narrowing or removing this claim. |
+| 4.1.2 | [Name, Role, Value](https://www.w3.org/WAI/WCAG21/Understanding/name-role-value) | Partially Supports | Was Does Not Support. 2026-12-17: the April name defects are fixed (composer has role and name; Send, Stop and Temporary Chat are named; no focusable `aria-hidden` control found), no interactive control in any scene lacked a name, and states are exposed for menus (`expanded`, `haspopup`), tabs and picker options (`selected`), toolkit rows (`menuitemcheckbox`, `checked` follows the toggle), disclosures (`expanded`) and Split screen (`pressed`). Remaining failures: Temporary Chat exposes no state at all; each model `option` nests a button (axe `nested-interactive`); `tablist` and Tools `menu` hold disallowed children; tool calls are all named "Toggle details". Whether these names and states are spoken usefully is unverified *(proxy)*. Upstream. |
 
 ---
 
@@ -293,22 +381,22 @@ Level AA is the target set for [ADA Title II](https://www.ada.gov/resources/2024
 | 1.2.5 | [Audio Description (Prerecorded)](https://www.w3.org/WAI/WCAG21/Understanding/audio-description-prerecorded) | N/A | No prerecorded video. |
 | 1.3.4 | [Orientation](https://www.w3.org/WAI/WCAG21/Understanding/orientation) | N/E | Not yet evaluated for this surface; see [VPAT-api.md](VPAT-api.md), [VPAT-pages.md](VPAT-pages.md) for sibling-surface observations. |
 | 1.3.5 | [Identify Input Purpose](https://www.w3.org/WAI/WCAG21/Understanding/identify-input-purpose) | N/E | Not yet evaluated for this surface; see [VPAT-api.md](VPAT-api.md), [VPAT-pages.md](VPAT-pages.md) for sibling-surface observations. |
-| 1.4.3 | [Contrast (Minimum)](https://www.w3.org/WAI/WCAG21/Understanding/contrast-minimum) | Does Not Support | 2026-04-29 pass: axe-core flagged the "WARNING" banner pill (`#a65f00` on `#fcefcc` = 4.32:1, needs 4.5:1) and the model subtitle "Available to the entire campus community" (`#9b9b9b` on white = 2.77:1). Three additional nodes were `incomplete` (axe could not conclusively measure). Upstream defect. |
-| 1.4.4 | [Resize Text](https://www.w3.org/WAI/WCAG21/Understanding/resize-text) | Does Not Support | 2026-04-29 pass: `<meta viewport maximum-scale=1>` disables pinch-to-zoom on mobile (axe `meta-viewport`, critical). Upstream defect. |
+| 1.4.3 | [Contrast (Minimum)](https://www.w3.org/WAI/WCAG21/Understanding/contrast-minimum) | Does Not Support | 2026-04-29: two failing nodes. 2026-12-17: axe `color-contrast` failed in 15 of 19 states (27 nodes). The secondary text color `#9b9b9b` on white is 2.77:1 (model description, folder-dialog labels, picker hints, dialog text); sidebar section labels `#b4b4b4` on `#f8f8f8` are 1.95:1; the tool-call summary is 2.07:1. Primary text and the message body passed. The April "WARNING" banner is not configured now. Light theme only. Upstream colors; one failing string is BayLeaf's (see [§ 1](#1-surface-description)). |
+| 1.4.4 | [Resize Text](https://www.w3.org/WAI/WCAG21/Understanding/resize-text) | Partially Supports | Was Does Not Support. `maximum-scale=1` is still in the viewport meta on every view (axe `meta-viewport`), which blocks pinch zoom in browsers that honor it. 2026-12-17: at an emulated 200% (640x360 CSS px) sign-in, the opening screen and a conversation with a table and code block kept all content and controls without horizontal scrolling. That is a desktop-zoom proxy; no real mobile device was used. Upstream; patchable in BayLeaf's image. |
 | 1.4.5 | [Images of Text](https://www.w3.org/WAI/WCAG21/Understanding/images-of-text) | N/E | No images of text on BayLeaf-authored surfaces. See [§ 2](#2-ai-generated-output-as-an-accessibility-surface) for AI-generated output. |
-| 1.4.10 | [Reflow](https://www.w3.org/WAI/WCAG21/Understanding/reflow) | N/E | Not yet evaluated for this surface; see [VPAT-api.md](VPAT-api.md), [VPAT-pages.md](VPAT-pages.md) for sibling-surface observations. |
+| 1.4.10 | [Reflow](https://www.w3.org/WAI/WCAG21/Understanding/reflow) | N/E (tested flows pass) | 2026-12-17: at an emulated 320x256 CSS px (1280x1024 at 400%) sign-in, the opening screen and a conversation with a table and a code block had no horizontal page scrolling; the code block scrolls within its own box; the sidebar becomes a closable overlay. At that height the fixed header and composer leave little room, and transcript text scrolls under the translucent header. Emulated viewport, three views, light theme: not a criterion-wide claim. |
 | 1.4.11 | [Non-text Contrast](https://www.w3.org/WAI/WCAG21/Understanding/non-text-contrast) | N/E | Not yet evaluated for this surface; see [VPAT-api.md](VPAT-api.md), [VPAT-pages.md](VPAT-pages.md) for sibling-surface observations. |
-| 1.4.12 | [Text Spacing](https://www.w3.org/WAI/WCAG21/Understanding/text-spacing) | N/E | Not yet evaluated for this surface; see [VPAT-api.md](VPAT-api.md), [VPAT-pages.md](VPAT-pages.md) for sibling-surface observations. |
-| 1.4.13 | [Content on Hover or Focus](https://www.w3.org/WAI/WCAG21/Understanding/content-on-hover-or-focus) | N/E | Not yet evaluated for this surface; see [VPAT-api.md](VPAT-api.md), [VPAT-pages.md](VPAT-pages.md) for sibling-surface observations. |
+| 1.4.12 | [Text Spacing](https://www.w3.org/WAI/WCAG21/Understanding/text-spacing) | N/E | 2026-12-17 indicative check only: with the criterion's spacing overrides injected into a conversation at 640 px, a heuristic found no clipped text. One view, one heuristic. |
+| 1.4.13 | [Content on Hover or Focus](https://www.w3.org/WAI/WCAG21/Understanding/content-on-hover-or-focus) | N/E | 2026-12-17 observation: tooltips appear on keyboard focus (for example on Temporary Chat). Whether they are dismissible, hoverable and persistent was not tested. |
 | 2.4.5 | [Multiple Ways](https://www.w3.org/WAI/WCAG21/Understanding/multiple-ways) | N/A | Not applicable to this surface. |
-| 2.4.6 | [Headings and Labels](https://www.w3.org/WAI/WCAG21/Understanding/headings-and-labels) | Does Not Support | 2026-04-29 pass: landing page has no heading elements at all; visually-prominent titles ("Basic", "Suggested") are styled divs. Also covers the send-button label defect noted at 4.1.2. Upstream defect. |
-| 2.4.7 | [Focus Visible](https://www.w3.org/WAI/WCAG21/Understanding/focus-visible) | Does Not Support | 2026-04-29 pass: stylesheet inspection found only nine `:focus-visible` rules, all for third-party widgets (Sonner, Svelte Flow). Core Open WebUI chrome has no consistent authored replacement. The 2026-09-15 [recorded keyboard pass](vpat-chat-videos/2.1.1-keyboard-two-turn-delete.mp4) reached the composer after 12 `Shift+Tab` presses and measured its focused style as `outline: none 0px` with no box shadow. Upstream defect. |
+| 2.4.6 | [Headings and Labels](https://www.w3.org/WAI/WCAG21/Understanding/headings-and-labels) | Partially Supports | Was Does Not Support (no headings). 2026-12-17: headings now exist and name their sections, and most controls have descriptive names. Failures: generic names repeated within one answer (three "Copy", two "Edit"), "More" for two different menus, "Status" and "Toggle details" with no object, a code block named only "Code Editor". Upstream. |
+| 2.4.7 | [Focus Visible](https://www.w3.org/WAI/WCAG21/Understanding/focus-visible) | Partially Supports | Was Does Not Support. 2026-12-17: 62 distinct controls reached by keyboard across all scenes (buttons, links, tabs, menu items, checkboxes, the skip link) showed an authored 2px solid outline or an equivalent ring. Text inputs do not: the composer, model search, tool search, folder fields and code editor set `outline: none`, and the composer showed no computed style change on focus across seven ancestor levels, so the text caret is the only indicator (accepted by W3C technique G149, weak for low vision, and not capturable in headless screenshots). The 2026-09-15 [recording](vpat-chat-videos/2.1.1-keyboard-two-turn-delete.mp4) shows the same composer behavior. Upstream. |
 | 3.1.2 | [Language of Parts](https://www.w3.org/WAI/WCAG21/Understanding/language-of-parts) | N/A | No foreign-language passages on BayLeaf-authored surfaces. |
 | 3.2.3 | [Consistent Navigation](https://www.w3.org/WAI/WCAG21/Understanding/consistent-navigation) | N/A | Single-page surfaces. |
 | 3.2.4 | [Consistent Identification](https://www.w3.org/WAI/WCAG21/Understanding/consistent-identification) | N/E | Not yet evaluated for this surface; see [VPAT-api.md](VPAT-api.md), [VPAT-pages.md](VPAT-pages.md) for sibling-surface observations. |
 | 3.3.3 | [Error Suggestion](https://www.w3.org/WAI/WCAG21/Understanding/error-suggestion) | N/E | Not yet evaluated for this surface; see [VPAT-api.md](VPAT-api.md), [VPAT-pages.md](VPAT-pages.md) for sibling-surface observations. |
-| 3.3.4 | [Error Prevention (Legal, Financial, Data)](https://www.w3.org/WAI/WCAG21/Understanding/error-prevention-legal-financial-data) | N/E | Not yet evaluated for this surface; see [VPAT-api.md](VPAT-api.md), [VPAT-pages.md](VPAT-pages.md) for sibling-surface observations. |
-| 4.1.3 | [Status Messages](https://www.w3.org/WAI/WCAG21/Understanding/status-messages) | Partially Supports | 2026-04-29 pass: the chat transcript is wrapped in `<ul role="log" aria-live="polite" aria-atomic="false" aria-relevant="additions">`, the correct ARIA pattern for streamed chat. SvelteKit `#svelte-announcer` live region is also present. Structural pieces are in place, but token-by-token streaming behavior with an actual screen reader (NVDA/VoiceOver) was not verified in this pass. See [§ 1](#1-surface-description), [§ 2](#2-ai-generated-output-as-an-accessibility-surface). |
+| 3.3.4 | [Error Prevention (Legal, Financial, Data)](https://www.w3.org/WAI/WCAG21/Understanding/error-prevention-legal-financial-data) | N/E | 2026-12-17 observation: deleting a chat or a folder asks for confirmation in a named modal dialog with Cancel focused first; the folder dialog's "Delete all contents inside this folder" checkbox is checked by default. Chat content is not legal or financial data; applicability not assessed. |
+| 4.1.3 | [Status Messages](https://www.w3.org/WAI/WCAG21/Understanding/status-messages) | Partially Supports | 2026-04-29: transcript is a polite `log`; `#svelte-announcer` present. 2026-12-17: that holds, and a separate polite atomic region now receives "Generating..." and "Response complete" (also after Stop); the picker filter announces a result count. Gaps: toggling Temporary Chat or a toolkit and creating a folder announce nothing; during streaming the log receives about twice the answer's text as fragmentary additions (126 text-bearing additions in one seven-second answer), so what is spoken is unknown *(proxy)*. Token-by-token behavior with NVDA, JAWS or VoiceOver remains unverified; the [protocol](VPAT-chat-screen-reader-protocol.md) task T3 exists to settle it. See [§ 1](#1-surface-description), [§ 2](#2-ai-generated-output-as-an-accessibility-surface). |
 
 **Level AAA criteria** are not included in this table. VPAT 2.5 treats Level AAA as optional; conformance claims at AA do not include AAA. BayLeaf has not targeted AAA and does not claim it. The [full AAA criterion list](https://www.w3.org/TR/WCAG21/#conformance-reqs) is available from W3C for readers interested in the next tier.
 

@@ -1,8 +1,8 @@
 ---
 source-skill: bayleaf-ops-router
 description: Capture, inspect, retain, and document bounded accessibility evidence for BayLeaf web interfaces.
-status: practiced for Chat keyboard flows; screen-reader procedure remains untested
-last-reviewed: 2026-09-15
+status: practiced for Chat keyboard flows and one full headless pass; screen-reader protocol written but never run
+last-reviewed: 2026-12-17
 ---
 
 # Accessibility Evidence
@@ -12,8 +12,18 @@ last-reviewed: 2026-09-15
 Use for a BayLeaf VPAT/ACR evidence pass, keyboard-flow recording, focus-order
 measurement, or material change to `chat/vpat-recordings/`. Read the target
 service's `AGENTS.md`, the applicable ACR under `politics/`, and the harness
-README first. This playbook currently has exercised coverage for Chat keyboard
-flows only. Do not generalize it into a screen-reader or full-conformance method.
+README first. This playbook has exercised coverage for Chat only: a recorded
+keyboard flow (`record.mjs`) and a dated headless pass (`pass.mjs`). Do not
+generalize it into a screen-reader or full-conformance method.
+
+Choose the harness by what the claim needs:
+
+- **A dated pass** (after an Open WebUI upgrade, or before revising the ACR):
+  "Headless Pass" below.
+- **One publishable recording of a keyboard flow:** "Capture Procedure" below.
+- **Anything about what a screen reader says or whether a blind person can
+  finish a task:** neither. Hand a person
+  `politics/VPAT-chat-screen-reader-protocol.md`.
 
 ## Evidence Contract
 
@@ -44,6 +54,41 @@ flows only. Do not generalize it into a screen-reader or full-conformance method
 5. Retain only a reviewed MP4 and content-bounded JSON manifest. Track MP4 files
    with Git LFS. Search both artifacts and diffs for credentials, personal data,
    unexpected identifiers, and stale raw-recording references before commit.
+
+## Headless Pass
+
+1. From `chat/vpat-recordings/`: `npm ci`, `npm run check`, then
+
+   ```sh
+   BAYLEAF_PROBE_BOOTSTRAP=/absolute/path/to/bootstrap.secrets.json npm run pass
+   ```
+
+   Run it as a background command (about six minutes). One copy at a time.
+2. Require every scene to report `ok` and the last line to read
+   `"chatsRemaining":0,"foldersRemaining":0`. A failed scene is evidence too:
+   find out why before re-running, and write the failed assumption down.
+3. Read the manifests in `politics/vpat-chat-videos/<date>/` against the
+   previous pass. For each earlier claim decide: holds, changed, or not
+   reproduced. Look at the screenshots and at least the first and last seconds
+   of each video in `chat/vpat-recordings/out/<date>/` for credentials, other
+   people's content and blank frames.
+4. Update the ACR. Levels follow the rule stated in its methodology: Supports
+   only for narrow criteria observed directly on every view tested; never on
+   accessibility-tree or live-region evidence alone; keep "tested flows pass"
+   distinct from Supports. Say what was not covered.
+5. Split defects three ways: fixable in BayLeaf's configuration, prompts or
+   documentation (list in the ACR); upstream (draft in
+   `politics/vpat-chat-upstream-drafts.md`, **[HUMAN GATE]** before filing
+   anything); and unknown without a screen reader (add or adjust a task in the
+   protocol).
+6. Record the run in `chat/evidence/accessibility-passes.md`: environment,
+   verbatim scene and cleanup lines, decisions, deviations, media location and
+   sizes. Commit manifests and prose; media stays out of git unless the
+   operator decides otherwise.
+
+When adding a scene: reach controls with real `Tab` presses (`reach`), tag and
+track chats through `open()`, keep prompts fixed and synthetic, stay at or
+below three chats, and delete inside the scene or let the sweep do it.
 
 ## Capture Procedure
 
@@ -108,6 +153,27 @@ flows only. Do not generalize it into a screen-reader or full-conformance method
   writing the manifest; remove incomplete artifacts after failure.
 - Conversational turns dominate runtime. Bound prompt and answer length before
   reducing interaction coverage.
+
+- Focus starts in the composer, not at the top of the document. A tab walk
+  that assumes otherwise mislabels the order; record a lap and rotate it.
+- An editable code block consumes `Tab`. A walker without a stuck-focus check
+  loops forever and edits the block. `Escape` then `Tab` leaves it.
+- The Tools view of the composer menu drops focus and ignores arrow keys.
+  Verify a toggle by reading its `checked` state back and by the request's
+  `tool_ids`, never by assuming the keypress landed.
+- Instruments can disturb the page. Reading `innerText` inside a mutation
+  callback stopped the composer from accepting typing during start-up. Read
+  `textContent`, and when a scene fails after an instrument change, suspect
+  the instrument first.
+- Headless screenshots hide the text caret. A caret-only focus indicator has
+  to be argued from computed styles.
+- The probe account is shared with production monitoring. More than five chats
+  breaks the browser probe's cleanup; waking its sandbox can trip the sandbox
+  monitors. The account is also subject to ordinary rate limits (100 requests
+  an hour): a day of repeated full passes can exhaust them and take the HTTP
+  probe down with it.
+- A stopped or tool-free answer may have no reasoning block. Do not make a
+  scene's evidence depend on one appearing.
 
 ## Cleanup
 

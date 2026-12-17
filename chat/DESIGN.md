@@ -1323,6 +1323,45 @@ The existing UptimeRobot monitor remains the basic reachability check. The new
 transaction monitor is configured manually by Adam; verify its first samples
 and alert delivery before treating setup as complete.
 
+### Accessibility Evidence Harness
+
+`vpat-recordings/` gathers accessibility evidence from production with the same
+dedicated non-admin `probe@bayleaf.dev` identity the probe uses. It is
+operator-run, never scheduled, and changes no Chat configuration. The
+conformance statement it feeds is [`../politics/VPAT-chat.md`](../politics/VPAT-chat.md).
+
+Design decisions (2026-12-17, issue #68):
+
+- **Two harnesses, by evidence type.** `pass.mjs` runs a local headless
+  Chromium for the measuring pass, because that work needs the DevTools
+  accessibility tree, media-feature emulation and instrumentation installed
+  before page scripts, and because a local browser leaves no full-DOM
+  recording with a third party. `record.mjs` stays on Cloudflare Browser Run
+  for a single publishable keyboard recording from a neutral network location.
+- **Instruments measure, people judge.** Manifests record what was observed;
+  conformance levels are assigned in the VPAT, where accessibility-tree and
+  live-region findings are labeled as proxies for screen-reader behavior and
+  cannot by themselves support a Supports claim.
+- **Manifests in git, media out.** Per-scene JSON manifests are committed under
+  `../politics/vpat-chat-videos/<date>/`. Screenshots and video are written to
+  an ignored directory until the operator decides whether and how to publish
+  them (the September MP4 is tracked with Git LFS).
+- **The probe account is shared, so the harness yields to the probe.** It
+  requires an empty account, tags every chat it creates
+  (`bayleaf-vpat-v1:<ms>:<uuid>`, distinct from the probe's own marker so
+  neither deletes the other's), deletes by exact id with the absence verified,
+  and never holds more than three chats, below the five at which the probe's
+  cleanup refuses to scan.
+- **Code Sandbox tools are not invoked.** The same pseudo-user owns the sandbox
+  fixture the `/api/sandbox` monitors watch in standby. Its toggle is tested;
+  waking it for an accessibility pass is not worth a false public alarm.
+- **Re-run per upgrade is intended but not automated.** A full pass takes about
+  six minutes; nothing schedules it.
+
+Run records: [`evidence/accessibility-passes.md`](evidence/accessibility-passes.md).
+Procedure: the
+[accessibility-evidence playbook](../.agents/skills/bayleaf-ops-router/playbooks/accessibility-evidence.md).
+
 ### Pull (single item)
 
 ```bash
@@ -1383,7 +1422,7 @@ explore the API surface directly.
 ```
 chat/
 ├── DESIGN.md               # This file
-├── evidence/               # Dated upgrade records (Open WebUI, Lathe)
+├── evidence/               # Dated run records (upgrades, retention, accessibility passes)
 ├── models/
 │   ├── basic/
 │   │   ├── model.json      # Params, meta, system prompt, capabilities

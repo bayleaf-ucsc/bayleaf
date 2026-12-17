@@ -1,6 +1,55 @@
 # BayLeaf Chat VPAT Recordings
 
-This operator-run harness captures a synthetic keyboard-only BayLeaf Chat flow
+Two operator-run harnesses that gather accessibility evidence from production
+Chat with a synthetic account. Neither involves a screen reader, and neither
+can stand in for one.
+
+| Harness | Browser | Produces | Use it for |
+|---|---|---|---|
+| `pass.mjs` (with `lib.mjs`) | local headless Chromium (Playwright) | per-scene JSON manifests, screenshots, real video | a dated pass: axe-core, keyboard traversal, accessibility tree, live-region log, reflow, reduced motion |
+| `record.mjs` | Cloudflare Browser Run | one MP4 rendered from an rrweb replay, one manifest | a publishable recording of a single keyboard flow from a neutral network location |
+
+## The local pass (`pass.mjs`)
+
+```sh
+npm ci
+npm run check
+BAYLEAF_PROBE_BOOTSTRAP=/path/to/bayleaf/chat/probe/bootstrap.secrets.json npm run pass
+BAYLEAF_PROBE_BOOTSTRAP=... node pass.mjs conversation toolkits   # chosen scenes
+```
+
+Scenes: `signin`, `landing`, `conversation`, `picker`, `toolkits`,
+`keyboardFlow`, `help`, `folders`, `temporary`, `reflow`, `motion`. A full run
+takes about six minutes and sends about a dozen short prompts.
+
+- **Manifests** go to `../../politics/vpat-chat-videos/<date>/<scene>.json`
+  and are meant to be committed: small, synthetic content only.
+- **Screenshots and videos** go to `out/<date>/`, which git ignores, named by
+  the WCAG criterion they illustrate. Publishing any of them is a separate
+  decision.
+- **Identity:** the dedicated non-admin probe account only. The session token
+  lives in memory and in the headless browser's localStorage, nowhere else.
+- **Cleanup contract:** the run refuses to start unless the account has no
+  chats; every chat is tagged at creation (`bayleaf-vpat-v1:...`) and deleted
+  by exact id after its scene, owner and tag checked first, absence confirmed.
+  Folders it creates are named `bayleaf-vpat-*` and removed the same way. A
+  nonzero exit means a scene failed or something was left behind: read the
+  `final_cleanup` line.
+- **Shared account:** the production browser probe uses this account and
+  aborts its own cleanup above five chats. Keep any new scene to three chats
+  at once, and do not run two copies together.
+- **Not invoked:** Code Sandbox tools (only its toggle), CILogon beyond the
+  first redirect, anything in Settings or admin.
+
+`lib.mjs` holds the instruments. They measure and never judge: conformance
+levels are assigned by a person in `../../politics/VPAT-chat.md`. The
+accessibility tree and the live-region log are proxies for what assistive
+technology receives, not for what it speaks. The instruments must not disturb
+the page: see the note on `innerText` in `lib.mjs`.
+
+## The recorded flow (`record.mjs`)
+
+This harness captures a synthetic keyboard-only BayLeaf Chat flow
 with Cloudflare Browser Run session recording, retrieves its rrweb event archive,
 and renders an MP4 with `rrweb-player`, Playwright video capture, and `ffmpeg`.
 
@@ -25,7 +74,7 @@ cannot substitute for a human VoiceOver, NVDA, or JAWS pass. It can provide
 inspectable evidence for keyboard traversal, focus visibility, rendering, and
 reflow scenarios.
 
-## Run
+### Run
 
 Prerequisites:
 

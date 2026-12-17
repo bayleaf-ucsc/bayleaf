@@ -1,0 +1,189 @@
+{
+ "scene": "picker",
+ "capturedAt": "2026-12-17T18:20:03.546Z",
+ "surface": "https://chat.bayleaf.dev",
+ "axe": "4.14.1",
+ "chromium": "149.0.7827.55",
+ "reach": {
+  "presses": 2,
+  "name": "Selected model: Basic",
+  "role": "button",
+  "id": "model-selector-model-button",
+  "indicator": true,
+  "outline": "solid 2px oklch(0.623 0.214 259.815)",
+  "inViewport": true,
+  "size": "67x28"
+ },
+ "popup": {
+  "trigger": {
+   "name": "Selected model: Basic",
+   "role": "button"
+  },
+  "triggerStateOpen": {
+   "expanded": true,
+   "hasPopup": "listbox"
+  },
+  "opened": [
+   {
+    "role": "listbox",
+    "name": "Available models"
+   }
+  ],
+  "outline": [
+   "listbox \"Available models\"",
+   "  option \"Select Basic model\" [selected=true]",
+   "    button \"More Options\" [expanded=false hasPopup=menu]",
+   "  option \"Select Help model\" [selected=false]",
+   "    button \"More Options\" [expanded=false hasPopup=menu]"
+  ],
+  "focusOnOpen": {
+   "name": "Search In Models",
+   "role": "combobox",
+   "id": "model-search-input",
+   "indicator": false,
+   "outline": "none",
+   "inViewport": true,
+   "size": "237x20"
+  },
+  "axe": {
+   "violations": [
+    {
+     "id": "color-contrast",
+     "impact": "serious",
+     "wcag": [
+      "wcag143"
+     ],
+     "count": 3,
+     "nodes": [
+      {
+       "target": ".line-clamp-2 > p",
+       "html": "<p>Available to the entire campus community.</p>",
+       "detail": "Element has insufficient color contrast of 2.77 (foreground color: #9b9b9b, background color: #ffffff, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1"
+      },
+      {
+       "target": ".h-input",
+       "html": "<div class=\"inline-flex h-input min-w-0 flex-1 outline-hidden bg-transparent truncate placeholder-base-400 focus:outline-hidden capitalize\">All<!----></div>",
+       "detail": "Element has insufficient color contrast of 2.77 (foreground color: #9b9b9b, background color: #ffffff, font size: 8.3pt (11px), font weight: normal). Expected contrast ratio of 4.5:1"
+      },
+      {
+       "target": ".text-\\[0\\.65rem\\]",
+       "html": "<button type=\"button\" class=\"focus-ring text-[0.65rem] font-normal leading-none text-base-500 underline-offset-2 transition-colors duration-100 hover:text-base-700 hover:underline dark:text-base-500 d",
+       "detail": "Element has insufficient color contrast of 2.77 (foreground color: #9b9b9b, background color: #ffffff, font size: 7.8pt (10.4px), font weight: normal). Expected contrast ratio of 4.5:1"
+      }
+     ]
+    },
+    {
+     "id": "meta-viewport",
+     "impact": "moderate",
+     "wcag": [
+      "wcag144"
+     ],
+     "count": 1,
+     "nodes": [
+      {
+       "target": "meta[name=\"viewport\"]",
+       "html": "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content\">",
+       "detail": "maximum-scale=1 on <meta> tag disables zooming on mobile devices"
+      }
+     ]
+    },
+    {
+     "id": "nested-interactive",
+     "impact": "serious",
+     "wcag": [
+      "wcag412"
+     ],
+     "count": 2,
+     "nodes": [
+      {
+       "target": "#model-option-0",
+       "html": "<button role=\"option\" id=\"model-option-0\" aria-selected=\"true\" aria-label=\"Select Basic model\" aria-describedby=\"model-description-0\" class=\"focus-ring group/ite...\" data-arrow-selected=\"true\" data-va",
+       "detail": "Element has focusable descendants. Move them outside of the element, or remove them."
+      },
+      {
+       "target": "#model-option-1",
+       "html": "<button role=\"option\" id=\"model-option-1\" aria-selected=\"false\" aria-label=\"Select Help model\" aria-describedby=\"model-description-1\" class=\"focus-ring group/ite...\" data-arrow-selected=\"false\" data-v",
+       "detail": "Element has focusable descendants. Move them outside of the element, or remove them."
+      }
+     ]
+    }
+   ],
+   "incomplete": [],
+   "passes": 29
+  },
+  "arrowDown": [
+   {
+    "name": "Search In Models",
+    "role": "combobox",
+    "indicator": false
+   },
+   {
+    "name": "Search In Models",
+    "role": "combobox",
+    "indicator": false
+   },
+   {
+    "name": "Search In Models",
+    "role": "combobox",
+    "indicator": false
+   }
+  ],
+  "tab": [
+   {
+    "name": "All",
+    "role": "button",
+    "indicator": true
+   },
+   {
+    "name": "Select Basic model",
+    "role": "option",
+    "indicator": true
+   }
+  ],
+  "stillOpenAfterTab": [
+   {
+    "role": "listbox",
+    "name": "Available models"
+   }
+  ],
+  "afterEscape": {
+   "open": [],
+   "focus": "body",
+   "focusReturnedToTrigger": false
+  }
+ },
+ "searchField": {
+  "name": "Search In Models",
+  "role": "combobox",
+  "id": "model-search-input",
+  "indicator": false,
+  "outline": "none",
+  "inViewport": true,
+  "size": "237x20"
+ },
+ "filtered": [
+  "listbox \"Available models\"",
+  "  option \"Select Help model\" [selected=false]",
+  "    button \"More Options\" [expanded=false hasPopup=menu]"
+ ],
+ "liveAfterFilter": [
+  {
+   "region": "5:div[role=- live=polite atomic=true relevant=-]",
+   "samples": [
+    "1 item"
+   ]
+  }
+ ],
+ "afterArrow": {
+  "name": "Search In Models",
+  "role": "combobox",
+  "id": "model-search-input",
+  "indicator": false,
+  "outline": "none",
+  "inViewport": true,
+  "size": "237x20"
+ },
+ "activeDescendant": "model-option-0",
+ "selectedAfterEnter": "Selected model: Help",
+ "focusAfterSelect": "How can I help you today?"
+}

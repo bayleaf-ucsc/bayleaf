@@ -1,0 +1,313 @@
+{
+ "scene": "reflow",
+ "capturedAt": "2026-12-17T18:23:05.569Z",
+ "surface": "https://chat.bayleaf.dev",
+ "axe": "4.14.1",
+ "chromium": "149.0.7827.55",
+ "zoom200 (1280x720 at 200%: 640x360 CSS px)": {
+  "landing": {
+   "viewport": "640x360",
+   "devicePixelRatio": 2,
+   "pageScrollsHorizontally": false,
+   "scrollWidth": 640,
+   "clippedOrOverflowing": [
+    "div.pointer-events-none absolute - -28..668 (no scroller) \"\""
+   ],
+   "overflowCount": 1,
+   "composerVisible": true,
+   "axe": {
+    "violations": [
+     {
+      "id": "color-contrast",
+      "impact": "serious",
+      "wcag": [
+       "wcag143"
+      ],
+      "count": 1,
+      "nodes": [
+       {
+        "target": ".line-clamp-2 > p",
+        "html": "<p>Available to the entire campus community.</p>",
+        "detail": "Element has insufficient color contrast of 2.77 (foreground color: #9b9b9b, background color: #ffffff, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1"
+       }
+      ]
+     },
+     {
+      "id": "meta-viewport",
+      "impact": "moderate",
+      "wcag": [
+       "wcag144"
+      ],
+      "count": 1,
+      "nodes": [
+       {
+        "target": "meta[name=\"viewport\"]",
+        "html": "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content\">",
+        "detail": "maximum-scale=1 on <meta> tag disables zooming on mobile devices"
+       }
+      ]
+     }
+    ],
+    "incomplete": [],
+    "passes": 25
+   },
+   "tab": {
+    "cycleClosed": true,
+    "stops": 13,
+    "bodyStops": 0,
+    "withoutIndicator": [
+     "How can I help you today?"
+    ],
+    "unnamed": [],
+    "ariaHiddenFocus": [],
+    "offscreen": [],
+    "names": [
+     "Skip to main content",
+     "Open Sidebar",
+     "Temporary Chat",
+     "How can I help you today?",
+     "More",
+     "Selected model: Basic",
+     "Model controls",
+     "Give me a quick overview of Generative A",
+     "How are my chats with you stored and use",
+     "What am I allowed to do here? Prompt",
+     "Which model are you? (Which LLM? Which i",
+     "Make me an awesome artifact with a 10-se",
+     "Tell me a joke about UC Santa Cruz. Prom"
+    ]
+   }
+  },
+  "sidebar": {
+   "viewport": "640x360",
+   "devicePixelRatio": 2,
+   "pageScrollsHorizontally": false,
+   "scrollWidth": 640,
+   "clippedOrOverflowing": [
+    "div.pointer-events-none absolute - -28..668 (no scroller) \"\""
+   ],
+   "overflowCount": 1,
+   "focus": "body",
+   "composerStillVisible": true,
+   "composerCovered": true,
+   "closeReachable": true
+  },
+  "conversation": {
+   "viewport": "640x360",
+   "devicePixelRatio": 2,
+   "pageScrollsHorizontally": false,
+   "scrollWidth": 640,
+   "clippedOrOverflowing": [],
+   "overflowCount": 0,
+   "axe": {
+    "violations": [
+     {
+      "id": "meta-viewport",
+      "impact": "moderate",
+      "wcag": [
+       "wcag144"
+      ],
+      "count": 1,
+      "nodes": [
+       {
+        "target": "meta[name=\"viewport\"]",
+        "html": "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content\">",
+        "detail": "maximum-scale=1 on <meta> tag disables zooming on mobile devices"
+       }
+      ]
+     }
+    ],
+    "incomplete": [
+     {
+      "id": "color-contrast",
+      "impact": "serious",
+      "wcag": [
+       "wcag143"
+      ],
+      "count": 1,
+      "nodes": [
+       {
+        "target": "h1",
+        "html": "<h1 class=\"min-w-0 truncate md:py-1 text-left text-[0.9375rem] font-normal text-base-700 dark:text-base-300\">Synthetic Accessibility Check</h1>",
+        "detail": "Element's background color could not be determined because it is overlapped by another element"
+       }
+      ]
+     }
+    ],
+    "passes": 28
+   },
+   "scrollers": [],
+   "table": {
+    "left": 54,
+    "right": 626,
+    "viewport": 640,
+    "scrollerOverflowX": "572/572"
+   },
+   "afterScrollToTable": {
+    "viewport": "640x360",
+    "devicePixelRatio": 2,
+    "pageScrollsHorizontally": false,
+    "scrollWidth": 640,
+    "clippedOrOverflowing": [],
+    "overflowCount": 0
+   },
+   "textSpacingClipped": []
+  },
+  "video": null
+ },
+ "reflow320 (1280x1024 at 400%: 320x256 CSS px)": {
+  "landing": {
+   "viewport": "320x256",
+   "devicePixelRatio": 4,
+   "pageScrollsHorizontally": false,
+   "scrollWidth": 320,
+   "clippedOrOverflowing": [
+    "div.pointer-events-none absolute - -28..348 (no scroller) \"\""
+   ],
+   "overflowCount": 1,
+   "composerVisible": true,
+   "axe": {
+    "violations": [
+     {
+      "id": "color-contrast",
+      "impact": "serious",
+      "wcag": [
+       "wcag143"
+      ],
+      "count": 1,
+      "nodes": [
+       {
+        "target": ".line-clamp-2 > p",
+        "html": "<p>Available to the entire campus community.</p>",
+        "detail": "Element has insufficient color contrast of 2.77 (foreground color: #9b9b9b, background color: #ffffff, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1"
+       }
+      ]
+     },
+     {
+      "id": "meta-viewport",
+      "impact": "moderate",
+      "wcag": [
+       "wcag144"
+      ],
+      "count": 1,
+      "nodes": [
+       {
+        "target": "meta[name=\"viewport\"]",
+        "html": "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content\">",
+        "detail": "maximum-scale=1 on <meta> tag disables zooming on mobile devices"
+       }
+      ]
+     }
+    ],
+    "incomplete": [],
+    "passes": 25
+   },
+   "tab": {
+    "cycleClosed": true,
+    "stops": 13,
+    "bodyStops": 0,
+    "withoutIndicator": [
+     "How can I help you today?"
+    ],
+    "unnamed": [],
+    "ariaHiddenFocus": [],
+    "offscreen": [],
+    "names": [
+     "Skip to main content",
+     "Open Sidebar",
+     "Temporary Chat",
+     "How can I help you today?",
+     "More",
+     "Selected model: Basic",
+     "Model controls",
+     "Which model are you? (Which LLM? Which i",
+     "Tell me a joke about UC Santa Cruz. Prom",
+     "Make me an awesome artifact with a 10-se",
+     "What am I allowed to do here? Prompt",
+     "How are my chats with you stored and use",
+     "Give me a quick overview of Generative A"
+    ]
+   }
+  },
+  "sidebar": {
+   "viewport": "320x256",
+   "devicePixelRatio": 4,
+   "pageScrollsHorizontally": false,
+   "scrollWidth": 320,
+   "clippedOrOverflowing": [
+    "div.pointer-events-none absolute - -28..348 (no scroller) \"\""
+   ],
+   "overflowCount": 1,
+   "focus": "body",
+   "composerStillVisible": true,
+   "composerCovered": true,
+   "closeReachable": true
+  },
+  "conversation": {
+   "viewport": "320x256",
+   "devicePixelRatio": 4,
+   "pageScrollsHorizontally": false,
+   "scrollWidth": 320,
+   "clippedOrOverflowing": [],
+   "overflowCount": 0,
+   "axe": {
+    "violations": [
+     {
+      "id": "meta-viewport",
+      "impact": "moderate",
+      "wcag": [
+       "wcag144"
+      ],
+      "count": 1,
+      "nodes": [
+       {
+        "target": "meta[name=\"viewport\"]",
+        "html": "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content\">",
+        "detail": "maximum-scale=1 on <meta> tag disables zooming on mobile devices"
+       }
+      ]
+     }
+    ],
+    "incomplete": [
+     {
+      "id": "color-contrast",
+      "impact": "serious",
+      "wcag": [
+       "wcag143"
+      ],
+      "count": 2,
+      "nodes": [
+       {
+        "target": "h1",
+        "html": "<h1 class=\"min-w-0 truncate md:py-1 text-left text-[0.9375rem] font-normal text-base-700 dark:text-base-300\">Synthetic Accessibility Check</h1>",
+        "detail": "Element's background color could not be determined because it is overlapped by another element"
+       },
+       {
+        "target": "#response-content-container > div > .markdown-prose > p",
+        "html": "<p dir=\"auto\">",
+        "detail": "Element's background color could not be determined because it is overlapped by another element"
+       }
+      ]
+     }
+    ],
+    "passes": 28
+   },
+   "scrollers": [],
+   "table": {
+    "left": 18,
+    "right": 306,
+    "viewport": 320,
+    "scrollerOverflowX": "288/288"
+   },
+   "afterScrollToTable": {
+    "viewport": "320x256",
+    "devicePixelRatio": 4,
+    "pageScrollsHorizontally": false,
+    "scrollWidth": 320,
+    "clippedOrOverflowing": [],
+    "overflowCount": 0
+   }
+  },
+  "video": "1.4.10-reflow-320.mp4"
+ }
+}

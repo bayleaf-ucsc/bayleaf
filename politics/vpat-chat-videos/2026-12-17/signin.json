@@ -1,0 +1,158 @@
+{
+ "scene": "signin",
+ "capturedAt": "2026-12-17T18:18:51.739Z",
+ "surface": "https://chat.bayleaf.dev",
+ "axe": {
+  "violations": [
+   {
+    "id": "meta-viewport",
+    "impact": "moderate",
+    "wcag": [
+     "wcag144"
+    ],
+    "count": 1,
+    "nodes": [
+     {
+      "target": "meta[name=\"viewport\"]",
+      "html": "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content\">",
+      "detail": "maximum-scale=1 on <meta> tag disables zooming on mobile devices"
+     }
+    ]
+   }
+  ],
+  "incomplete": [],
+  "passes": 17
+ },
+ "chromium": "149.0.7827.55",
+ "url": "https://chat.bayleaf.dev/auth",
+ "title": "BayLeaf (Open WebUI)",
+ "tree": {
+  "headings": [],
+  "landmarks": [
+   {
+    "role": "form",
+    "name": ""
+   }
+  ],
+  "live": [
+   {
+    "role": "generic",
+    "name": "",
+    "live": "polite"
+   },
+   {
+    "role": "generic",
+    "name": "",
+    "live": "assertive"
+   }
+  ],
+  "dialogs": [],
+  "controls": 2,
+  "unnamed": [],
+  "named": [
+   {
+    "role": "link",
+    "name": "Skip to main content"
+   },
+   {
+    "role": "button",
+    "name": "Continue with UCSC"
+   }
+  ]
+ },
+ "document": {
+  "lang": "en-US",
+  "viewportMeta": "width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content",
+  "visibleText": "Skip to main content Sign in to BayLeaf (Open WebUI) Continue with UCSC",
+  "titleElement": "div",
+  "skipTarget": "#main-content",
+  "skipTargetExists": true
+ },
+ "tabTrail": [
+  {
+   "tag": "a",
+   "text": "Skip to main content",
+   "outline": "solid 2px oklch(0.623 0.214 259.815)",
+   "boxShadow": "rgba(0, 0, 0, 0.1) 0px 10px 15px -3px, rgba(0, 0, 0, 0.1) 0px 4px 6px -4px",
+   "inViewport": true,
+   "size": "168x36",
+   "indicator": true,
+   "axRole": "link",
+   "axName": "Skip to main content"
+  },
+  {
+   "tag": "button",
+   "text": "Continue with UCSC",
+   "outline": "solid 2px oklab(0.618259 -0.037553 -0.209025)",
+   "inViewport": true,
+   "size": "448x44",
+   "indicator": true,
+   "axRole": "button",
+   "axName": "Continue with UCSC"
+  },
+  {
+   "tag": "body",
+   "axRole": "IGNORED",
+   "axName": ""
+  },
+  {
+   "tag": "a",
+   "text": "Skip to main content",
+   "outline": "solid 2px oklch(0.623 0.214 259.815)",
+   "boxShadow": "rgba(0, 0, 0, 0.1) 0px 10px 15px -3px, rgba(0, 0, 0, 0.1) 0px 4px 6px -4px",
+   "inViewport": true,
+   "size": "168x36",
+   "indicator": true,
+   "axRole": "link",
+   "axName": "Skip to main content"
+  },
+  {
+   "tag": "button",
+   "text": "Continue with UCSC",
+   "outline": "solid 2px oklab(0.621719 -0.0377631 -0.210195)",
+   "inViewport": true,
+   "size": "448x44",
+   "indicator": true,
+   "axRole": "button",
+   "axName": "Continue with UCSC"
+  },
+  {
+   "tag": "body",
+   "axRole": "IGNORED",
+   "axName": ""
+  }
+ ],
+ "tab": {
+  "stops": 4,
+  "bodyStops": 2,
+  "withoutIndicator": [],
+  "unnamed": [],
+  "ariaHiddenFocus": [],
+  "offscreen": []
+ },
+ "signInButtonLeadsTo": "cilogon.org",
+ "motion": {
+  "prefersReduced": false,
+  "visibleElementsWithTransition": 1,
+  "visibleAnimations": {},
+  "reducedMotionMediaRules": 2
+ },
+ "zoom200 (640x360 @2x)": {
+  "viewport": "640x360",
+  "devicePixelRatio": 2,
+  "pageScrollsHorizontally": false,
+  "scrollWidth": 640,
+  "clippedOrOverflowing": [],
+  "overflowCount": 0,
+  "buttonVisible": true
+ },
+ "reflow320 (320x256 @4x)": {
+  "viewport": "320x256",
+  "devicePixelRatio": 4,
+  "pageScrollsHorizontally": false,
+  "scrollWidth": 320,
+  "clippedOrOverflowing": [],
+  "overflowCount": 0,
+  "buttonVisible": true
+ }
+}

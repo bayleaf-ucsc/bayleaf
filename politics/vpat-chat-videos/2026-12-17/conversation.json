@@ -1,0 +1,869 @@
+{
+ "scene": "conversation",
+ "capturedAt": "2026-12-17T18:19:39.468Z",
+ "surface": "https://chat.bayleaf.dev",
+ "axe": {
+  "violations": [
+   {
+    "id": "aria-required-children",
+    "impact": "critical",
+    "wcag": [
+     "wcag131"
+    ],
+    "count": 1,
+    "nodes": [
+     {
+      "target": ".panel-tab-strip",
+      "html": "<div role=\"tablist\" data-swipe-no-gesture=\"\" tabindex=\"-1\" class=\"panel-tab-strip flex items-center gap-0.5 min-w-0 overflow-x-auto svelte-arixcf\" aria-label=\"Tabs\">",
+      "detail": "Element has children which are not allowed: button[aria-haspopup]"
+     }
+    ]
+   },
+   {
+    "id": "color-contrast",
+    "impact": "serious",
+    "wcag": [
+     "wcag143"
+    ],
+    "count": 1,
+    "nodes": [
+     {
+      "target": ".gap-2.justify-between.w-full > div:nth-child(1)",
+      "html": "<div><!----><!---->Thought for 1 seconds<!----></div>",
+      "detail": "Element has insufficient color contrast of 2.77 (foreground color: #9b9b9b, background color: #ffffff, font size: 10.9pt (14.5px), font weight: normal). Expected contrast ratio of 4.5:1"
+     }
+    ]
+   },
+   {
+    "id": "meta-viewport",
+    "impact": "moderate",
+    "wcag": [
+     "wcag144"
+    ],
+    "count": 1,
+    "nodes": [
+     {
+      "target": "meta[name=\"viewport\"]",
+      "html": "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content\">",
+      "detail": "maximum-scale=1 on <meta> tag disables zooming on mobile devices"
+     }
+    ]
+   }
+  ],
+  "incomplete": [],
+  "passes": 29
+ },
+ "chromium": "149.0.7827.55",
+ "focusOnLoad": "chat-input",
+ "beforeSend": [
+  "More",
+  "Selected model: Basic",
+  "Model controls",
+  "Send message"
+ ],
+ "stream": {
+  "seconds": 7.6,
+  "states": [
+   {
+    "atMs": 40,
+    "focus": "chat-input",
+    "composerButtons": [
+     "More",
+     "Selected model: Basic",
+     "Model controls",
+     "Stop"
+    ],
+    "regions": [
+     "div[role=null live=polite busy=null] chars=13",
+     "div[role=log live=polite busy=null] chars=321",
+     "div[role=null live=polite busy=null] chars=0",
+     "div#svelte-announcer[role=null live=assertive busy=null] chars=0"
+    ],
+    "busy": 0,
+    "done": 0
+   },
+   {
+    "atMs": 6343,
+    "focus": "chat-input",
+    "composerButtons": [
+     "More",
+     "Selected model: Basic",
+     "Model controls",
+     "Stop"
+    ],
+    "regions": [
+     "div[role=null live=polite busy=null] chars=13",
+     "div[role=log live=polite busy=null] chars=520",
+     "div[role=null live=polite busy=null] chars=0",
+     "div[role=null live=polite busy=null] chars=0",
+     "div#svelte-announcer[role=null live=assertive busy=null] chars=0"
+    ],
+    "busy": 0,
+    "done": 0
+   }
+  ],
+  "midStream": {
+   "live": [
+    {
+     "role": "generic",
+     "name": "",
+     "live": "polite"
+    },
+    {
+     "role": "generic",
+     "name": "",
+     "live": "assertive"
+    },
+    {
+     "role": "generic",
+     "name": "",
+     "live": "polite"
+    },
+    {
+     "role": "log",
+     "name": "",
+     "live": "polite"
+    }
+   ],
+   "stop": [
+    "Stop"
+   ],
+   "outline": [
+    "main",
+    "  tabpanel \"New Chat\"",
+    "    navigation",
+    "    generic [live=polite]",
+    "    region \"Chat Conversation\"",
+    "      heading \"Chat Conversation\" [level=2]",
+    "      log [live=polite]",
+    "        list",
+    "          listitem [level=1]",
+    "            button \"Edit\"",
+    "            button \"Copy\"",
+    "          listitem [level=1]",
+    "            heading \"Basic\" [level=3]",
+    "    form",
+    "      textbox \"Send a Message\"",
+    "      button \"More\" [expanded=false hasPopup=menu]",
+    "      button \"Selected model: Basic\" [expanded=false hasPopup=listbox]",
+    "      button \"Model controls\" [expanded=false hasPopup=menu]",
+    "      button \"Stop\"",
+    "  button \"Split screen\" [pressed=false]",
+    "  tablist \"Tabs\"",
+    "    tab \"New Chat\" [selected=true]",
+    "  button \"New tab\" [expanded=false hasPopup=menu]",
+    "  button \"Temporary Chat\""
+   ]
+  },
+  "live": [
+   {
+    "region": "4:div[role=log live=polite atomic=false relevant=additions]",
+    "additions": 1,
+    "textAdditions": 1,
+    "addedChars": 25,
+    "textChanges": 0,
+    "removals": 0,
+    "inserted": 1,
+    "busyChanges": 0,
+    "firstMs": 8232,
+    "lastMs": 8238,
+    "samples": [
+     "Synthetic accessibility check. Do not use tools. Reply with exactly these parts ",
+     "Basic"
+    ],
+    "spanMs": 6
+   },
+   {
+    "region": "2:div[role=- live=polite atomic=true relevant=-]",
+    "additions": 0,
+    "textAdditions": 0,
+    "addedChars": 0,
+    "textChanges": 2,
+    "removals": 0,
+    "inserted": 0,
+    "busyChanges": 0,
+    "firstMs": 8238,
+    "lastMs": 15787,
+    "samples": [
+     "Generating...",
+     "Response complete"
+    ],
+    "spanMs": 7549
+   },
+   {
+    "region": "5:div[role=log live=polite atomic=false relevant=additions]",
+    "additions": 180,
+    "textAdditions": 126,
+    "addedChars": 2042,
+    "textChanges": 4,
+    "removals": 135,
+    "inserted": 1,
+    "busyChanges": 0,
+    "firstMs": 8661,
+    "lastMs": 15787,
+    "samples": [
+     "Synthetic accessibility check. Do not use tools. Reply with exactly these parts ",
+     "Thinking...",
+     "Thought for 1 seconds",
+     "Synthetic",
+     "Item",
+     "check",
+     "one:",
+     "format"
+    ],
+    "spanMs": 7126
+   },
+   {
+    "region": "6:div[role=- live=polite atomic=- relevant=-]",
+    "additions": 0,
+    "textAdditions": 0,
+    "addedChars": 0,
+    "textChanges": 0,
+    "removals": 0,
+    "inserted": 2,
+    "busyChanges": 0,
+    "firstMs": 14442,
+    "lastMs": 14442,
+    "samples": [],
+    "spanMs": 0
+   }
+  ],
+  "liveTimeline": [
+   "28ms r4 region-inserted  \"Synthetic accessibility check. Do not use tools. Reply with exactly these parts \"",
+   "34ms r4 addition 25 \"Basic\"",
+   "34ms r2 text 13 \"Generating...\"",
+   "457ms r5 region-inserted  \"Synthetic accessibility check. Do not use tools. Reply with exactly these parts \"",
+   "2551ms r5 addition 1 \"\"",
+   "2554ms r5 addition 14 \"Thinking...\"",
+   "3763ms r5 addition 23 \"Thought for 1 seconds\"",
+   "3764ms r5 addition 1 \"\"",
+   "3766ms r5 addition 10 \"Synthetic\"",
+   "3925ms r5 addition 6 \"Item\"",
+   "3925ms r5 addition 6 \"check\"",
+   "4124ms r5 addition 5 \"one:\"",
+   "4124ms r5 addition 7 \"format\"",
+   "4232ms r5 addition 11 \"compliance\"",
+   "4549ms r5 addition 14 \"Item two: no\"",
+   "4706ms r5 addition 5 \"tool\"",
+   "4706ms r5 addition 4 \"use\"",
+   "4873ms r5 addition 10 \"requested\"",
+   "5075ms r5 addition 9 \"| Column\"",
+   "5224ms r5 addition 12 \"|----------\"",
+   "5224ms r5 addition 2 \"A\"",
+   "5224ms r5 addition 2 \"|\"",
+   "5224ms r5 addition 7 \"Column\"",
+   "5224ms r5 addition 2 \"B\"",
+   "5224ms r5 addition 2 \"|\"",
+   "5508ms r5 addition 28 \"Column A Column B Row 1\"",
+   "5699ms r5 addition 6 \"Value\"",
+   "5991ms r5 addition 12 \"Row 2 Value\"",
+   "5991ms r5 addition 2 \"1\"",
+   "6238ms r6 region-inserted  \"\"",
+   "6238ms r5 addition 44 \"python    Collapse  Save Copy   91›print(\"\"",
+   "6238ms r6 region-inserted  \"\"",
+   "6238ms r5 addition 10 \"91›print(\"\"",
+   "6238ms r5 addition 3 \"91›\"",
+   "6238ms r5 addition 7 \"print(\"\"",
+   "6238ms r5 addition 2 \"2\"",
+   "6316ms r5 addition 3 \"91›\"",
+   "6316ms r5 text 10 \"print(\"syn\"",
+   "6330ms r5 text 6 \"print(\"",
+   "6330ms r5 addition 4 \"\"syn\"",
+   "6517ms r5 addition 11 \"Tide pools\"",
+   "6517ms r5 addition 3 \"91›\"",
+   "6517ms r5 text 17 \"\"synthetic check\"\"",
+   "6517ms r5 addition 1 \")\"",
+   "6574ms r5 addition 4 \"are\"",
+   "6574ms r5 addition 7 \"small,\"",
+   "6574ms r5 addition 6 \"rocky\"",
+   "6608ms r5 addition 4 \"bas\"",
+   "6748ms r5 addition 6 \"along\"",
+   "6748ms r5 addition 4 \"the\"",
+   "6748ms r5 addition 6 \"shore\"",
+   "6748ms r5 addition 5 \"that\"",
+   "6748ms r5 addition 5 \"fill\"",
+   "6748ms r5 addition 5 \"with\"",
+   "6748ms r5 addition 9 \"seawater\"",
+   "6748ms r5 addition 3 \"at\"",
+   "6748ms r5 addition 5 \"high\"",
+   "6748ms r5 addition 5 \"tide\"",
+   "6748ms r5 addition 4 \"and\"",
+   "6748ms r5 addition 7 \"become\"",
+   "6748ms r5 addition 9 \"isolated\"",
+   "6748ms r5 addition 5 \"when\"",
+   "6748ms r5 addition 4 \"the\"",
+   "6748ms r5 addition 6 \"water\"",
+   "6748ms r5 text 7 \"basins\"",
+   "6791ms r5 addition 9 \"recedes.\"",
+   "6791ms r5 addition 4 \"The\"",
+   "6791ms r5 addition 10 \"creatures\"",
+   "6791ms r5 addition 7 \"living\"",
+   "6799ms r5 addition 3 \"in\"",
+   "6799ms r5 addition 5 \"them\"",
+   "6799ms r5 addition 5 \"must\"",
+   "6857ms r5 addition 9 \"tolerate\"",
+   "6857ms r5 addition 9 \"dramatic\"",
+   "6857ms r5 addition 7 \"swings\"",
+   "6857ms r5 addition 3 \"in\"",
+   "6857ms r5 addition 13 \"temperature,\"",
+   "6857ms r5 addition 10 \"salinity,\"",
+   "6857ms r5 addition 4 \"and\"",
+   "6932ms r5 addition 7 \"oxygen\""
+  ],
+  "liveEventCount": 326
+ },
+ "request": [
+  {
+   "model": "basic",
+   "chat_id": null,
+   "tool_ids": [],
+   "stream": true
+  }
+ ],
+ "url": "https://chat.bayleaf.dev/c/<chat>",
+ "title": "Synthetic Accessibility Check / BayLeaf (Open WebUI)",
+ "focusAfterAnswer": {
+  "tag": "div",
+  "id": "chat-input",
+  "roleAttr": "textbox",
+  "ariaLabel": "Send a Message",
+  "outline": "none",
+  "inViewport": true,
+  "size": "882x25",
+  "indicator": false,
+  "axRole": "textbox",
+  "axName": "Send a Message"
+ },
+ "tree": {
+  "headings": [
+   {
+    "level": 2,
+    "name": "Chat Conversation"
+   },
+   {
+    "level": 3,
+    "name": "Basic"
+   },
+   {
+    "level": 2,
+    "name": "Synthetic check"
+   }
+  ],
+  "landmarks": [
+   {
+    "role": "navigation",
+    "name": "Chat history"
+   },
+   {
+    "role": "main",
+    "name": ""
+   },
+   {
+    "role": "navigation",
+    "name": ""
+   },
+   {
+    "role": "form",
+    "name": ""
+   },
+   {
+    "role": "region",
+    "name": "Chat Conversation"
+   }
+  ],
+  "live": [
+   {
+    "role": "generic",
+    "name": "",
+    "live": "polite"
+   },
+   {
+    "role": "generic",
+    "name": "",
+    "live": "assertive"
+   },
+   {
+    "role": "generic",
+    "name": "",
+    "live": "polite"
+   },
+   {
+    "role": "log",
+    "name": "",
+    "live": "polite"
+   },
+   {
+    "role": "generic",
+    "name": "",
+    "live": "polite"
+   }
+  ],
+  "dialogs": [],
+  "controls": 30,
+  "unnamed": [],
+  "named": [
+   {
+    "role": "link",
+    "name": "Skip to main content"
+   },
+   {
+    "role": "button",
+    "name": "Open Sidebar"
+   },
+   {
+    "role": "link",
+    "name": "New Chat"
+   },
+   {
+    "role": "button",
+    "name": "Search"
+   },
+   {
+    "role": "button",
+    "name": "User menu",
+    "expanded": false,
+    "hasPopup": "menu"
+   },
+   {
+    "role": "button",
+    "name": "Split screen"
+   },
+   {
+    "role": "tab",
+    "name": "Synthetic Accessibility Check",
+    "selected": true
+   },
+   {
+    "role": "button",
+    "name": "New tab",
+    "expanded": false,
+    "hasPopup": "menu"
+   },
+   {
+    "role": "button",
+    "name": "Chat actions",
+    "expanded": false,
+    "hasPopup": "menu"
+   },
+   {
+    "role": "button",
+    "name": "Status",
+    "expanded": false,
+    "hasPopup": "menu"
+   },
+   {
+    "role": "button",
+    "name": "Selected model: Basic",
+    "expanded": false,
+    "hasPopup": "listbox"
+   },
+   {
+    "role": "button",
+    "name": "Send message",
+    "disabled": true
+   },
+   {
+    "role": "button",
+    "name": "More",
+    "expanded": false,
+    "hasPopup": "menu"
+   },
+   {
+    "role": "button",
+    "name": "Model controls",
+    "expanded": false,
+    "hasPopup": "menu"
+   },
+   {
+    "role": "textbox",
+    "name": "Send a Message"
+   },
+   {
+    "role": "button",
+    "name": "Edit"
+   },
+   {
+    "role": "button",
+    "name": "Copy"
+   },
+   {
+    "role": "button",
+    "name": "Edit"
+   },
+   {
+    "role": "button",
+    "name": "Copy"
+   },
+   {
+    "role": "button",
+    "name": "Info"
+   },
+   {
+    "role": "button",
+    "name": "Fork chat"
+   },
+   {
+    "role": "button",
+    "name": "Continue Response"
+   },
+   {
+    "role": "button",
+    "name": "Thought for 1 seconds",
+    "expanded": false
+   },
+   {
+    "role": "button",
+    "name": "Regenerate",
+    "expanded": false,
+    "hasPopup": "menu"
+   },
+   {
+    "role": "button",
+    "name": "Collapse"
+   },
+   {
+    "role": "button",
+    "name": "Save"
+   },
+   {
+    "role": "button",
+    "name": "Copy"
+   },
+   {
+    "role": "button",
+    "name": "Copy"
+   },
+   {
+    "role": "button",
+    "name": "Export to CSV"
+   },
+   {
+    "role": "textbox",
+    "name": "Code Editor"
+   }
+  ]
+ },
+ "outline": [
+  "main",
+  "  tabpanel \"Synthetic Accessibility Check\"",
+  "    navigation",
+  "    generic [live=polite]",
+  "    region \"Chat Conversation\"",
+  "      heading \"Chat Conversation\" [level=2]",
+  "      log [live=polite]",
+  "        list",
+  "          listitem [level=1]",
+  "            button \"Edit\"",
+  "            button \"Copy\"",
+  "          listitem [level=1]",
+  "            heading \"Basic\" [level=3]",
+  "            button \"Thought for 1 seconds\" [expanded=false]",
+  "            heading \"Synthetic check\" [level=2]",
+  "            list",
+  "              listitem [level=2]",
+  "              listitem [level=2]",
+  "            table",
+  "              rowgroup",
+  "                row",
+  "                  columnheader \"COLUMN A\"",
+  "                  columnheader \"COLUMN B\"",
+  "              row",
+  "                cell \"Row 1\"",
+  "                cell \"Value 1\"",
+  "              row",
+  "                cell \"Row 2\"",
+  "                cell \"Value 2\"",
+  "            button \"Copy\"",
+  "            button \"Export to CSV\"",
+  "            button \"Collapse\"",
+  "            button \"Save\"",
+  "            button \"Copy\"",
+  "            generic [live=polite]",
+  "            textbox \"Code Editor\"",
+  "            button \"Edit\"",
+  "            button \"Copy\"",
+  "            button \"Info\"",
+  "            button \"Fork chat\"",
+  "            button \"Continue Response\"",
+  "            button \"Regenerate\" [expanded=false hasPopup=menu]",
+  "    form",
+  "      textbox \"Send a Message\"",
+  "      button \"More\" [expanded=false hasPopup=menu]",
+  "      button \"Selected model: Basic\" [expanded=false hasPopup=listbox]",
+  "      button \"Model controls\" [expanded=false hasPopup=menu]",
+  "      button \"Send message\" [disabled=true]",
+  "  button \"Split screen\" [pressed=false]",
+  "  tablist \"Tabs\"",
+  "    tab \"Synthetic Accessibility Check\" [selected=true]",
+  "    button \"Chat actions\" [expanded=false hasPopup=menu]",
+  "  button \"New tab\" [expanded=false hasPopup=menu]",
+  "  button \"Status\" [expanded=false hasPopup=menu]"
+ ],
+ "tabTrail": [
+  {
+   "name": "Skip to main content",
+   "role": "link",
+   "indicator": true,
+   "outline": "solid 2px oklch(0.623 0.214 259.815)",
+   "boxShadow": "rgba(0, 0, 0, 0.1) 0px 10px 15px -3px, rgba(0, 0, 0, 0.1) 0px 4px 6px -4px",
+   "inViewport": true,
+   "size": "168x36"
+  },
+  {
+   "name": "Open Sidebar",
+   "role": "button",
+   "id": "sidebar-open-button",
+   "indicator": true,
+   "outline": "solid 2px oklab(0.621578 -0.0375759 -0.209152)",
+   "inViewport": true,
+   "size": "34x34"
+  },
+  {
+   "name": "New Chat",
+   "role": "link",
+   "indicator": true,
+   "outline": "solid 2px oklab(0.621572 -0.0375747 -0.209146)",
+   "inViewport": true,
+   "size": "32x32"
+  },
+  {
+   "name": "Search",
+   "role": "button",
+   "indicator": true,
+   "outline": "solid 2px oklab(0.622621 -0.0377703 -0.210234)",
+   "inViewport": true,
+   "size": "32x32"
+  },
+  {
+   "name": "User menu",
+   "role": "button",
+   "indicator": true,
+   "outline": "solid 2px oklab(0.621583 -0.0375769 -0.209158)",
+   "inViewport": true,
+   "size": "33x34"
+  },
+  {
+   "name": "Edit",
+   "role": "button",
+   "indicator": true,
+   "outline": "solid 2px oklab(0.622412 -0.037644 -0.209531 / 0.9987)",
+   "inViewport": true,
+   "size": "28x28"
+  },
+  {
+   "name": "Copy",
+   "role": "button",
+   "indicator": true,
+   "outline": "solid 2px oklab(0.622361 -0.0376268 -0.209436 / 0.998587)",
+   "inViewport": true,
+   "size": "28x28"
+  },
+  {
+   "name": "Thought for 1 seconds",
+   "role": "button",
+   "indicator": true,
+   "outline": "solid 2px oklab(0.623113 -0.037777 -0.210272)",
+   "inViewport": true,
+   "size": "169x26"
+  },
+  {
+   "name": "Copy",
+   "role": "button",
+   "indicator": true,
+   "outline": "solid 2px oklab(0.621243 -0.0376175 -0.209382)",
+   "inViewport": true,
+   "size": "22x22"
+  },
+  {
+   "name": "Export to CSV",
+   "role": "button",
+   "indicator": true,
+   "outline": "solid 2px oklab(0.621296 -0.0376243 -0.20942)",
+   "inViewport": true,
+   "size": "22x22"
+  },
+  {
+   "name": "Collapse",
+   "role": "button",
+   "indicator": true,
+   "outline": "solid 2px oklch(0.623 0.214 259.815)",
+   "inViewport": true,
+   "size": "83x24"
+  },
+  {
+   "name": "Save",
+   "role": "button",
+   "indicator": true,
+   "outline": "solid 2px oklch(0.623 0.214 259.815)",
+   "inViewport": true,
+   "size": "43x24"
+  },
+  {
+   "name": "Copy",
+   "role": "button",
+   "indicator": true,
+   "outline": "solid 2px oklch(0.623 0.214 259.815)",
+   "inViewport": true,
+   "size": "45x24"
+  },
+  {
+   "name": "Code Editor",
+   "role": "textbox",
+   "indicator": false,
+   "outline": "none",
+   "inViewport": true,
+   "size": "828x28"
+  },
+  {
+   "name": "Edit",
+   "role": "button",
+   "indicator": true,
+   "outline": "solid 2px oklab(0.622847 -0.0377897 -0.210342 / 0.999661)",
+   "inViewport": true,
+   "size": "28x28"
+  },
+  {
+   "name": "Copy",
+   "role": "button",
+   "indicator": true,
+   "outline": "solid 2px oklab(0.622364 -0.0376278 -0.209441 / 0.998594)",
+   "inViewport": true,
+   "size": "28x28"
+  },
+  {
+   "name": "Info",
+   "role": "button",
+   "id": "info-<uuid>",
+   "indicator": true,
+   "outline": "solid 2px oklab(0.622423 -0.0376477 -0.209552 / 0.998725)",
+   "inViewport": true,
+   "size": "28x28"
+  },
+  {
+   "name": "Fork chat",
+   "role": "button",
+   "indicator": true,
+   "outline": "solid 2px oklab(0.622413 -0.0376443 -0.209533 / 0.998703)",
+   "inViewport": true,
+   "size": "28x28"
+  },
+  {
+   "name": "Continue Response",
+   "role": "button",
+   "id": "continue-response-button",
+   "indicator": true,
+   "outline": "solid 2px oklab(0.622849 -0.0377903 -0.210346 / 0.999666)",
+   "inViewport": true,
+   "size": "28x28"
+  },
+  {
+   "name": "Regenerate",
+   "role": "button",
+   "indicator": true,
+   "outline": "solid 2px oklab(0.622848 -0.0377901 -0.210345 / 0.999664)",
+   "inViewport": true,
+   "size": "28x28"
+  },
+  {
+   "name": "Send a Message",
+   "role": "textbox",
+   "id": "chat-input",
+   "indicator": false,
+   "outline": "none",
+   "inViewport": true,
+   "size": "882x25"
+  },
+  {
+   "name": "More",
+   "role": "button",
+   "id": "input-menu-button",
+   "indicator": true,
+   "outline": "solid 2px oklch(0.623 0.214 259.815)",
+   "inViewport": true,
+   "size": "30x30"
+  },
+  {
+   "name": "Selected model: Basic",
+   "role": "button",
+   "id": "model-selector-model-button",
+   "indicator": true,
+   "outline": "solid 2px oklch(0.623 0.214 259.815)",
+   "inViewport": true,
+   "size": "67x28"
+  },
+  {
+   "name": "Model controls",
+   "role": "button",
+   "indicator": true,
+   "outline": "solid 2px oklab(0.623455 -0.0375841 -0.209198)",
+   "inViewport": true,
+   "size": "16x30"
+  },
+  {
+   "name": "Split screen",
+   "role": "button",
+   "indicator": true,
+   "outline": "solid 2px oklch(0.623 0.214 259.815)",
+   "inViewport": true,
+   "size": "28x28"
+  },
+  {
+   "name": "Synthetic Accessibility Check",
+   "role": "tab",
+   "id": "chat-panel-main-chat",
+   "indicator": true,
+   "outline": "solid 2px oklch(0.623 0.214 259.815)",
+   "inViewport": true,
+   "size": "140x28"
+  },
+  {
+   "name": "Chat actions",
+   "role": "button",
+   "id": "chat-context-menu-button",
+   "indicator": true,
+   "outline": "solid 2px oklch(0.623 0.214 259.815)",
+   "inViewport": true,
+   "size": "16x16"
+  },
+  {
+   "name": "New tab",
+   "role": "button",
+   "indicator": true,
+   "outline": "solid 2px oklch(0.623 0.214 259.815)",
+   "inViewport": true,
+   "size": "28x28"
+  },
+  {
+   "name": "Status",
+   "role": "button",
+   "indicator": true,
+   "outline": "solid 2px oklab(0.623493 -0.0375623 -0.209077)",
+   "inViewport": true,
+   "size": "24x24"
+  }
+ ],
+ "tab": {
+  "cycleClosed": true,
+  "stuck": [
+   {
+    "name": "Code Editor",
+    "role": "textbox",
+    "tabConsumed": true,
+    "exit": "Escape then Tab",
+    "describedBy": null,
+    "editable": true
+   }
+  ],
+  "stops": 29,
+  "bodyStops": 0,
+  "withoutIndicator": [
+   "Code Editor",
+   "Send a Message"
+  ],
+  "unnamed": [],
+  "ariaHiddenFocus": [],
+  "offscreen": []
+ },
+ "finalAnswerChars": 1041,
+ "video": "4.1.3-streamed-answer.mp4"
+}
