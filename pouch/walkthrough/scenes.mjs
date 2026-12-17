@@ -73,7 +73,7 @@ export const scenes = [
         alt: 'Usage panel showing about 187 of 200 Sealed requests left today under Campus Pass, with the reset time.',
         caption: 'Campus Pass needs no sign-in; the allowance is shared by the network address, and the reset time is stated.' },
       { id: 'arrive-trust', target: '#trust', maxHeight: 420, stories: ['T1', 'T2', 'T3', 'T4'],
-        alt: 'The top of the trust panel, headed "What can BayLeaf see?": conversations and files stay in this browser, requests are encrypted to a verified enclave, BayLeaf sees who, when, how many bytes and which model, and the bayleaf command asks before sending anything outside the pouch.',
+        alt: 'The top of the trust panel, headed "What can BayLeaf see?": conversations and files stay in this browser, requests are encrypted to a verified enclave, BayLeaf sees who, when, how many bytes and which model, and a line in bold saying the bayleaf command can send data outside the pouch and that Pouch asks every time (the text goes on below the crop).',
         caption: 'What BayLeaf can and cannot see, stated in the page itself.' },
       { id: 'arrive-check', target: '#trust p:has(#build-id)', stories: ['T3'],
         alt: 'The "Check this page" part of the trust panel: the build label (a stand-in here; on a real build, a commit and its date), a note that a page cannot vouch for itself, and a gh attestation verify command that asks the public record whether the release workflow built a saved copy.',

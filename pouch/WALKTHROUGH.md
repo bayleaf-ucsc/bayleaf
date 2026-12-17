@@ -54,7 +54,7 @@ and shows how to check a saved copy against the public record of releases
 recipe, and what a failed check means (T3, revised).
 
 <!-- wt:shot arrive-trust -->
-<img src="walkthrough/images/arrive-trust.png" alt="The top of the trust panel, headed &quot;What can BayLeaf see?&quot;: conversations and files stay in this browser, requests are encrypted to a verified enclave, BayLeaf sees who, when, how many bytes and which model, and the bayleaf command asks before sending anything outside the pouch." width="383"><br>
+<img src="walkthrough/images/arrive-trust.png" alt="The top of the trust panel, headed &quot;What can BayLeaf see?&quot;: conversations and files stay in this browser, requests are encrypted to a verified enclave, BayLeaf sees who, when, how many bytes and which model, and a line in bold saying the bayleaf command can send data outside the pouch and that Pouch asks every time (the text goes on below the crop)." width="383"><br>
 <sub><b>T1</b> ok · <b>T2</b> ok · <b>T3</b> ok · <b>T4</b> ok. What BayLeaf can and cannot see, stated in the page itself.</sub>
 <!-- /wt -->
 
