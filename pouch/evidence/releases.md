@@ -130,3 +130,162 @@ plan), no tags or releases in the repository.
   recommends exactly that order for immutable releases.
 - To undo: `gh api -X DELETE repos/bayleaf-ucsc/bayleaf/rulesets/29839202` and
   `gh api -X DELETE repos/bayleaf-ucsc/bayleaf/immutable-releases`.
+
+## 2026-12-17: release `pouch-v1`, the first tag, attestation, release and deploy (#138)
+
+Everything here was run once, on the day, by an agent with Adam's authorization, on
+the MacBook Pro M3 Max (macOS, Node 26.15.0, `gh` 2.107.0, `cosign` 3.1.6, Wrangler
+4.91.0). Times are UTC.
+
+**The commit.** `6a6166b70b3f0ecdaadbb81e7f56bf153535a726`, `main`'s head: the ritual
+says to tag `main`. It is #216 (Rooms; `rooms/` and `api/` only) on top of #214's
+squash `2bdc653`. The squash changed nothing: `git rev-parse <commit>:pouch` gives tree
+`e55fb1682f7e22565fa5110599eb42f799605bf7` for #214's reviewed head `6301421`, for
+`2bdc653` and for `6a6166b`, and `.github/workflows` is tree
+`7feeaff1347da055e1db929860d562fb8b525f69` in all three.
+
+**Settings, before tagging.** Ruleset 29839202: `enforcement: active`,
+`current_user_can_bypass: always`. Immutable releases: `true`. No `pouch-v` tag and no
+release existed.
+
+**The tag.** Annotated tag `pouch-v1` (tag object `7bacbdaaa8c6bc915e9924e06701854be35d079f`),
+pushed 20:17. The ruleset let the admin through and said so:
+
+```text
+remote: Bypassed rule violations for refs/tags/pouch-v1:
+remote: - Cannot create ref due to creations being restricted.
+ * [new tag]         pouch-v1 -> pouch-v1
+```
+
+**The run.** [50148201658](https://github.com/bayleaf-ucsc/bayleaf/actions/runs/50148201658),
+attempt 1, event `push`, 20:17:30 to 20:24:23, no rerun.
+
+| Job | Result | Started | Finished | Runner |
+|---|---|---|---|---|
+| Build (ubuntu-latest) | success | 20:17:34 | 20:18:41 | `ubuntu-26.04` 20261129.15.1, x64, Node 26.13.1 |
+| Build (macos-latest) | success | 20:22:34 | 20:23:40 | `macos-26-arm64` 20261215.0569.1, arm64, Node 26.15.0 |
+| Compare the two builds | success | 20:23:43 | 20:23:51 | `ubuntu-26.04` |
+| Attest and publish the release record | success | 20:24:10 | 20:24:23 | `ubuntu-26.04` 20261214.36.1 |
+
+The macOS build waited five minutes for a runner and then ran in 66 seconds: the same
+capacity shortage as run 50126821572, short of the 15-minute cancellation. `Compare`
+passed the tag-form and `git merge-base --is-ancestor` step and printed:
+
+```text
+Same bytes.
+  build 6a6166b70b3f 2026-12-17; 43 files, 151 MiB
+  pouch.html sha256 8dd74d25bba86e9ff0013be9925495fa7247d4d6cdcb2167e21711ba826d754e
+  SHA256SUMS sha256 a5408c03416d810fc8b5b64573faad227e5dbb5e42777a518ba7b2842c37f62a
+```
+
+The `release` job listed `44 subjects.sha256`, `actions/attest` accepted them
+(attestation <https://github.com/bayleaf-ucsc/bayleaf/attestations/83080154>), and
+`gh release create --verify-tag` succeeded with the default token under the tag
+ruleset and with immutable releases on.
+
+**The laptop built the same bytes before the record existed.** In a clean checkout of
+`6a6166b`, `npm ci && node build.mjs` finished while the macOS job was still queued:
+label `6a6166b70b3f 2026-12-17`, 43 files, and the two hashes above. So three machines
+(Linux x64, hosted macOS arm64, the operator's macOS arm64) and two Node 26 patch
+releases agree on a tagged commit.
+
+**The record.**
+
+- Rekor: log index `4452755544`, entry UUID
+  `3f28651b144fe93c59ef31aa11ee2931a691a3617f9d819ec4f3edd28d4f391699469a65030f484a`,
+  integrated time `1797539055` (2026-12-17T20:24:15Z).
+- Certificate, as `gh attestation verify --format json` reports it: Subject Alternative
+  Name `https://github.com/bayleaf-ucsc/bayleaf/.github/workflows/pouch-release.yml@refs/tags/pouch-v1`
+  (exactly the form `IDENTITY` in `release.mjs` expects), issuer
+  `https://token.actions.githubusercontent.com`, `sourceRepositoryRef`
+  `refs/tags/pouch-v1`, `sourceRepositoryDigest` the commit above, `runnerEnvironment`
+  `github-hosted`, `runInvocationURI` `.../actions/runs/50148201658/attempts/1`.
+  Statement: 44 subjects, predicate type `https://slsa.dev/provenance/v1`.
+- GitHub release <https://github.com/bayleaf-ucsc/bayleaf/releases/tag/pouch-v1>,
+  title "Pouch v1", author `github-actions[bot]`, published 20:24:21, `immutable: true`,
+  not a draft. Assets: `pouch.html` (`8dd74d25...`), `SHA256SUMS` (`a5408c03...`),
+  `pouch-v1.sigstore.json` (SHA-256
+  `3edd2187e9e2dc428934495a92613194fe29ebf294f8ef924c995924c839f48e`, media type
+  `application/vnd.dev.sigstore.bundle.v0.3+json`). The notes rendered as intended:
+  commit, both hashes, the attestation link, a fenced `gh attestation verify` command.
+  `gh release verify pouch-v1`: "Release pouch-v1 verified!" with the three asset digests.
+- One thing the notes get wrong by omission: their command pins the tag's identity but
+  not `--deny-self-hosted-runners`, and does not say that a release also needs its
+  commit on `main`. The notes of an immutable release were left as published; the
+  workflow's notes template was corrected for later releases in the same change that
+  recorded this run.
+
+**Check before deploying.** `node release.mjs attested dist/SHA256SUMS --tag pouch-v1`,
+exit 0:
+
+```text
+Attested: dist/SHA256SUMS was built by .github/workflows/pouch-release.yml at a release tag.
+  release pouch-v1, commit 6a6166b70b3f0ecdaadbb81e7f56bf153535a726 (in main's history)
+  workflow run https://github.com/bayleaf-ucsc/bayleaf/actions/runs/50148201658/attempts/1
+  logged 2026-12-17T12:24:15-08:00 (https://rekor.sigstore.dev), Rekor log index 4452755544
+```
+
+**Deploy.** `node deploy.mjs --check` exit 0 ("Release pouch-v1 (commit ...)", both
+gateway catalogs approved, "Checked and staged 43 files"). `node deploy.mjs`, without
+`--unreleased`, exit 0:
+
+```text
+Release pouch-v1: SHA256 8dd74d25bba86e9ff0013be9925495fa7247d4d6cdcb2167e21711ba826d754e; 43 files, 151 MiB
+Found 2 new or modified static assets to upload. (+ /SHA256SUMS, + /pouch.html)
+Current Version ID: 63cf098b-152b-48a1-860e-c48f8e81a241
+Verified HTTPS /: 200, exact bytes, no cookies, NEL disabled
+Served bytes differ: /pouch.html; retrying in 15 s (attempt 1)
+Verified HTTPS /pouch.html: 200, exact bytes, no cookies, NEL disabled
+Verified HTTPS /SHA256SUMS: 200, exact bytes, no cookies, NEL disabled
+Verified 7 app shell files: exact bytes, cache policy
+Verified 35 runtime parts: immutable and byte-exact
+```
+
+The one retry is Cloudflare's propagation: `/` had the new bytes, `/pouch.html` did
+15 seconds later.
+
+**From outside, on the live site.** `node release.mjs live --tag pouch-v1`, exit 0:
+
+```text
+https://pouch.bayleaf.dev serves exactly what its SHA256SUMS lists (to this computer, now).
+  build 6a6166b70b3f 2026-12-17; 43 files, 151 MiB
+  pouch.html sha256 8dd74d25bba86e9ff0013be9925495fa7247d4d6cdcb2167e21711ba826d754e
+  SHA256SUMS sha256 a5408c03416d810fc8b5b64573faad227e5dbb5e42777a518ba7b2842c37f62a
+It is a recorded release.
+  release pouch-v1, commit 6a6166b70b3f0ecdaadbb81e7f56bf153535a726 (in main's history)
+  workflow run https://github.com/bayleaf-ucsc/bayleaf/actions/runs/50148201658/attempts/1
+  logged 2026-12-17T12:24:15-08:00 (https://rekor.sigstore.dev), Rekor log index 4452755544
+```
+
+The same check from GitHub's network: `Pouch live check` by manual dispatch on `main`,
+run [50150222837](https://github.com/bayleaf-ucsc/bayleaf/actions/runs/50150222837),
+success, "It is a recorded release. release pouch-v1 ... Rekor log index 4452755544".
+
+**Each independent route, once, on `curl -O https://pouch.bayleaf.dev/pouch.html`**
+(SHA-256 `8dd74d25...`), with the commands of RELEASES.md "Verify a copy" as written:
+
+- GitHub CLI: the first command printed `6a6166b70b3f0ecdaadbb81e7f56bf153535a726`;
+  the compare call printed `identical` (the tag was `main`'s head; `ahead` is the
+  answer once `main` has moved).
+- cosign, with the bundle downloaded from the release and the ancestry line run in a
+  local clone first (`git merge-base --is-ancestor`: on `main`): `Verified OK`, exit 0,
+  with `--certificate-identity ...@refs/tags/pouch-v1` and
+  `--certificate-github-workflow-sha 6a6166b7...`.
+- Rekor index lookup by the file's SHA-256: `["3f28651b...30f484a"]`, one entry, and
+  `GET /api/v1/log/entries?logIndex=4452755544` returns that UUID.
+
+**In a browser.** OpenChamber's browser, a fresh profile, off campus: the page loaded,
+the shield read "BayLeaf Sealed: enclave verified", and the trust panel showed "Build
+6a6166b70b3f 2026-12-17", the `gh attestation verify` recipe with the wording about
+`main`, unreleased previews and unknown results, "Offline copy sha256 8dd74d25bba8",
+"Published sha256 8dd74d25bba8" and "sw.js matches this build (08fa9cb07bf3)". The
+snapshot listed no page errors. No message was sent.
+
+**What differed from what RELEASES.md predicted.** Nothing in the mechanism. Noted
+above: the five-minute macOS queue, the single propagation retry in `deploy.mjs`,
+`identical` instead of `ahead`, and the thinner command in the release notes. Also
+found while refreshing the walkthrough: the `arrive-trust` screenshot was not stale in
+its pixels (its crop ends before "Check this page"), its alt text claimed a recipe the
+image never showed; a second shot, `arrive-check`, now shows that part.
+
+Still unobserved: RELEASES.md "Not yet observed".

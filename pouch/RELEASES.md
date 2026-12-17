@@ -12,12 +12,15 @@ builds), and the politics of who has to be believed.
 
 ## Status
 
-The mechanism below is built and checked locally. **No release has been published
-yet.** `pouch.bayleaf.dev` serves an unreleased preview (build `59ec59d`, deployed
-before this work), so every claim on this page about releases describes what will be
-true from the first release on, and the release check fails for the live site today.
-"First release" below is the runbook; "Verified only after the first real run" lists
-what no local test could show. Whoever publishes the first release edits this section.
+**`pouch.bayleaf.dev` serves release `pouch-v1`**, published and deployed 2026-12-17:
+commit `6a6166b70b3f0ecdaadbb81e7f56bf153535a726` on `main`, Rekor log index
+`4452755544`, [GitHub release](https://github.com/bayleaf-ucsc/bayleaf/releases/tag/pouch-v1).
+The current artifact is always the top entry of [DEPLOYMENT.md](DEPLOYMENT.md)
+"Current artifact"; do not take this paragraph's word for what is served today, ask the
+record (`node release.mjs live`, or the daily `Pouch live check` workflow). The run that
+made the first release, with its output, is in [evidence/releases.md](evidence/releases.md).
+"Not yet observed" below lists the parts of the mechanism that have still only been
+reasoned about.
 
 ## The claim, exactly
 
@@ -276,7 +279,7 @@ Three ways it can happen, and what each party sees:
 
 From outside these look the same, on purpose: `node release.mjs live` exits with
 status 3 and says the build matches no release, the scheduled check
-(`pouch-live.yml`, once enabled) fails, and the checks in "Verify a copy" find no
+(`pouch-live.yml`, daily) fails, and the checks in "Verify a copy" find no
 attestation that fits. The page cannot report this about itself (a page that lied
 about its bytes would lie about its status), so the trust panel does not claim to be a
 release. It states the build label, gives a command, and says what a completed check
@@ -505,79 +508,36 @@ is a repository setting, on for this repository ("Repository settings").
 
 ## First release
 
-Nothing below has been run. Each step is public and permanent in some way, so it is
-Adam's to do.
+`pouch-v1`, 2026-12-17, by the ritual above with nothing special: the tag was pushed by
+a repository admin through the ruleset's bypass, run `50148201658` built on both
+systems, compared, attested and published the GitHub release, and the operator's
+laptop build of the same commit was the recorded bytes and was deployed through
+`deploy.mjs`'s gate. Every route in "Verify a copy" was then run once on a file
+downloaded from the live site. Output and identifiers:
+[evidence/releases.md](evidence/releases.md).
 
-1. Review this branch, push it and open the pull request. The pull request runs
-   `Pouch release` (Build on Linux, Build on macOS, Compare). **This is the first
-   cross-operating-system evidence**: if Compare fails, the two builds differ and
-   that must be fixed before any tag. If the macOS build is never picked up by a
-   runner (see the ritual, step 3), `Compare` is skipped, which is no evidence either
-   way: rerun with `gh run rerun <run-id> --failed`.
+## Not yet observed
 
-   ```bash
-   git push -u origin openchamber/pouch-sigstore-releases
-   gh pr create --fill
-   gh pr checks --watch
-   ```
+The first release exercised the success path. These have still only been reasoned
+about or tested against stand-ins; move each to the evidence file when it is seen.
 
-2. Done 2026-12-17: the tag ruleset and immutable releases ("Repository settings"
-   below). Confirm they are still as recorded before tagging:
-
-   ```bash
-   gh api repos/bayleaf-ucsc/bayleaf/rulesets/29839202 --jq '{enforcement, current_user_can_bypass}'
-   gh api repos/bayleaf-ucsc/bayleaf/immutable-releases --jq .enabled
-   ```
-
-3. Merge. Then tag `main` and push the tag (the ritual, step 2, with `pouch-v1`).
-   The first Rekor entry and GitHub release are created by the workflow.
-4. Check the record before deploying:
-
-   ```bash
-   gh release view pouch-v1
-   cd pouch && npm ci && node build.mjs
-   node release.mjs attested dist/SHA256SUMS --tag pouch-v1
-   ```
-
-5. Deploy (ritual, step 4), then `node release.mjs live --tag pouch-v1`.
-6. Run the cosign command from "Verify a copy" once, on a saved `pouch.html`, and the
-   Rekor lookup.
-7. Enable the schedule in `.github/workflows/pouch-live.yml`; update "Status" above,
-   the README's preview paragraph and DEPLOYMENT.md's first paragraph to say that the
-   live site is release `pouch-v1`; record the run in `evidence/releases.md` and close #138.
-
-## Verified only after the first real run
-
-Local checks cannot show these. Each is expected to work; none has been observed.
-
-- The two hosted runners (Linux x64, macOS arm64) produce the same bytes as each
-  other and as the operator's laptop: **shown** by the pull request's `Compare` job
-  ([evidence/releases.md](evidence/releases.md)), on a pull-request merge commit. Not
-  yet seen on a tag.
-- `actions/attest` accepts `subjects.sha256` (44 subjects) and returns a bundle path;
-  the job's permissions are sufficient; `gh release create --verify-tag` succeeds with
-  the default token.
-- The certificate's Subject Alternative Name has exactly the form `IDENTITY` in
-  `release.mjs` expects. (It was checked against a real attestation from another
-  repository, where the form is `https://github.com/<owner>/<repo>/<workflow path>@<ref>`.)
-- `release.mjs attested` and `live` succeed on a real Pouch release (their success path
-  was exercised only against another repository's attestation, with the constants
-  patched in a scratch copy), and `deploy.mjs` accepts an attested build.
-- The tag-on-`main` check, both in the workflow (`git merge-base --is-ancestor`) and in
-  `release.mjs` (GitHub's compare API).
-- The cosign command against Pouch's own bundle (its flags, including
-  `--certificate-github-workflow-sha`, were checked against another repository's
-  attestation), and the Rekor index lookup for Pouch's hashes.
-- The note `release.mjs` prints when an attestation exists without its GitHub release
-  (seen only against another repository), and a rerun of the `release` job.
-- The release notes render as intended, and the scheduled live check passes from a
-  GitHub runner.
-- That the tag ruleset lets an admin push `pouch-v1` and does not stop the workflow's
-  `gh release create` (reasoned from what each does; the API reports
-  `current_user_can_bypass: always` for the operator), and that the draft-then-publish
-  sequence works with immutable releases on (read from the GitHub CLI's source and
-  GitHub's documentation, not run). If release creation is refused, the attestation
-  already exists: fix the setting and rerun the job.
+- **A refusal by the tag-on-`main` check**, in the workflow (`git merge-base
+  --is-ancestor`) and in `release.mjs` (GitHub's compare API), for a real `pouch-v`
+  tag on a commit off `main`. Both accepted `pouch-v1`. The compare API answered
+  `identical` because the tag was `main`'s head that day; `ahead`, the usual answer
+  once `main` moves on, is expected from the first later check.
+- **The note `release.mjs` prints when an attestation exists without its GitHub
+  release**, and a rerun of the `release` job (seen only against another repository's
+  attestation). The first release needed no rerun.
+- **The ruleset refusing someone who is not an admin.** The admin bypass was seen;
+  the repository has no other collaborator to refuse.
+- **The scheduled trigger of `pouch-live.yml`.** The same job passed from a GitHub
+  runner by manual dispatch; the first scheduled run follows the change that enabled it.
+- **A second release**: that `deploy.mjs` and `live --tag` tell `pouch-v2` from
+  `pouch-v1`, and a rollback to an earlier release without `--unreleased`.
+- **Immutable releases refusing a change.** `gh release view` reports `immutable: true`
+  and `gh release verify pouch-v1` passes; nobody tried to alter the release or move
+  the tag, and nobody should on a real one.
 
 ## Follow-ups
 

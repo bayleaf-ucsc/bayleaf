@@ -9,10 +9,11 @@ name: Pouch live check
 
 on:
   workflow_dispatch:
-  # Enable once the first release is deployed (pouch/RELEASES.md "First release");
-  # before that this check fails every day by design.
-  # schedule:
-  #   - cron: "23 7 * * *"
+  # Daily since the first release (pouch-v1, 2026-12-17). A failure means the site
+  # serves a build that matches no release, or the check could not complete: read the
+  # log to tell which (pouch/RELEASES.md "When the served build matches no release").
+  schedule:
+    - cron: "23 7 * * *"
 
 permissions:
   contents: read

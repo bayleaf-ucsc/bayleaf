@@ -9,10 +9,11 @@ provider Pouch talks to sits under one of them (BayLeaf Sealed under BayLeaf,
 Transformers.js under the browser, Localhost under your machine), and
 Pouch puts BayLeaf in a privileged position on purpose. Terms: [LANGUAGE.md](LANGUAGE.md).
 
-**Experimental live preview:** <https://pouch.bayleaf.dev/>. The build is reproducible
-and releases are recorded in public with Sigstore ([RELEASES.md](RELEASES.md), issue #138),
-but no release has been published yet: the live site is an unreleased preview built from
-`main`. See [deployment status, verification and rollback](DEPLOYMENT.md).
+**Experimental, and live:** <https://pouch.bayleaf.dev/>. The build is reproducible
+and releases are recorded in public with Sigstore ([RELEASES.md](RELEASES.md), issue #138).
+The live site has served a recorded release since `pouch-v1` (2026-12-17); whether it
+does right now is a question for the record, not for this file. See
+[deployment status, verification and rollback](DEPLOYMENT.md).
 
 The name comes from the diplomatic pouch, which a host state carries but may not open
 (Vienna Convention on Diplomatic Relations, art. 27). Here BayLeaf, and through it the
@@ -957,9 +958,10 @@ checked) and a comparison with Tinfoil.
 
 Pouch releases therefore do not follow the repo's usual "deploy first, commit later"
 practice: commit, tag, attest, then deploy, and `deploy.mjs` refuses a build the record
-does not cover unless told `--unreleased`. No release has been published yet, so the
-current live preview is such an exception: its checksum file identifies the bytes
-served, but a checksum on the same host is not independent evidence.
+does not cover unless told `--unreleased`. The first release, `pouch-v1`, was deployed
+that way on 2026-12-17. The site's own checksum file still only identifies the bytes
+served: a checksum on the same host is not independent evidence, and the release
+record is evidence only for a copy someone checks against it.
 
 ## What the page enforces
 
