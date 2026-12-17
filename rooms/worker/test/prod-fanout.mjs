@@ -150,19 +150,19 @@ try {
       // stay bounded is the age of a delivered state and the gap between a peer's refreshes.
       // Loss is checked apart from that: every sender numbers its states, and after the
       // storm each sampled socket must hold every other sender's last one.
-      const SAMPLE = Math.min(10, full.filter((c) => c.ready).length), SECONDS = 10, presLat = [], gaps = [], last = new Map(), N = Number(process.env.PRES_SOCKETS ?? FILL), EVERY = Number(process.env.PRES_MS ?? 200);
+      const live = full.filter((c) => c.ready && c.ws.readyState === 1), SAMPLE = Math.min(10, live.length), SECONDS = 10, presLat = [], gaps = [], last = new Map(), N = Number(process.env.PRES_SOCKETS ?? FILL), EVERY = Number(process.env.PRES_MS ?? 200);
       const pad = "x".repeat(Number(process.env.PRES_BYTES ?? 0));
       let changes = 0;
       const sentN = [], got = Array.from({ length: SAMPLE }, () => new Map());   // sender → last number sent; per sampled socket, sender → last number held
       for (const c of full) c.frames = 0, c.errors = {};
-      full.slice(0, SAMPLE).forEach((c, i) => c.ws.addEventListener("message", (m) => {
+      // Sampled sockets and senders are both the head of `live`, so index r is the same socket in each.
+      live.slice(0, SAMPLE).forEach((c, i) => c.ws.addEventListener("message", (m) => {
         const now = Date.now();
         for (const p of changed(JSON.parse(m.data))) {
           if (!p.state?.t) continue;
           changes++; presLat.push(now - p.state.t); got[i].set(p.state.x, p.state.n);
           const k = `${i} ${p.conn}`; if (last.has(k)) gaps.push(now - last.get(k)); last.set(k, now);
         } }));
-      const live = full.filter((c) => c.ready && c.ws.readyState === 1);
       const senders = live.slice(0, N);
       t = Date.now();
       const timers = senders.map((c, i) => setInterval(() => c.ws.readyState === 1 && c.ws.send(JSON.stringify({ type: "presence",
