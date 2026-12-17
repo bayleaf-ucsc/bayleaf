@@ -1,6 +1,9 @@
 // Deploy a prebuilt artifact, never a moving source tree. No credentials enter assets.
-// node build.mjs && node deploy.mjs [--check] [path/to/dist]
+// node build.mjs && node deploy.mjs [--check] [--unreleased] [path/to/dist]
 // --check stops after verifying and staging: nothing is published.
+// A deploy is tied to a release: without --unreleased, the artifact must be one the
+// release workflow attested at a pouch-v tag (release.mjs, RELEASES.md). --unreleased
+// publishes a preview that matches no release, which anyone can see from outside.
 // The artifact is exactly the files SHA256SUMS lists: pouch.html, the app shell
 // (sw.js, manifest, icons), and the tool runtimes under dist/runtime/<group>/
 // (manifest and content-hash parts, build-runtime.mjs). Model weights are not
@@ -13,9 +16,11 @@ import { homedir, tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { headersFile, viewerCsp } from './headers.mjs';
+import { attested } from './release.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const check = process.argv.includes('--check');
+const unreleased = process.argv.includes('--unreleased');
 const source = resolve(process.argv.slice(2).find((a) => !a.startsWith('--')) || join(root, 'dist'));
 const html = readFileSync(join(source, 'pouch.html'));
 const hash = createHash('sha256').update(html).digest('hex');
@@ -76,6 +81,30 @@ const expected = scripts.map(([, body]) => `'sha256-${createHash('sha256').updat
 if (!scripts.length || csp.match(/script-src ([^;]+)/)?.[1] !== expected.join(' ') + " 'wasm-unsafe-eval'")
   throw new Error('Script hash policy does not match scripts');
 
+// The public record (Sigstore, through gh): is this exact SHA256SUMS, and so every
+// file it lists, a build the release workflow made at a pouch-v tag on main? The
+// question is asked about the manifest already in memory (a private copy), the same
+// bytes that are staged and uploaded below, not about whatever dist/ holds by then.
+// A lookup that cannot complete stops a release deploy; --unreleased accepts "unknown".
+let release;
+{
+  const asked = mkdtempSync(join(tmpdir(), 'pouch-attested-'));
+  try {
+    writeFileSync(join(asked, 'SHA256SUMS'), manifest);
+    release = attested(join(asked, 'SHA256SUMS'));
+  } catch (e) {
+    if (!unreleased) throw e;
+    release = { ok: false, why: `release status unknown (${e.message})` };
+  } finally { rmSync(asked, { recursive: true, force: true }); }
+}
+console.log(release.ok ? `Release ${release.release} (commit ${release.commit}; logged ${release.logged})`
+  : `Not a release: ${release.why}`);
+if (!release.ok && !unreleased) {
+  const how = 'Tag the commit, let the release workflow attest it, and build that tag (RELEASES.md "The publication ritual"); or pass --unreleased to publish a preview that matches no release.';
+  if (!check) throw new Error(`Refusing to deploy an artifact that matches no release. ${how}`);
+  console.log(`A deploy of this artifact would be refused. ${how}`);
+}
+
 // Immutable local record for rollback and repeatable deploys of these exact bytes.
 const snapshot = check ? mkdtempSync(join(tmpdir(), 'pouch-check-')) : join(root, '.deploy', hash);
 mkdirSync(snapshot, { recursive: true });
@@ -93,6 +122,9 @@ mkdirSync(join(staging, 'assets'));
 writeFileSync(join(staging, 'assets/pouch.html'), html);
 writeFileSync(join(staging, 'assets/SHA256SUMS'), manifest);
 for (const f of [...shellFiles, ...modelFiles]) { mkdirSync(dirname(join(staging, 'assets', f.path)), { recursive: true }); copyFileSync(join(source, f.path), join(staging, 'assets', f.path)); }
+// The files were hashed when read above and copied from disk again just now: hash the
+// staged copies, so what is uploaded is exactly what was checked and asked about.
+for (const f of files) if (createHash('sha256').update(readFileSync(join(staging, 'assets', f.path))).digest('hex') !== f.sha) throw new Error(`${f.path} changed on disk during staging`);
 writeFileSync(join(staging, 'assets/_redirects'), '/ /pouch.html 200\n');
 // Headers per path (headers.mjs): the page's CSP everywhere but /viewer.html,
 // which carries the report viewer's own network-less policy.
@@ -133,7 +165,7 @@ delete env.CLOUDFLARE_API_TOKEN;
 execFileSync('cf', ['pages', 'projects', 'list', '--profile', 'ucsc'], { env, stdio: 'ignore' });
 const auth = JSON.parse(readFileSync(join(homedir(), 'Library/Preferences/cloudflare/config/ucsc.json'), 'utf8'));
 env.CLOUDFLARE_API_TOKEN = auth.oauth_token;
-console.log(`Experimental static deployment: SHA256 ${hash}; ${files.length} files, ${(files.reduce((n, f) => n + f.size, 0) / 2 ** 20).toFixed(0)} MiB`);
+console.log(`${release.ok ? `Release ${release.release}` : 'Unreleased preview'}: SHA256 ${hash}; ${files.length} files, ${(files.reduce((n, f) => n + f.size, 0) / 2 ** 20).toFixed(0)} MiB`);
 console.log(`Rollback artifact: ${snapshot}`);
 execFileSync('wrangler', ['deploy', '--config', join(staging, 'wrangler.json')], { cwd: staging, env, stdio: 'inherit' });
 // Right after a deploy the edge can serve the previous release, or a wrong model

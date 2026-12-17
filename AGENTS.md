@@ -118,6 +118,7 @@ bayleaf/
 │   ├── llms.txt          # Agent-facing gloss of surfaces; defers to api.bayleaf.dev/llms.txt
 │   └── images/           # og-card.png + the script that generates it
 ├── inbox/                # BayLeaf Inboxes Worker (#97; authenticated campus owners)
+├── pouch/                # BayLeaf Pouch: single-file browser agent on Sealed (has its own AGENTS.md)
 ├── rooms/                # BayLeaf Rooms Worker (#159; shared state for static apps)
 ├── sandbox/              # Public BayLeaf Sandboxes home → https://sandbox.bayleaf.dev
 ├── telemetry/            # Live first-party collector/D1; private data, public status (#112)
@@ -312,6 +313,10 @@ prod before recording them in git. The Pages workflow deploys committed source
 changes on push and refreshes public-data snapshots on a schedule or manual
 dispatch; use the generated local preview above to inspect source changes before
 committing.
+
+**Exception: Pouch releases.** `pouch/` is published in the opposite order: commit,
+tag, attest, then deploy (`pouch/RELEASES.md`). Its tags and Sigstore attestations
+are public and permanent.
 
 **Do not commit or push unless explicitly asked.** Deploying to a live service
 is non-destructive and reversible; pushing to `main` is immediate and public.

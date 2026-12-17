@@ -1,9 +1,10 @@
 # Experimental static deployment
 
-Live at **https://pouch.bayleaf.dev/**, also **/pouch.html**. This is an experimental
-deployment built from `main`, not a tagged reproducible release or a transparency log
-(issue #138). A checksum served by the same operator identifies bytes but is not
-independent evidence of their provenance.
+Live at **https://pouch.bayleaf.dev/**, also **/pouch.html**. Releases are tags
+(`pouch-v<N>`) recorded with Sigstore, and a deploy is tied to one: [RELEASES.md](RELEASES.md)
+has the ritual and what the record proves. No release has been published yet, so the
+artifact below is an unreleased preview built from `main`. A checksum served by the
+same operator identifies bytes but is not independent evidence of their provenance.
 
 ## Architecture and privacy
 
@@ -349,14 +350,24 @@ cache headers. README "Install and the offline copy" has the policy.
 ## Deploy and verify
 
 Use the approved `cf` profile `ucsc` and installed Wrangler (qualified with 4.91.0).
-From `pouch/`, after concurrent source editing has stopped:
+Deploy a release: the commit is on `main`, tagged `pouch-v<N>`, and the release workflow
+has attested it (RELEASES.md "The publication ritual"). From `pouch/`, in a clean
+checkout of the tag's commit:
 
 ```bash
 npm ci
 node build.mjs
-node deploy.mjs --check       # verify and stage only
+node release.mjs attested dist/SHA256SUMS --tag pouch-v<N>   # this build is the recorded one
+node deploy.mjs --check       # verify and stage only; says which release this is
 node deploy.mjs
+node release.mjs live --tag pouch-v<N>   # afterwards, from outside
 ```
+
+`deploy.mjs` asks the public record (through `gh`) whether the artifact's `SHA256SUMS`
+was attested by the release workflow at a `pouch-v` tag on `main`, and refuses to publish
+one that was not. `node deploy.mjs --unreleased` publishes a preview that matches no
+release; record it as such below, with the reason (RELEASES.md "When the served build
+matches no release").
 
 `deploy.mjs` never builds implicitly. It checks the prebuilt manifest and inline
 script hashes, records `.deploy/<sha256>/`, stages only approved assets in an isolated
@@ -366,15 +377,16 @@ headers afterward. Wrangler CLI metrics are disabled. No token is written to the
 upload or printed. `.deploy/` is ignored and contains rollback artifacts, not secrets.
 This deploy command publishes and must only be run when publishing is authorized.
 
-Independent verification of the canonical download:
+Checking a download against the site's own checksums shows only that the download is
+what the operator serves:
 
 ```bash
-curl --fail --output pouch.html https://pouch.bayleaf.dev/pouch.html
-curl --fail --output SHA256SUMS https://pouch.bayleaf.dev/SHA256SUMS
-shasum -a 256 -c SHA256SUMS
+node release.mjs served       # every served file against the served SHA256SUMS
 ```
 
-Run downloads in a scratch directory, not over source `pouch.html`. Recheck browser
+Whether it is a release is a separate question, answered by the public record:
+`node release.mjs live`, or the `gh` and `cosign` commands in RELEASES.md "Verify a
+copy". Run downloads in a scratch directory, not over source `pouch.html`. Recheck browser
 boot/attestation and no injected scripts after any host or build change.
 
 ## Rollback
@@ -389,6 +401,8 @@ cp -R dist/runtime .deploy/<html-sha256>/   # from a build at that commit
 node deploy.mjs .deploy/<html-sha256>
 ```
 
+Add `--unreleased` when the artifact predates the first release or was itself an
+unreleased preview; an earlier release's attestation still verifies, so it needs no flag.
 This creates a new deployment using preserved bytes and current deployment policy;
 it does not rewrite git history. Earlier HTML hashes and Cloudflare version IDs are in
 this file's git history; the Cloudflare dashboard can also roll back by version ID.
@@ -396,8 +410,8 @@ Removing this public surface/domain is a separate operator decision, not automat
 
 ## Deferred
 
-Public tagged reproducible-release transparency, independent hash distribution and
-release automation (issue #138), broader discovery/documentation and inference
-qualification.
-The existing page's release-check language describes the intended trust practice,
-not proof that this experimental build has received a public tagged release.
+The first published release (RELEASES.md "First release": the mechanism from issue
+#138 is built, and nothing has been tagged or signed), broader discovery/documentation
+and inference qualification.
+The page's release-check language describes a check that fails for the current build:
+it is an unreleased preview.

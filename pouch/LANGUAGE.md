@@ -179,6 +179,19 @@ anyone may request an install, an agent's remove always asks.
 **Make available offline.** Installs every add-on this device can run (quiet ones directly,
 asked ones through one combined sheet). Not the **offline copy**, which is the page itself.
 
+**Build.** The files `SHA256SUMS` lists, as `build.mjs` wrote them: a function of one
+commit. Its **build label** (trust panel) is that commit's first 12 hex digits and its
+date; `+dirty` marks a build of uncommitted source.
+
+**Release.** A build that the release workflow recorded in public: a `pouch-v<N>` tag on
+`main` and a Sigstore attestation covering the build's files (RELEASES.md). A release is
+a fact about a build held outside it, so the page never calls itself one. Not "version":
+the number counts releases and promises nothing. **Unreleased preview**: a build, served
+or saved, that the record does not cover. **Release check**: asking the record about a
+saved copy (`gh attestation verify`, `cosign`, `release.mjs`). Three results: it *passes*,
+it *matches no release* (a completed lookup found no fitting record), or it is *unknown*
+(the lookup could not complete). Never report unknown as no release.
+
 **Worker.** A heavy tool's (or Transformers.js's) Web Worker, started from its add-on's
 verified files; `src/jobs.ts` runs **jobs** on workers. Not **engine**, which is the
 Harness's (pi-durable).
@@ -279,3 +292,4 @@ Deliberately left:
   origin, no extra license, everything else asks; `models` renamed to `addons` with no
   alias; jobs' engines renamed to workers; no compatibility shims.
 - 2026-11-02: Pouch's sources are strict TypeScript (#143's step 2), with no change in behavior; trust-boundary data and worker messages are typed **contracts** the build checks.
+- 2026-12-17: Build, Release, Unreleased preview and Release check adopted with #138 (RELEASES.md): a release is a public record about a build, never a label the page gives itself.

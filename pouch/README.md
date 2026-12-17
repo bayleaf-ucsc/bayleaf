@@ -9,9 +9,10 @@ provider Pouch talks to sits under one of them (BayLeaf Sealed under BayLeaf,
 Transformers.js under the browser, Localhost under your machine), and
 Pouch puts BayLeaf in a privileged position on purpose. Terms: [LANGUAGE.md](LANGUAGE.md).
 
-**Experimental live preview:** <https://pouch.bayleaf.dev/>. This is an experimental
-deployment built from `main`, not a tagged, reproducible public release (issue #138).
-See [deployment status, checksum, verification and rollback](DEPLOYMENT.md).
+**Experimental live preview:** <https://pouch.bayleaf.dev/>. The build is reproducible
+and releases are recorded in public with Sigstore ([RELEASES.md](RELEASES.md), issue #138),
+but no release has been published yet: the live site is an unreleased preview built from
+`main`. See [deployment status, verification and rollback](DEPLOYMENT.md).
 
 The name comes from the diplomatic pouch, which a host state carries but may not open
 (Vienna Convention on Diplomatic Relations, art. 27). Here BayLeaf, and through it the
@@ -20,7 +21,7 @@ place: a diplomatic pouch is protected by law, which a state can break; this one
 protected by encryption, which BayLeaf cannot open.
 
 ```bash
-cd pouch && npm ci && node build.mjs   # writes dist/pouch.html and prints its SHA-256
+cd pouch && npm ci && node build.mjs   # writes dist/pouch.html and prints its SHA-256 (the same for every clean build of a commit)
 python3 -m http.server 8742 --directory dist   # or save the file and open it from disk
 ```
 
@@ -942,14 +943,23 @@ Each BayLeaf surface leaves the operator a different set of capabilities:
 
 The third row decides everything. In a web app, whoever serves the code can make
 it skip verification or post your prompts elsewhere, which would void the other two
-rows. Pouch's answer is publicly logged delivery rather than prevention:
-run a copy whose SHA-256 matches a public, tagged release, and any malicious build
-would have to be published to reach you. This mirrors how Tinfoil earns trust in its
-enclave: the code is in a transparency log, not taken on promise. It also means Pouch
-releases should not follow the repo's usual "deploy first, commit later" practice.
-The current live preview is an explicitly authorized exception: its published checksum
-identifies the bytes served, but a checksum on the same host is not an independent
-transparency log, and no tagged reproducible release has been made.
+rows. Pouch's answer is publicly logged delivery rather than prevention: run a copy
+that passes the release check, and a malicious build would have to be built from public
+source at a public tag, and recorded in a log BayLeaf cannot edit, to reach you. This
+borrows from how Tinfoil earns trust in its enclave: a workflow at a release tag signs
+what it built through Sigstore, and the signature is in a transparency log, not taken on
+promise. The difference is the last step. Tinfoil's client compares the record with a
+hardware measurement of what is running, automatically. Nothing measures what a web
+server sends, so here the loop closes only when a person or agent checks a copy.
+[RELEASES.md](RELEASES.md) has the design, the commands, exactly what the record proves
+(where bytes came from, not that they are harmless, and nothing for the copy nobody
+checked) and a comparison with Tinfoil.
+
+Pouch releases therefore do not follow the repo's usual "deploy first, commit later"
+practice: commit, tag, attest, then deploy, and `deploy.mjs` refuses a build the record
+does not cover unless told `--unreleased`. No release has been published yet, so the
+current live preview is such an exception: its checksum file identifies the bytes
+served, but a checksum on the same host is not independent evidence.
 
 ## What the page enforces
 
@@ -1303,7 +1313,9 @@ it could serve a different page that would not report itself. The pinned copy th
 protects against accidental or quiet *page* changes between releases, not against an
 operator who changes `sw.js` on purpose. The saved-file route (`file://`, check its hash
 yourself) remains the strongest guarantee. The hash shown is computed by this page's
-own code, so it is a convenience, not an independent proof.
+own code, so it is a convenience, not an independent proof. `SHA256SUMS` on this origin
+says what the operator currently serves, not that it is a release: the offline copy
+does not consult the public record (RELEASES.md "Follow-ups").
 
 ## What it does not protect
 
@@ -1747,6 +1759,7 @@ Sandbox `exec`, `poke` and every `files` command create or wake the VM (the API'
 
 ## Open questions
 
-- Where transparent releases will live and how to make "check the hash" a ritual people
-  actually perform (issue #138). On mobile, opening a file from disk is awkward.
+- How to make the release check (RELEASES.md) a ritual people actually perform, or one
+  their existing copy performs for them (RELEASES.md "Follow-ups"). On mobile, opening a
+  file from disk is awkward, and there is no `gh` or `cosign`.
 - In-page agent tools over OPFS and `showDirectoryPicker`, with write confirmation.
