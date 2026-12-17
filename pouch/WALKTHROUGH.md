@@ -49,8 +49,9 @@ honest that this allowance is shared by everyone behind the same network address
 
 The Auditor persona starts at the shield. The trust panel says, in the page itself,
 what BayLeaf can and cannot see. It names api.bayleaf.dev as the only network peer
-and shows how to check the build against the release's SHA256SUMS. The page cannot
-honestly show its own hash, so it shows a build id and a recipe (T3, revised).
+and shows how to check a saved copy against the public record of releases
+(RELEASES.md). The page cannot honestly vouch for itself, so it shows a build id, a
+recipe, and what a failed check means (T3, revised).
 
 <!-- wt:shot arrive-trust -->
 <img src="walkthrough/images/arrive-trust.png" alt="The trust panel: enclave verification facts, the one network peer, the build id and a shasum recipe." width="383"><br>

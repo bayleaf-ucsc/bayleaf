@@ -1,0 +1,151 @@
+name: Pouch release
+
+# Builds pouch/ twice, on two operating systems, and fails unless both builds are the
+# same bytes. On a pouch-v<N> tag it then records the build in public: a Sigstore
+# attestation (keyless, signed as this workflow at that tag) and a GitHub release.
+# It never deploys: pouch/deploy.mjs publishes a build only after checking that this
+# workflow attested it. Design, vocabulary and the ritual: pouch/RELEASES.md.
+#
+# This file's path and the tag pattern are the identity verifiers pin
+# (pouch/release.mjs IDENTITY). Renaming either breaks every published check.
+
+on:
+  push:
+    tags: ["pouch-v*"]
+  pull_request:
+    paths: ["pouch/**", ".github/workflows/pouch-release.yml"]
+  workflow_dispatch:
+
+# Nothing may write by default; the release job alone asks for more.
+permissions:
+  contents: read
+
+concurrency:
+  group: pouch-release-${{ github.ref }}
+  cancel-in-progress: false
+
+# Actions are pinned by commit SHA: this workflow's output is a trust anchor, and a
+# moved tag in a dependency would change what it signs.
+jobs:
+  build:
+    name: Build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: pouch
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: pouch/.node-version
+      - name: Install pinned dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Build
+        run: node build.mjs
+      - name: Check the build against its SHA256SUMS
+        run: node release.mjs check dist
+      - name: Upload build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pouch-dist-${{ matrix.os }}
+          path: pouch/dist
+          if-no-files-found: error
+          retention-days: 7
+
+  compare:
+    name: Compare the two builds
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check that a release tag is well formed and on main
+        if: github.event_name == 'push'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          [[ "$TAG" =~ ^pouch-v[0-9]+$ ]] || { echo "::error::Not a release tag: $TAG (expected pouch-v<number>)"; exit 1; }
+          git fetch --quiet --no-tags origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD || { echo "::error::$TAG is not in main's history"; exit 1; }
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: pouch/.node-version
+      - name: Download both builds
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: pouch-dist-*
+          path: ${{ runner.temp }}/builds
+      - name: Compare
+        env:
+          BUILDS: ${{ runner.temp }}/builds
+        run: node pouch/release.mjs compare "$BUILDS/pouch-dist-ubuntu-latest" "$BUILDS/pouch-dist-macos-latest" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Runs no code from the repository: it downloads the compared build, checks it once
+  # more with sha256sum, and signs. The signing identity (a short-lived Fulcio
+  # certificate naming this workflow at this tag) exists only inside this job.
+  release:
+    name: Attest and publish the release record
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/pouch-v')
+    needs: compare
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the GitHub release
+      id-token: write # the OIDC token Fulcio exchanges for a signing certificate
+      attestations: write # store the Sigstore bundle with GitHub
+    steps:
+      - name: Download the Linux build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pouch-dist-ubuntu-latest
+          path: dist
+      - name: Check it and list the subjects
+        run: |
+          (cd dist && sha256sum --check --strict --quiet SHA256SUMS)
+          # Every file of the build, and SHA256SUMS itself, so any one of them can be verified alone.
+          { cat dist/SHA256SUMS; (cd dist && sha256sum SHA256SUMS); } > subjects.sha256
+          wc -l subjects.sha256
+      - name: Attest build provenance (Sigstore)
+        id: attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: subjects.sha256
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+          ATTESTATION_URL: ${{ steps.attest.outputs.attestation-url }}
+        run: |
+          cp "$BUNDLE" "$TAG.sigstore.json"
+          html=$(sha256sum dist/pouch.html | cut -d' ' -f1)
+          sums=$(sha256sum dist/SHA256SUMS | cut -d' ' -f1)
+          cat > notes.md <<NOTES
+          Pouch release \`$TAG\`, built from commit \`$GITHUB_SHA\` by two clean builds (Linux and macOS) that came out byte for byte the same.
+
+          - \`pouch.html\` SHA-256: \`$html\`
+          - \`SHA256SUMS\` SHA-256: \`$sums\`
+          - Attestation: $ATTESTATION_URL
+
+          Check a saved copy of the page against the public record:
+
+          \`\`\`bash
+          gh attestation verify pouch.html --repo $GITHUB_REPOSITORY \\
+            --cert-identity https://github.com/$GITHUB_REPOSITORY/.github/workflows/pouch-release.yml@refs/tags/$TAG
+          \`\`\`
+
+          This is a record of what was built, not a deployment. What it proves and what it does not: [pouch/RELEASES.md](https://github.com/$GITHUB_REPOSITORY/blob/main/pouch/RELEASES.md).
+          NOTES
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Pouch ${TAG#pouch-}" --notes-file notes.md \
+            dist/SHA256SUMS dist/pouch.html "$TAG.sigstore.json"

@@ -133,7 +133,7 @@ Motivated by factions and literacy; story citations are platform slugs.
 ### 2. Trust
 - T1 ok: the badge shows enclave verification; tapping it shows the attestation facts, and states the one network peer (CSP).
 - T2 ok: inference bodies leave as ciphertext; only `api.bayleaf.dev` is contacted.
-- T3 ok (revised): the page cannot honestly show its own hash, so the trust dialog shows a build id (commit + date), a `shasum -a 256 pouch.html` recipe against the release's SHA256SUMS, and a source link. (t7)
+- T3 ok (revised; release check 2026-12-17, #138): the page cannot honestly show its own hash, so the trust dialog shows a build id (commit + commit date), a `gh attestation verify` recipe that asks the public Sigstore record whether the release workflow built the saved file, what a failure means (an unreleased preview), and a source link (RELEASES.md). Evidence: t7 for the dialog; the recipe was exercised against another repository's attestation only, since no Pouch release has been published. (t7)
 - T4 ok: it is clear which storage a file is in (browser, shared, memory, device folder). (t7: root tags carry a title and open the storage sheet on tap)
 
 ### 3. Bring files in
@@ -461,7 +461,7 @@ Existing tests and behaviors that look like pins of accidental prototype detail 
 - Section 7 table covers only the first seven backbone steps; sections 8–18 (offline, Localhost, terminal, control plane, reports, PDFs, media, add-ons, DuckDB, transcription, UI blocks) are unmapped. The mapping in "Place in the world" above supersedes it.
 - Section 4 terrain row for Pouch: "Demands L-use" understates (Desk and agent graphs demand L-env); "Teaches L-data" omits L-infra and L-env; "Stores content: in the browser only" holds for Pouch itself, but approved egress stores content on Sandboxes and Inboxes, and BayLeaf still sees metadata (key or network address).
 - journey:export-to-checked-result cites pouch:D19, which is ambiguous (two stories carry D19), and D19 (Analyst) notes the agent read the whole CSV into context; DB1–DB4 are the better anchor (DB3: no raw row in any model request).
-- journey:claims-independently-verifiable cites pouch:T1–T3: T2 is checkable from outside, but T3's hash is checked against SHA256SUMS served by the same operator, which README and DEPLOYMENT.md say is not independent evidence (issue #138). For Pouch this is closer to journey:operator-capability-legible, still a gap.
+- journey:claims-independently-verifiable cites pouch:T1–T3: T2 is checkable from outside. T3 now has an independent referent by design (a reproducible build, and a Sigstore attestation per `pouch-v` tag in a log BayLeaf cannot edit: RELEASES.md, issue #138), but no release has been published, so today the live build matches no release and the journey is still a gap for Pouch (closer to journey:operator-capability-legible) until the first one. Even then the check covers only a copy someone checks.
 - journey:inference-to-own-machine cites pouch:LH1–LH10: Localhost works with the deployed loopback CSP, but LH11 (browser Local Network Access from the deployed origin) still needs qualification. Localhost has no subagents (LH5).
 - journey:egress-approved-and-recorded cites only pouch:D10; the terminal path (TM7, no session grant) is a second crossing, and browser evidence covers web search only.
 - journey:take-everything-out cites pouch:L1, O1–O3 for "keys revoked": Pouch cannot revoke keys, and L4 (forgetting the key) is untested.

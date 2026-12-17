@@ -1,0 +1,36 @@
+name: Pouch live check
+
+# Asks, from GitHub's network rather than the operator's laptop, whether
+# pouch.bayleaf.dev is serving a published release: every served file matches the
+# served SHA256SUMS, and a Sigstore attestation from the release workflow at a
+# pouch-v tag covers it (pouch/release.mjs live; pouch/RELEASES.md). It fails when
+# the site serves a build that matches no release. It sees what this runner is
+# sent, not what any other visitor is sent.
+
+on:
+  workflow_dispatch:
+  # Enable once the first release is deployed (pouch/RELEASES.md "First release");
+  # before that this check fails every day by design.
+  # schedule:
+  #   - cron: "23 7 * * *"
+
+permissions:
+  contents: read
+  attestations: read
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: pouch/.node-version
+      - name: Is the live site a published release?
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node pouch/release.mjs live | tee -a "$GITHUB_STEP_SUMMARY"

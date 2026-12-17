@@ -16,14 +16,20 @@ const sha256 = (s, enc) => createHash('sha256').update(s).digest(enc);
 const watch = process.argv.includes('--watch');
 const OUT = process.env.POUCH_OUT ?? 'dist'; // a scratch directory, to test a build before it replaces dist/
 
-// Shown in the trust dialog: the commit this was built from (marked +dirty if
-// pouch/ had uncommitted changes) and the UTC date. Outside the script, so the
-// CSP hashes do not depend on it; the file hash does.
+// Shown in the trust dialog: the commit this was built from and that commit's
+// date (UTC). Outside the script, so the CSP hashes do not depend on it; the
+// file hash does. A clean build's label is a function of the commit alone, so
+// two builds of one commit are the same bytes (RELEASES.md "Reproducible
+// build"): no wall clock, and 12 hex digits rather than `--short`, whose length
+// depends on how many objects the clone holds. A build with uncommitted changes
+// in pouch/ is marked +dirty and dated today: it is not reproducible, and says so.
 function buildId() {
   const git = (args) => { try { return execSync('git ' + args, { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return ''; } };
-  const commit = git('rev-parse --short HEAD') || 'unknown';
-  const dirty = git("status --porcelain -- . ':!dist'") ? '+dirty' : '';
-  return `${commit}${dirty} ${new Date().toISOString().slice(0, 10)}`;
+  const day = (ms) => new Date(ms).toISOString().slice(0, 10);
+  const commit = git('rev-parse HEAD').slice(0, 12);
+  if (!commit) return `unknown ${day(Date.now())}`;
+  if (git("status --porcelain -- . ':!dist'")) return `${commit}+dirty ${day(Date.now())}`;
+  return `${commit} ${day(Number(git('show -s --format=%ct HEAD')) * 1000)}`;
 }
 const BUILD_ID = buildId();
 

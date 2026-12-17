@@ -1020,8 +1020,9 @@
         <p id="seed-row" hidden><button id="seed-remove" type="button">Remove the seed layer</button></p>
         <h3>Check this page</h3>
         <p>This page talks only to <code>api.bayleaf.dev</code>, to a model server on this computer if you set one up under Settings > Providers > Localhost (loopback <code>http://localhost</code> or <code>http://127.0.0.1</code>, nothing else), and to its own origin for its own files and its small add-ons: its Content-Security-Policy (<code>connect-src</code>) says so, and the browser enforces it. Every add-on (Settings > Add-ons) is checked against the SHA-256 built into this page; installing one tells BayLeaf that this browser fetched it, nothing more. LFM3's weights come from BayLeaf's model mirror at <code>api.bayleaf.dev</code>. Transformers.js turns send nothing.</p>
-        <p>Build <code id="build-id">__BUILD_ID__</code>. A page cannot vouch for its own hash: the one below is what this page's code checked when it kept the copy. Save the page, then compare its hash with <code>SHA256SUMS</code> from the release:
-        <code>shasum -a 256 pouch.html</code></p>
+        <p>Build <code id="build-id">__BUILD_ID__</code>: the commit of the public source this was built from, and that commit's date. A page cannot vouch for itself: the hash below is what this page's own code checked when it kept the copy, so only a check made outside the page counts. Save the page as a file, then ask the public record whether BayLeaf's release workflow built exactly that file:
+        <code>gh attestation verify pouch.html --repo bayleaf-ucsc/bayleaf --cert-identity-regex '^https://github\.com/bayleaf-ucsc/bayleaf/\.github/workflows/pouch-release\.yml@refs/tags/pouch-v[0-9]+$'</code></p>
+        <p>If it passes, these bytes were built from a <code>pouch-v</code> tag of the public source, and their hash is recorded in Sigstore's public log, which BayLeaf cannot edit or erase. If it fails, this copy matches no release: it is an unreleased preview, and you have only BayLeaf's word for what it does. The check shows where the bytes came from, not that the code is harmless, and it protects only a copy that someone checks: BayLeaf could still send different bytes to a person who does not. Opening the saved file you checked runs exactly those bytes. <a href="https://github.com/bayleaf-ucsc/bayleaf/blob/main/pouch/RELEASES.md" target="_blank" rel="noopener noreferrer">How releases work</a></p>
         <h3>This copy</h3>
         <dl id="copy-facts"></dl>
         <p id="copy-note" role="status"></p>
@@ -1032,7 +1033,7 @@
           <button id="copy-remove" type="button" class="danger" hidden>Remove offline copy</button>
         </p>
         <p class="muted">The hosted page keeps an offline copy: its files are checked against <code>SHA256SUMS</code> before they are kept, it loads with no network, and it changes only when you press Update, which checks the new files the same way. One part updates without asking: browsers replace <code>sw.js</code>, the small script that serves the copy, whenever the server's bytes change. It only serves the kept files; the Service worker line says whether it is the one this build expects.</p>
-        <p><a id="source-link" href="https://github.com/bayleaf-ucsc/bayleaf/tree/pouch/pouch" target="_blank" rel="noopener noreferrer">Source code and releases on GitHub</a></p>
+        <p><a id="source-link" href="https://github.com/bayleaf-ucsc/bayleaf/tree/main/pouch" target="_blank" rel="noopener noreferrer">Source code on GitHub</a></p>
       </div>
     </section>
     <section class="panel" id="settings" aria-label="Settings">
