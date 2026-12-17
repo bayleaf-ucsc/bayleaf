@@ -54,8 +54,13 @@ and shows how to check a saved copy against the public record of releases
 recipe, and what a failed check means (T3, revised).
 
 <!-- wt:shot arrive-trust -->
-<img src="walkthrough/images/arrive-trust.png" alt="The trust panel: enclave verification facts, the one network peer, the build id and a shasum recipe." width="383"><br>
-<sub><b>T1</b> ok · <b>T2</b> ok · <b>T3</b> ok · <b>T4</b> ok. What BayLeaf can see, stated in the page: attestation facts, one peer (api.bayleaf.dev), and how to check the build.</sub>
+<img src="walkthrough/images/arrive-trust.png" alt="The top of the trust panel, headed &quot;What can BayLeaf see?&quot;: conversations and files stay in this browser, requests are encrypted to a verified enclave, BayLeaf sees who, when, how many bytes and which model, and the bayleaf command asks before sending anything outside the pouch." width="383"><br>
+<sub><b>T1</b> ok · <b>T2</b> ok · <b>T3</b> ok · <b>T4</b> ok. What BayLeaf can and cannot see, stated in the page itself.</sub>
+<!-- /wt -->
+
+<!-- wt:shot arrive-check -->
+<img src="walkthrough/images/arrive-check.png" alt="The &quot;Check this page&quot; part of the trust panel: the build label (a stand-in here; on a real build, a commit and its date), a note that a page cannot vouch for itself, and a gh attestation verify command that asks the public record whether the release workflow built a saved copy." width="351"><br>
+<sub><b>T3</b> ok. The page does not claim to be a release: it shows its build label and the command that asks the public record (RELEASES.md).</sub>
 <!-- /wt -->
 
 ## 2. A first real edit: Desk
@@ -438,13 +443,13 @@ says so.
 ## Coverage
 
 <!-- wt:coverage -->
-73 of 139 stories in [JOURNEYS.md](JOURNEYS.md) are illustrated. JOURNEYS.md reuses D20, D21, G14, D19 for different stories; a second use is written with .2 here (D20.2).
+73 of 194 stories in [JOURNEYS.md](JOURNEYS.md) are illustrated. JOURNEYS.md reuses I10, D20, D21, G14, D19 for different stories; a second use is written with .2 here (I10.2).
 
 **Not yet illustrated**
 
-- 1. Arrive: A3 (untested), A4 (ok)
-- 3. Bring files in: I1 (ok), I2 (ok), I3 (untested), I4 (ok), I5 (ok), I7 (untested), I9 (ok), I10 (ok)
-- 4. Direct the agent: D4 (ok), D5 (untested), D6 (untested), D7 (ok), D8b (ok), D24 (ok), D28 (ok), D30 (ok), D14 (untested), D16a (ok)
+- 1. Arrive: A3 (ok), A4 (ok)
+- 3. Bring files in: I1 (ok), I2 (ok), I3 (untested), I4 (ok), I5 (ok), I7 (untested), I9 (ok), I10 (ok), I10.2 (ok)
+- 4. Direct the agent: D4 (ok), D5 (untested), D6 (untested), D7 (ok), D8b (ok), D8c (ok), D9a (ok), D24 (ok), D28 (ok), D30 (ok), D14 (untested), D16a (ok)
 - Agent graphs: G10 (ok), G11 (ok), G12 (ok), Caps (ok)
 - Watching files: G15 (ok), G17 (ok), Mechanics (ok)
 - 5. Review: R2 (dropped by decision), R3 (dropped by decision), R5 (dropped by decision), R6 (untested), R8 (ok)
@@ -452,7 +457,13 @@ says so.
 - 7. Leave: L2 (ok), L4 (untested)
 - 8. Work offline: F2 (ok), F3 (ok), F5 (ok in Chromium, gap elsewhere)
 - 9. Localhost provider (slice, Desk persona with a model server, e.g. oMLX): LH2 (ok), LH6 (ok), LH7 (ok), LH8 (ok), LH9 (ok), LH10 (ok), LH11 (gap), LH12 (ok)
-- 10. Terminal (Desk and Lab personas): TM5 (ok), TM6 (ok), TM7 (ok)
-- 11. Control plane (Desk and Lab personas, and agents): CP1 (ok), CP2 (ok), CP3 (ok), CP4 (ok), CP5 (ok), CP6 (ok)
+- 10. Terminal (Desk and Lab personas): TM5 (ok), TM6 (ok), TM7 (ok), TM8 (ok), TM9 (ok), TM10 (ok), TM11 (ok), TM12 (ok), TM13 (ok), TM14 (ok)
+- 11. Control plane (Desk and Lab personas, and agents): CP1 (ok), CP2 (ok), CP3 (ok), CP4 (ok), CP5 (ok), CP6 (ok), CP7 (ok), CP8 (ok)
 - 12. HTML reports and previews (Desk and Lab personas, and agents): HR3 (ok), HR5 (ok), HR6 (ok), HR7 (ok), HR8 (ok), HR9 (gap)
+- 13. PDFs (pdf.js add-on, 2026-11-01; Lab, Desk, Analyst, Auditor and Commuter personas, and agents): PD1 (untested), PD2 (untested), PD3 (gap), PD4 (untested), PD5 (ok), PD6 (ok), AG3 (ok, AG4 ok)
+- 14. Audio and video (libav.js add-on, 2026-11-01; Lab, Desk, Analyst and Phone personas, and agents): AV1 (ok), AV2 (ok), AV3 (partial), AV4 (gap), AV5 (ok), AV6 (partial), AG1 (ok), AG6 (ok), AG7 (untested), AG9 (untested)
+- 15. Add-ons (2026-11-01; every persona, and agents): AO1 (ok), AO2 (ok), AO3 (ok), AO4 (ok), AO5 (ok)
+- 16. Data analysis with DuckDB (DuckDB-Wasm runtime, 2026-11-02; Analyst and Desk personas, and agents): DB1 (ok), DB2 (ok), DB3 (ok), DB4 (ok), DB5 (ok), DB6 (ok)
+- 17. Transcription with Parakeet (parakeet.js add-on, 2026-11-02; Interviewer and Desk personas, and agents): TR1 (ok), TR2 (ok), TR3 (ok), TR4 (ok), TR5 (ok), TR6 (ok), TR7 (gap)
+- 18. UI blocks in replies (openui-lang, 2026-11-02; Analyst, Phone and Auditor personas, and agents): UI1 (ok), UI2 (ok), UI3 (ok), UI4 (ok), UI5 (untested), UI6 (ok), UI7 (ok), UI8 (ok)
 <!-- /wt -->
