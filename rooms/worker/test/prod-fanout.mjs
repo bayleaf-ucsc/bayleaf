@@ -150,7 +150,7 @@ try {
       // stay bounded is the age of a delivered state and the gap between a peer's refreshes.
       // Loss is checked apart from that: every sender numbers its states, and after the
       // storm each sampled socket must hold every other sender's last one.
-      const SAMPLE = 10, SECONDS = 10, presLat = [], gaps = [], last = new Map(), N = Number(process.env.PRES_SOCKETS ?? FILL), EVERY = Number(process.env.PRES_MS ?? 200);
+      const SAMPLE = Math.min(10, full.filter((c) => c.ready).length), SECONDS = 10, presLat = [], gaps = [], last = new Map(), N = Number(process.env.PRES_SOCKETS ?? FILL), EVERY = Number(process.env.PRES_MS ?? 200);
       const pad = "x".repeat(Number(process.env.PRES_BYTES ?? 0));
       let changes = 0;
       const sentN = [], got = Array.from({ length: SAMPLE }, () => new Map());   // sender → last number sent; per sampled socket, sender → last number held
