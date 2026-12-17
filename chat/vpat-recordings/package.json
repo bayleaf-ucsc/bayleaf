@@ -5,7 +5,7 @@
   "scripts": {
     "record": "node record.mjs",
     "pass": "node pass.mjs",
-    "check": "node --check record.mjs && node --check lib.mjs && node --check pass.mjs"
+    "check": "node --check record.mjs && node --check lib.mjs && node --check pass.mjs && node --check stock/repro.mjs"
   },
   "dependencies": {
     "axe-core": "4.14.1",

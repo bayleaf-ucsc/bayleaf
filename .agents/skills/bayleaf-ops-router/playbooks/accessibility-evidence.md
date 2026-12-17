@@ -77,14 +77,39 @@ Choose the harness by what the claim needs:
    accessibility-tree or live-region evidence alone; keep "tested flows pass"
    distinct from Supports. Say what was not covered.
 5. Split defects three ways: fixable in BayLeaf's configuration, prompts or
-   documentation (list in the ACR); upstream (draft in
-   `politics/vpat-chat-upstream-drafts.md`, **[HUMAN GATE]** before filing
-   anything); and unknown without a screen reader (add or adjust a task in the
-   protocol).
+   documentation (list in the ACR); upstream (see "Reporting Upstream"); and
+   unknown without a screen reader (add or adjust a task in the protocol).
 6. Record the run in `chat/evidence/accessibility-passes.md`: environment,
    verbatim scene and cleanup lines, decisions, deviations, media location and
    sizes. Commit manifests and prose; media stays out of git unless the
    operator decides otherwise.
+
+## Reporting Upstream
+
+Open WebUI takes accessibility reports as Issues, one defect each, through its
+bug form, titled `issue(a11y): <plain sentence>`. Re-read its contributing
+guide and form first: the rules change.
+
+1. Run `stock/run.sh <latest release tag>` and `stock/run.sh dev` from
+   `chat/vpat-recordings/`. A candidate goes forward only if it reproduces on
+   both, and it is described as seen there, not as seen on BayLeaf.
+2. Drop what Accessibility Mode resolves: upstream places contrast, pinch
+   zoom, text-field focus rings and some focus restoration behind that setting
+   on purpose. Report what persists with the mode on.
+3. Search open and closed issues by reading titles (`gh issue list --label
+   a11y --state all`), not only by keyword search, which misses most of them.
+4. Hold back automated findings with no observed barrier and anything whose
+   impact needs a screen reader to state. Record them as held, with the reason.
+5. Each report: versions (release and `dev` commit), browser, exact key
+   presses, expected and actual, the WCAG criterion, a console line a
+   maintainer can paste, and one sentence saying the evidence is keyboard,
+   axe-core and accessibility-tree inspection with no screen reader, prepared
+   with an agent. Short. No pull request.
+6. **[HUMAN GATE]** Filing uses the operator's public account. File only under
+   his standing or explicit authorization, and never if the project's rules
+   would make the report unwelcome.
+7. Record links and dispositions in `politics/vpat-chat-upstream-drafts.md`
+   and the retest table in `chat/evidence/accessibility-passes.md`.
 
 When adding a scene: reach controls with real `Tab` presses (`reach`), tag and
 track chats through `open()`, keep prompts fixed and synthetic, stay at or
@@ -172,6 +197,12 @@ below three chats, and delete inside the scene or let the sweep do it.
   monitors. The account is also subject to ordinary rate limits (100 requests
   an hour): a day of repeated full passes can exhaust them and take the HTTP
   probe down with it.
+- Open WebUI has a per-user Accessibility Mode that changes contrast, zoom,
+  focus rings and focus restoration. A pass that never turns it on describes
+  the default experience only; say which was tested, and run the
+  `accessibilityMode` scene.
+- On a fresh stock instance, write user settings only after the first page
+  load, and dismiss "What's New" before walking: its links leave the site.
 - A stopped or tool-free answer may have no reasoning block. Do not make a
   scene's evidence depend on one appearing.
 

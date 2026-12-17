@@ -777,6 +777,54 @@ scenes.motion = async () => {
   return result;
 };
 
+// Upstream gates several fixes on its per-user Accessibility Mode (Settings >
+// Interface; stored as ui.highContrastMode). Turn it on for the synthetic
+// account, repeat the checks it is known to change, and always turn it back off.
+scenes.accessibilityMode = async () => {
+  const settingsPath = '/api/v1/users/user/settings';
+  const before = (await api(settingsPath)).data ?? {};
+  const write = value => api(`${settingsPath}/update`, { method: 'POST', body: JSON.stringify({ ...before, ui: { ...(before.ui ?? {}), highContrastMode: value } }) });
+  const result = { settingBefore: before.ui?.highContrastMode ?? null };
+  try {
+    assert.equal((await write(true)).status, 200);
+    const page = await open();
+    await ready(page);
+    result.settingInPage = await page.evaluate(() => JSON.parse(localStorage.getItem('settings') ?? '{}').highContrastMode ?? null);
+    result.viewportMeta = await page.evaluate(() => document.querySelector('meta[name="viewport"]')?.content);
+    result.landing = await snapshot(page);
+    await page.screenshot({ path: new URL('1.4.3-accessibility-mode-landing.png', out).pathname });
+    // Composer focus indicator.
+    const styles = () => page.evaluate(() => { const list = []; for (let node = document.querySelector('#chat-input'), depth = 0; node && depth < 7; node = node.parentElement, depth++) { const css = getComputedStyle(node); list.push([css.outlineStyle, css.outlineWidth, css.outlineColor, css.boxShadow, css.borderColor].join('|')); } return list; });
+    await reach(page, /^(How can I help|Send a Message)/, { max: 200 });
+    const focused = await styles();
+    await page.screenshot({ path: new URL('2.4.7-accessibility-mode-composer.png', out).pathname });
+    await press(page, 'Tab');
+    const blurred = await styles();
+    result.composerFocusStyleChanges = focused.some((style, index) => style !== blurred[index]);
+    // Model picker: Escape with focus inside.
+    await reach(page, /^Selected model:/, { max: 200 });
+    await press(page, 'Enter');
+    await page.waitForTimeout(500);
+    result.pickerAxe = await runAxe(page);
+    await press(page, 'Tab'); await press(page, 'Tab');
+    await press(page, 'Escape');
+    await page.waitForTimeout(400);
+    result.focusAfterPickerEscape = nameOf(await here(page));
+    // Sidebar open and the Create Folder dialog, the other contrast hot spots.
+    const opener = await tabWalk(page, { max: 200, until: step => /^Open Sidebar$/.test(nameOf(step)) });
+    if (opener.reached) { await press(page, 'Enter'); await page.waitForTimeout(700); result.sidebarAxe = await runAxe(page); }
+    const folder = await tabWalk(page, { max: 200, until: step => /^New Folder$/.test(nameOf(step)) });
+    if (folder.reached) { await press(page, 'Enter'); await page.waitForTimeout(700); result.folderDialogAxe = await runAxe(page); await press(page, 'Escape'); }
+    await close(page);
+  } finally {
+    const restored = await write(before.ui?.highContrastMode ?? false);
+    const after = (await api(settingsPath)).data ?? {};
+    result.restored = restored.status === 200 && (after.ui?.highContrastMode ?? false) === (before.ui?.highContrastMode ?? false);
+  }
+  assert.ok(result.restored, 'Accessibility Mode was not restored on the synthetic account');
+  return result;
+};
+
 const selected = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(scenes);
 let failed = false;
 try {

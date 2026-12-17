@@ -1355,6 +1355,14 @@ Design decisions (2026-12-17, issue #68):
 - **Code Sandbox tools are not invoked.** The same pseudo-user owns the sandbox
   fixture the `/api/sandbox` monitors watch in standby. Its toggle is tested;
   waking it for an accessibility pass is not worth a false public alarm.
+- **Upstream reports are reproduced off BayLeaf first.** `vpat-recordings/stock/`
+  runs the same instruments against a disposable stock container with a
+  scripted model, on the latest release and `dev`, with and without Open
+  WebUI's Accessibility Mode. Only what reproduces there is reported, so no
+  report depends on BayLeaf's configuration, account or inference.
+- **Accessibility Mode is a per-user setting BayLeaf does not set.** The pass
+  measures the default (off) and re-checks the affected criteria with it on
+  for the synthetic account, restoring it afterward.
 - **Re-run per upgrade is intended but not automated.** A full pass takes about
   six minutes; nothing schedules it.
 

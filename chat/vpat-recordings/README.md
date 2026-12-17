@@ -19,7 +19,8 @@ BAYLEAF_PROBE_BOOTSTRAP=... node pass.mjs conversation toolkits   # chosen scene
 ```
 
 Scenes: `signin`, `landing`, `conversation`, `picker`, `toolkits`,
-`keyboardFlow`, `help`, `folders`, `temporary`, `reflow`, `motion`. A full run
+`keyboardFlow`, `help`, `folders`, `temporary`, `reflow`, `motion`,
+`accessibilityMode`. A full run
 takes about six minutes and sends about a dozen short prompts.
 
 - **Manifests** go to `../../politics/vpat-chat-videos/<date>/<scene>.json`
@@ -40,6 +41,26 @@ takes about six minutes and sends about a dozen short prompts.
   at once, and do not run two copies together.
 - **Not invoked:** Code Sandbox tools (only its toggle), CILogon beyond the
   first redirect, anything in Settings or admin.
+
+The `accessibilityMode` scene turns Open WebUI's per-user Accessibility Mode
+on for the synthetic account, repeats the checks that setting is known to
+change, and turns it back off. It creates no chat.
+
+### Reproducing on stock Open WebUI (`stock/`)
+
+Before reporting anything upstream, show that it happens without BayLeaf:
+
+```sh
+stock/run.sh v0.14.1     # latest release tag
+stock/run.sh dev         # upstream requires both
+```
+
+`run.sh` starts a disposable container (no volume, port 3101) pointed at
+`mock_llm.py`, a scripted OpenAI-compatible endpoint that streams fixed text,
+a long answer, or two tool calls, then runs `repro.mjs` twice: with default
+settings and with Accessibility Mode on. Results go to
+`out/stock-<tag>[-accessibility-mode]/repro.json`. No BayLeaf credential,
+account or inference is involved. Needs Docker.
 
 `lib.mjs` holds the instruments. They measure and never judge: conformance
 levels are assigned by a person in `../../politics/VPAT-chat.md`. The

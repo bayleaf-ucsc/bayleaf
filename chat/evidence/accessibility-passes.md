@@ -159,3 +159,78 @@ somewhere durable before removing it, or re-run the pass.
 - Emulated viewports stand in for browser zoom, and the emulated media feature
   for an operating-system motion setting. Neither was cross-checked on a real
   device.
+
+### Same day: Accessibility Mode follow-up and upstream retest
+
+**Accessibility Mode on production (19:53 UTC).** While reading upstream's
+reports it became clear that Open WebUI gates several fixes on a per-user
+setting the pass had not touched. A new `accessibilityMode` scene turned the
+setting on for the probe account through the user-settings API
+(read-modify-write), re-checked four states, and turned it off again in a
+`finally` block. Output:
+
+```text
+{"scene":"accessibilityMode","result":"ok","seconds":17}
+{"final_cleanup":{"results":{},"chatsRemaining":0,"foldersRemaining":0}}
+```
+
+The manifest records `restored: true`, `viewportMeta` with `maximum-scale=5`,
+no `color-contrast` violation in the opening screen, open sidebar, model picker
+or Create Folder dialog, a composer whose computed style changes on focus, and
+focus returning to "Selected model: Basic" after `Escape`. This is a per-user
+setting on the synthetic account, not production configuration. No chat was
+created.
+
+**Stock retest for upstream (19:39 to 19:47 UTC).** Upstream requires
+reproduction on the latest release and on `dev`. `chat/vpat-recordings/stock/`
+starts a disposable container with no volume, creates one local admin, one
+trivial tool, and points it at a scripted model (`mock_llm.py`) so answers,
+long streams and tool calls are deterministic and involve no BayLeaf
+credential or inference. Four runs: image `v0.14.1` and image `dev` (revision
+`ee4b7d5e0`, equal to the head of upstream `dev` when the reports were filed),
+each with defaults and with Accessibility Mode on. Chromium 149.0.7827.55.
+
+| Check | v0.14.1 | v0.14.1, mode on | dev | dev, mode on |
+|---|---|---|---|---|
+| Code block captures `Tab` | yes | yes | yes | yes |
+| Temporary Chat exposes no state | yes | yes | yes | yes |
+| Focus to body after Stop | yes | yes | yes | yes |
+| Grouped tool calls named "Toggle details" | yes | yes | yes | yes |
+| Non-tab button inside the tab strip `tablist` | yes | yes | yes | yes |
+| Streaming adds about 2.4x the reply's text as fragments | yes | yes | yes | yes |
+| Cursor pulse and spinner under reduced motion | yes | yes | yes | yes |
+| Tools view drops focus, ignores arrows | no | no | no | no |
+| Sign-in title is not a heading | no | no | no | no |
+| `maximum-scale=1` | yes | no | yes | no |
+| Secondary text contrast failures | yes | no | yes | no |
+| Composer has no focus style | yes | no | yes | no |
+| `Escape` from the model picker drops focus | yes | no | yes | no |
+
+The first five rows were filed as open-webui#36595 to #36599. Dispositions for
+the rest are in
+[`../../politics/vpat-chat-upstream-drafts.md`](../../politics/vpat-chat-upstream-drafts.md).
+The four `repro.json` files and their screenshots are with the other media
+(`out/stock-*/`), not in git.
+
+**Deviations in the retest.**
+
+- Writing the user-settings object before the interface had loaded once left a
+  fresh instance with no model selected. Settings are now changed only after
+  the first load, by read-modify-write.
+- The "What's New" dialog reopened in each new browser context. One walk
+  pressed `Enter` on a changelog link and navigated to GitHub, which showed up
+  as animation names from GitHub's own stylesheet. The harness now records the
+  seen version the way the dialog's own button does.
+- A single tool call does not produce the grouped row. The mock returns two
+  calls so the "Toggle details" row appears.
+- The `role="log"` container that the production pass measured does not exist
+  on v0.14.1; the retest measures whichever live region receives the most
+  additions and reports its attributes.
+- Upstream's `dev` build identifies itself as `0.14.1`; the image revision
+  label is what distinguishes it.
+- The rate-limit warning in the playbook is real but was not what stopped the
+  `folders` scene earlier in the day (that was the logger).
+
+**Media copy.** The ignored `out/2026-12-17/` directory was copied to
+`/Users/adam/Documents/bayleaf-vpat-media/2026-12-17` (3.6 MB, compared
+identical) so it survives removal of the worktree.
