@@ -139,8 +139,8 @@ all five runs.
 | Batches, 250 ms | 0 | | 0 of 200 | 0 | 0 | 0 / 0 / 0 |
 | Legacy wire, 200 ms | 3,604 | 2,629 / 975 | 200 of 200 | 0 | 1,398 | 0 / 1,398 / 2,206 |
 
-- **The sender did not bunch.** Gaps between sends were 199 to 220 ms in every
-  run; no three sends fell inside one interval; the replay over send times
+- **The sender did not bunch.** Gaps between sends were 199 to 220 ms in the
+  200 ms runs and 249 to 253 ms in the 250 ms run; no three sends fell inside one interval; the replay over send times
   refuses nothing. The harness's timers are not the cause.
 - **Arrivals at the Worker were compressed.** On batches, 4 to 6 times per run
   three originals of one connection arrived inside 200 ms (arrival gaps ranged
