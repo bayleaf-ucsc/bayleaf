@@ -159,7 +159,7 @@ console.log(`${stamp()} limits: sockets ${MAX}/room, appends ${RATE}/s, presence
 // The limits above are the room's. What this run actually does is printed with each phase.
 // Values are printed for the knobs; for anything that names a host, a file or a credential only the fact that it is set.
 const overrides = ["SOCKETS", "PRES_SOCKETS", "PRES_MS", "PRES_BYTES", "PRES_MODE", "PRES_RESEND", "SEED", "WITNESS", "SELFTEST_STALL", "SELFTEST_WITNESS"].filter((k) => process.env[k] !== undefined).map((k) => `${k}=${process.env[k]}`)
-  .concat(["TRACE", "ROOMS_BASE", "ROOMS_API"].filter((k) => process.env[k] !== undefined).map((k) => `${k} set`));
+  .concat(["TRACE", "ROOMS_BASE", "ROOMS_API", "WITNESS_CMD"].filter((k) => process.env[k] !== undefined).map((k) => `${k} set`));
 console.log(`  this run: ${LOCAL ? "a deployment with the dev owner shim (ROOMS_LOCAL), not production" : "production"}; phases ${PHASES.join(" ")}; ${overrides.length ? `overrides ${overrides.join(" ")}` : "no overrides"}`);
 
 try {
@@ -188,14 +188,22 @@ try {
     let witness = null, witnessOut = "", witnessReady = 0;
     const witnessLine = (after) => { const lines = witnessOut.slice(after).split("\n").filter((l) => l.trim().startsWith("{")); try { return JSON.parse(lines[lines.length - 1]); } catch { return null; } };
     if (W) {
-      witness = spawn(process.execPath, [new URL("./fanout-witness.mjs", import.meta.url).pathname], { stdio: ["pipe", "pipe", "inherit"] });
+      // WITNESS_CMD runs the witness somewhere else: a command (words split on spaces) that starts
+      // fanout-witness.mjs with this stdin and stdout, such as `ssh host node /tmp/dir/fanout-witness.mjs`.
+      // Only ticket URLs for this synthetic room cross to it, on stdin; no key does. With WITNESS=190
+      // nearly every listener is at that second vantage (QUALIFICATION.md, "Measuring fan-out from one client").
+      const cmd = process.env.WITNESS_CMD?.split(" ").filter(Boolean) ?? [process.execPath, new URL("./fanout-witness.mjs", import.meta.url).pathname];
+      // A witness started by WITNESS_CMD gets only what a command like ssh needs to run, not this
+      // process's environment (which holds the API key).
+      const env = process.env.WITNESS_CMD ? Object.fromEntries(["PATH", "HOME", "USER", "LOGNAME", "SSH_AUTH_SOCK", "TMPDIR", "LANG"].filter((k) => process.env[k] !== undefined).map((k) => [k, process.env[k]])) : process.env;
+      witness = spawn(cmd[0], cmd.slice(1), { stdio: ["pipe", "pipe", "inherit"], env });
       witness.stdout.setEncoding("utf8").on("data", (d) => (witnessOut += d));
       witness.stdin.write(JSON.stringify(await Promise.all(Array.from({ length: W }, () => ticket(id, w.secret)))) + "\n");   // tickets by stdin, never argv
       await until(() => witnessLine(0), 25_000);
       witnessReady = witnessLine(0)?.ready ?? 0;
     }
     const ready = full.filter((c) => c.ready).length;
-    console.log(`\nramp: ${ready}/${FILL - W} sockets ready in this process${W ? `, ${witnessReady}/${W} in a witness process` : ""}, ${Date.now() - t} ms`);
+    console.log(`\nramp: ${ready}/${FILL - W} sockets ready in this process${W ? `, ${witnessReady}/${W} in a witness process${process.env.WITNESS_CMD ? " started by WITNESS_CMD" : ""}` : ""}, ${Date.now() - t} ms`);
     if (FILL === MAX) {
       const extra = await connect(await ticket(id, w.secret), true).catch(() => null);
       // The 429 arrives as an upgrade failure; Node's WebSocket reports it as an abnormal close.
@@ -226,7 +234,7 @@ try {
       witness?.stdin.write("quiet\n");
       await until(() => acks.ack >= sent && full.every((c) => (perSocket.get(c) ?? 0) >= acks.ack), 30_000);
       let rec = null;
-      if (witness) { await sleep(2000); const from = witnessOut.length; witness.stdin.write("stop\n"); await until(() => witnessLine(from)?.obs, 8000); rec = witnessLine(from); }
+      if (witness) { await sleep(2000); const from = witnessOut.length; witness.stdin.write("stop\n"); await until(() => witnessOut.indexOf("\n", from) >= 0, process.env.WITNESS_CMD ? 90_000 : 8000); rec = witnessLine(from); }
       const counts = full.filter((c) => c.ready).map((c) => perSocket.get(c) ?? 0);
       const errs = full.reduce((e, c) => { for (const [k, v] of Object.entries(c.errors)) e[k] = (e[k] ?? 0) + v; return e; }, {});
       const closedA = full.filter((c) => c.closed != null).length;
@@ -237,6 +245,7 @@ try {
       // The gate, with no exemptions: exact identity of what was sent, acked and delivered,
       // and nothing over 1 s late on either leg or in any ack, either writer, both processes.
       for (const line of analyze({ STALL: 1000, W, span, main: { sockets: full.length, closed: closedA, sent: sentIds, obs, acks: ackTimes, lag: lagAt }, witness: rec?.obs ? rec : null }).lines) console.log(`  ${line}`);
+      if (rec?.lag) console.log(`  witness event-loop lag during its whole run: ${rec.lag.length} samples more than 20 ms late${rec.lag.length ? `, the worst ${Math.round(Math.max(...rec.lag.map((l) => l[1])))} ms` : ""}`);
       lag("appends");
     }
     witness?.kill();

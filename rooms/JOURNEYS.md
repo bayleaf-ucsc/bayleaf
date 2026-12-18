@@ -153,7 +153,7 @@ use never renews it.
 - **trust-only-the-stamp** ok: an app can trust the server-stamped credential label (a slide change only from `projector`) and treat everything else as a claim; co-editing rooms deliberately carry no stamp. serves: journey:verify-before-relying. (`spike.mjs` presence `cred`, redact keeps `cred`, yjs entries carry no `cred`)
 - **edit-never-silently-lost** ok: an edit made across a dropped connection arrives once; an edit that can never sync is announced (`diverged`), never dropped silently. serves: journey:class-activity-by-link. (`spike.mjs` abrupt disconnect, 900 KB paste; `prod-browser.mjs` 1.15 MB paste)
 - **offline-reload-keeps-edits** gap: unsent edits survive a reload while offline. serves: journey:class-activity-by-link. (`docs/rooms-v2-yjs.md` says they live in memory only)
-- **whole-class-presence-holds** ok: a full room (200 people) sending presence at the published rate stays up. serves: journey:class-activity-by-link. (`prod-fanout.mjs` in production 2026-12-17, Worker `a6acbaed`: 200 sockets at a nominal 5/s for 10 s, none closed, all 10 sampled receivers ended with every other sender's final state, each peer refreshed about every 0.6 s; legacy wire and 900 B states also stayed up, refreshed every 3.3 s and 9.6 s. Open edge: 53 `presence_rate` refusals against about 10,000 scheduled updates. Traced the same day on an isolated deployment: senders whose original messages went out on time were refused when those messages were handled in bunches (where the bunching arose was not determined), and the test client's retries multiplied the count; the limiter now holds a second of credit, not yet rerun in production)
+- **whole-class-presence-holds** ok: a full room (200 people) sending presence at the published rate stays up. serves: journey:class-activity-by-link. (`prod-fanout.mjs` in production 2026-12-17, Worker `a6acbaed`: 200 sockets at a nominal 5/s for 10 s, none closed, all 10 sampled receivers ended with every other sender's final state, each peer refreshed about every 0.6 s; legacy wire and 900 B states also stayed up, refreshed every 3.3 s and 9.6 s. Open edge as of 2026-12-17 (historical; see the rerun at the end of this entry): 53 `presence_rate` refusals against about 10,000 scheduled updates. Traced the same day on an isolated deployment: senders whose original messages went out on time were refused when those messages were handled in bunches (where the bunching arose was not determined), and the test client's retries multiplied the count; the limiter now holds a second of credit. Rerun in production 2026-12-18 UTC, Worker `9e0dc89d`: batches and the legacy wire at 200 sockets and 5/s, and the legacy audience deck, none closed and no `presence_rate` refusal, one run each; `evidence/presence-settling.md`, "Limiter rerun in production". Untested: many devices behind one campus NAT sharing an egress or access link, where a per-address or per-link limit could act on a whole class at once; QUALIFICATION.md, "Measuring fan-out from one client", has the measurement that would test it)
 - **lecture-hall-signals-hold** ok: with 150 presence-only phones and a projector, every phone's final tap reaches the projector through a burst of taps, and against the pre-batching build measured from the same client on the same day the projector's median rises by less than the 100 ms tick and its p99 stays within 100 ms in at least 5 of 6 paired runs. serves: journey:class-activity-by-link. (`evidence/presence-settling.md`, 2026-12-17, six interleaved blocks on isolated deployments: every final tap held in all 18 trials; projector median 73 ms before batching, 152 ms after on the legacy wire and 141 ms on batches (paired differences +69 and +54 ms); p99 within +100 ms of the old build in 5 of 6 blocks for each phase on each wire, in 4 of 6 for both phases together on the legacy wire, with single trials as high as 1,428 ms; the old build's tail may be inflated by the test client's retries, so this is the stated criterion met, not equivalence shown. Restated on that date: the earlier wording, "p99 under 200 ms", held on 2026-11-12 (140 and 185 ms) and on neither build on 2026-12-17 (363 to 1,029 ms before batching), so an absolute figure measured from one laptop is not a property of the room)
 - **one-copy-recipe** ok: a builder copying the demo's import map gets an editor with one Yjs and one ProseMirror, so collaboration does not break silently. serves: journey:shared-skill-works-unchanged. (`browser.mjs` no "Yjs was already imported", one module file each)
 - **plumbing-is-small** ?: with the provider, the builder agent writes about 90 lines of plumbing instead of about 525. serves: journey:rerunnable-open-weight-tool. (AX 04a vs 04b, hypothetical sketches)
@@ -266,10 +266,19 @@ them `pin:` when touched; do not change them because of this list.
 - **journey:arrive-accessibly**: no Rooms story or test covers accessibility of the
   demo or the provider's status signals; the burden falls on every builder.
 - **journey:class-activity-by-link** was held back by **rooms:whole-class-presence-holds**,
-  which passed in production on 2026-12-17. What remains for it under #165 is
-  the presence rate limiter refusing on-time senders (section 6,
-  `whole-class-presence-holds`, open edge), changed but not yet rerun in
-  production.
+  which passed in production on 2026-12-17, and again on 2026-12-18 with no
+  presence message refused after the limiter change. Appends in a full room
+  stalled on some connections when one home laptop held about 190 of the
+  sockets. With 190 listeners on a datacentre machine the appends gate passed
+  in 3 trials of 3 (no delivery more than 1,000 ms over the fastest delivery
+  in that process; the closest was 931 ms, and this is not an end-to-end
+  bound), and during the laptop's stalls the other machine had the same
+  entries on time. That rules out a delay common to all recipients and does
+  not locate the fault (`evidence/presence-settling.md`, "A second vantage").
+  #165's closing rule is met as amended (QUALIFICATION.md). **Untested for
+  this story:** a class of many devices behind one campus NAT sharing an
+  egress or access link (QUALIFICATION.md, "Measuring fan-out from one
+  client").
 
 **(b) Proposed new platform stories.**
 - **journey:outsiders-know-terms** (Arrive; also Trust): someone who joins a

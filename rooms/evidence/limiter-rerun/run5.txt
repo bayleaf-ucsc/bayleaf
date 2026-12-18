@@ -1,0 +1,20 @@
+2026-12-18T02:48:46.002Z limits: sockets 200/room, appends 50/s, presence 5/s, rooms 0/20
+  this run: production; phases audience; overrides PRES_MODE=legacy SEED=165
+
+audience (legacy wire, seed 165): 150/150 phones + projector ready in 4967 ms
+  steady: 602 taps scheduled in 20 s by 145 of 150 phones; 0 taps not sent (socket closed)
+    sends: 602 as made, 0 late after a wait, 0 retries after a refusal; 0 states were made during a wait (pause); 0 presence_rate refusals
+    projector n=593 p50=149 p95=260 p99=288 max=392 ms (593 tap states received)
+    projector holds every phone's last tap of this phase: yes (145 phones tapped, 0 stale, 0 taps not sent, 0 of 151 sockets closed)
+    phones (10 sampled) n=5878 p50=151 p95=275 p99=316 max=495 ms
+    frames received, errors included: 88968 total, 4448/s
+  client event-loop lag during audience steady: p50=5.4 p99=7.4 max=23.3 ms
+  burst: 150 taps scheduled in 2 s by 150 of 150 phones; 0 taps not sent (socket closed)
+    sends: 150 as made, 0 late after a wait, 0 retries after a refusal; 0 states were made during a wait (pause); 0 presence_rate refusals
+    projector n=150 p50=182 p95=275 p99=296 max=304 ms (150 tap states received)
+    projector holds every phone's last tap of this phase: yes (150 phones tapped, 0 stale, 0 taps not sent, 0 of 151 sockets closed)
+    phones (10 sampled) n=1489 p50=186 p95=292 p99=359 max=476 ms
+    frames received, errors included: 22359 total, 11180/s
+  client event-loop lag during audience burst: p50=5.3 p99=7.2 max=9.2 ms
+ok   delete synthetic room (200, then 404)
+2026-12-18T02:49:15.870Z rooms left: 0
