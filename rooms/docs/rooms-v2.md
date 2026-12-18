@@ -150,10 +150,10 @@ connection on average, two may arrive back to back (429 `presence_rate` with
 **When presence is refused.** A `presence_rate` error carries no `idem` and the
 refused state was dropped, not queued. Stop sending presence, keep only your
 newest state, and send it once `retry_after` seconds later, even if the person
-has stopped moving: otherwise peers are left on an older state. Sending at
-exactly 5/s will meet this now and then, because a network can deliver two or
-three messages together; 4/s (one per 250 ms, what the provider does) is
-refused less often. `presence_too_large` (413) is not retried: send less.
+has stopped moving: otherwise peers are left on an older state. Two messages
+back to back after a pause are allowed; bursts can exceed that one-interval
+allowance, and 250 ms spacing (what the provider uses) gives more margin than
+200 ms. `presence_too_large` (413) is not retried: send less.
 
 **Presence is latest-state, not a stream.** Between batches the room keeps only
 each connection's newest state. Anything that must not be missed belongs in the
@@ -162,17 +162,20 @@ by its sockets), so keep state small: in a large room what does not fit waits fo
 a later batch, oldest waiting first, newest state only. With cursor-sized states
 (under 100 bytes) every change arrives within a tick up to about 100 sockets; at
 200 sockets each peer is refreshed about every 0.6 s when all move at once.
-States near 1 KiB take about 2 s per peer at 100 sockets and 10 s at 200. The
-last state the room accepted before a pause always arrives; a refused one
-never does until you send it again.
+States near 1 KiB take about 2 s per peer at 100 sockets and 10 s at 200. A
+state the room accepted waits in its queue until a batch carries it, unless you
+replace it first (with a newer state, or by disconnecting: peers then get your
+departure instead) or the room ends. A refused state was never queued: send it
+again.
 
 **Older wire.** A ticket minted without `"presence":"batch"` gets the frames every
 client used before December 2026: `{"type":"presence","peer":{conn, cred, state}}`
 for one change and `{"type":"left","conn"}` for one departure. They still work and
 are still latest-state, but each change is its own frame, so the room paces them
 under a frame budget (12,000 frames/s, with half a second saved up for bursts).
-A room under that rate sees no pacing; a full room in a storm refreshes each
-peer every few seconds. If such a room falls too far behind, it sends these
+A room under that rate sees no pacing; a full room in a sustained storm
+refreshes each peer about every 3 s with small states, about every 10 s near
+1 KiB. If such a room falls too far behind, it sends these
 sockets `end` with reason `resync` and closes them: reconnect, as for any `end`
 that is not `revoked`, `deleted` or `expired`, and `ready` brings a fresh
 snapshot. New code should ask for batches and still handle the older frames, as

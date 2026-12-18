@@ -358,9 +358,9 @@ state is any JSON up to 1 KiB, at most 5 updates/s per connection on average
 When presence is refused: a presence_rate error carries no idem and the refused
 state was dropped, not queued. Stop sending presence, keep only your newest state,
 and send it once retry_after seconds later, even if the person has stopped moving,
-or peers stay on an older state. Sending at exactly 5/s meets this now and then,
-because a network can deliver two or three messages together; 4/s (one per 250 ms,
-what the provider does) is refused less often. presence_too_large (413) is not
+or peers stay on an older state. Two messages back to back after a pause are
+allowed; bursts can exceed that one-interval allowance, and 250 ms spacing (what
+the provider uses) gives more margin than 200 ms. presence_too_large (413) is not
 retried: send less.
 
 Presence is latest-state, not a stream. The room keeps only each peer's newest
@@ -369,8 +369,8 @@ state between batches, so never put an event in presence that must not be missed
 room, and in a large room what does not fit waits for a later batch, newest state
 only. With cursor-sized states (under 100 bytes) every change arrives within a
 tick up to about 100 sockets; at 200 each peer is refreshed about every 0.6 s
-when everyone moves at once. States near 1 KiB are refreshed every few seconds in
-a full room.
+when everyone moves at once. States near 1 KiB are refreshed about every 10 s in
+a full room under sustained load.
 
 A ticket minted without "presence": "batch" gets the older wire, which apps
 written before December 2026 use: one frame per change, {type:"presence", peer}

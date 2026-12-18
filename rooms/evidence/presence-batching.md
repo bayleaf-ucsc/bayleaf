@@ -130,8 +130,8 @@ storm with departures (25 presence frames in 2.7 s where one per change would be
 Review of PR #216 changed four things that the tables above predate: the
 harness now sends at exactly 5/s (200 ms, it was 210 ms), it numbers every state
 and checks that each sampled socket ends on every sender's last one (so loss can
-be told from coalescing), it resends a state the rate limit refused, and the
-byte budget now covers legacy frames too. Same machine and method.
+be told from coalescing), after a rate-limit refusal it sends the socket's
+current state once more, and the byte budget now covers legacy frames too. Same machine and method.
 
 | Run | Frames/s, per socket | Changes delivered | Gap between refreshes p50 / max | Last state of every sender arrived | `presence_rate` | Closed |
 |---|---|---|---|---|---|---|
@@ -145,8 +145,9 @@ byte budget now covers legacy frames too. Same machine and method.
 No sampled socket ever went without hearing from a sender. Run 4 (batches): 50
 appends/s to 200 listeners, 200,000 frames, 0 sockets short, p99 11 ms; audience
 deck steady p99 133 ms and burst p99 134 ms, the projector ending on every
-phone's last tap in both (one tap was refused by the rate limit, a third within
-about 250 ms from one phone, and arrived on the resend); co-editing converged,
+phone's last tap in both (one `presence_rate` refusal was returned in the steady
+phase; which tap it was and whether that tap was delivered later were not
+traced); co-editing converged,
 p99 52 ms. Run 5 (the deck on legacy frames): steady p50 80, p99 157, max 359
 ms; burst p99 127 ms; the projector ended on every phone's last tap in both.
 
@@ -189,8 +190,9 @@ a deploy keeps the old relay until it empties.
 **The five runs** (`prod-fanout.mjs`, limits reported as 200 sockets, 5/s).
 What each column can and cannot show: "closed" is reported only by the presence
 storm (runs 1 to 3), which lists every socket that closed and how many are still
-open; the other phases do not report closes. Frames/s counts every frame a
-socket received, error frames included. Latency and final-state checks in the
+open; the other phases do not report closes. For the storms and the audience
+deck, frames/s counts every frame a socket received, error frames included; for
+appends it counts timestamped entry frames only, not acks or errors. Latency and final-state checks in the
 storm cover the first 10 sockets as receivers, not all 200. The count of updates
 is the schedule (sockets × sends), not a count of attempts: it leaves out the
 harness's resends.
@@ -200,9 +202,9 @@ harness's resends.
 | 1. Batches, 200 sockets at a nominal 5/s | 0, 200 still open | 1,952, 9.8 | all 10 sampled receivers ended with every other sender's final state, 581 ms after the storm; no sampled pair never heard from a sender | age of a delivered state p50 220, p95 389, p99 583, max 681 ms; gap between refreshes p50 615, max 989 ms | 53, against about 10,000 scheduled updates |
 | 2. Legacy wire, same storm | 0, 200 still open | 12,518, 62.6 | same check passed, 3.2 s after the storm | gap p50 3,318, max 4,095 ms | 6,308 |
 | 3. Batches, 900 B states | 0, 200 still open | 2,167, 10.8 (the 4,188 error frames are about 1.05 of that) | same check passed, 9.9 s after the storm | gap p50 9,597, max 10,552 ms | 4,188 |
-| 4. 50 appends/s to 200 listeners | not reported | 10,000 | all 200 sockets received all 1,000 entries | p50 91, p95 261, p99 560, max 6,356 ms | none seen |
+| 4. 50 appends/s to 200 listeners | not reported | entry deliveries: 10,000/s in total, 50 per socket | all 200 sockets received all 1,000 entries | p50 91, p95 261, p99 560, max 6,356 ms | none seen |
 | 4. Audience deck on batches | not reported | about 1,500 in total | the projector ended on every phone's final tap, steady and burst | projector steady p50 154, p99 346, max 593 ms; burst p99 430 ms | 0 |
-| 4. 12 y-bayleaf writers | not reported | | converged (equal text on all 12) | p50 80, p99 280, max 486 ms | |
+| 4. 12 y-bayleaf writers | not reported | | converged (equal text lengths on all 12) | p50 80, p99 280, max 486 ms | |
 | 5. Audience deck on legacy frames | not reported | 4,411 steady, 10,690 burst, in total | the projector ended on every phone's final tap, steady and burst | projector steady p50 150, p99 413 ms; burst p99 335 ms | 1 |
 
 **`1013` in the three monitored storms: none.** A room at the published socket
@@ -232,8 +234,9 @@ per run, and not per object.
    itself may never have been resent. The cause of the refusals and the share
    of attempts refused are **unknown**. The 6,308 and 4,188 of runs 2 and 3 are
    unexplained too; harness load and its own resends may contribute, which this
-   run cannot separate. It follows that changes missing at a receiver are not
-   all server coalescing: some were refused.
+   run cannot separate. A change missing at a receiver may reflect refusal or
+   coalescing; a refused attempt can also be a duplicate of a state that was
+   delivered, so the counts alone cannot say which versions went missing.
 2. *Latency against 2026-11-12.* The checklist asked for run 4 and 5 p99s within
    the 100 ms tick of the November figures (appends 138, deck 140 steady and
    185 burst, co-editing 148 ms). Measured: 560; 346 to 430; 280. End-to-end
@@ -264,11 +267,16 @@ messages due during the stall arrive together and in order:
 | 650 ms | 4 | 3 |
 | 1,050 ms | 5 | 5 |
 
-At 4/s (the provider's rate) the same stalls refuse 1, 2 and 4 messages (350,
-650, 1,050 ms). So a client sending at the published rate that has one
-compressed arrival is refused at least once, on any network: the limiter leaves
-no room to catch up at exactly 5/s. Whether that is what produced the 53 is not
-shown. Widening the slack moves the threshold and does not remove it.
+At 4/s (the provider's rate) the same setup refused 1, 2 and 4 messages (350,
+650, 1,050 ms). These are observed local counts and no more. The setup does not
+explain them and supports no general rule: it holds a message until the next
+scheduled send, so a "150 ms" stall is in fact a delay of a whole interval, and
+the outcome then sits on the limiter's boundary (`due - now` of exactly 200 ms
+passes, 201 ms is refused), where a millisecond of timer jitter decides. Arrival
+times at the Worker were not recorded. Worked through the limiter's arithmetic,
+a single message delayed by 150 ms with the others on time is not refused
+(arrivals at 0, 350, 400 and 600 ms all pass). What arrival pattern produces
+refusals in practice is for the per-attempt trace below to show.
 
 **Found while writing this up: the kill switch does not stop established
 sockets.** `ROOMS_ENABLED` is checked where requests and upgrades enter the

@@ -63,10 +63,13 @@ that are already open:**
 - Established sockets are not gated by the switch. The room checks the
   credential and the room's lifetime on each message, not `ROOMS_ENABLED`, and
   a deploy does not close open sockets (see "Deploy order"), so participants
-  already connected may go on appending and sending presence. With the switch
-  off the owner plane is closed as well, so nothing ends those sockets short of
-  the room expiring or its owner being retired; a room that must stop is
-  deleted, or its credentials revoked (both send `end`), *before* disabling.
+  already connected may go on appending and sending presence, subject to the
+  normal checks and disconnects: a socket still ends when its credential or its
+  room expires, when its owner is retired, when a legacy presence backlog
+  triggers `resync`, or when the client or network drops it. With the switch
+  off the owner plane is closed as well, so the owner cannot delete the room or
+  revoke a credential; a room that must stop is deleted, or its credentials
+  revoked (both send `end`), *before* disabling.
   Disabling was not exercised on 2026-12-17; only the deploy was observed.
 - Before relying on the service being stopped (for a restore, say), verify
   quiescence in Cloudflare's Durable Object analytics for the Rooms namespace:

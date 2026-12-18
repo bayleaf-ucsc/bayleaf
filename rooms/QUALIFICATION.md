@@ -138,9 +138,8 @@ PRES_MODE=legacy node test/prod-fanout.mjs audience     # 5. the audience deck a
       as written, cause unknown; the deploy was left in place by the operator
       decision in the status paragraph above): "projector holds every phone's last tap:
       yes" in both phases (a
-      tap missing from the delivered count was then coalesced into that phone's
-      later tap or refused by the rate limit, which the harness answers by sending
-      the phone's current state once more); projector p99 within the tick (100 ms) of the 140 ms steady and
+      tap missing from the delivered count may reflect coalescing into that
+      phone's later tap or a rate-limit refusal; the counts cannot say which); projector p99 within the tick (100 ms) of the 140 ms steady and
       185 ms burst of 2026-11-12. Deployed decks run this wire, so a larger gap
       is a regression to fix before leaving the deploy in place.
 - [ ] If run 1 sheds, see OPERATIONS.md, "Troubleshooting", change one relay
