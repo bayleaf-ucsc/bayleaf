@@ -142,7 +142,7 @@ await check('streaming-log', 'Streaming re-adds text to the log region', async (
     // Same definition of text as the additions: textContent without style or script.
     return el ? { textContentChars: window.__live.rendered(el).length, innerTextChars: el.innerText.length, attrs: Object.fromEntries([...el.attributes].filter(a => /aria|role/.test(a.name)).map(a => [a.name, a.value])), logRolePresent: Boolean(document.querySelector('[role="log"]')) } : null;
   });
-  // "Reproduces" means only this: the reply reached its live region as many separate text-bearing additions.
+  // "Reproduces" means only this: the reply reached its live region as many separate additions with text of nonzero length (whitespace counts).
   return { reproduces: Boolean(log && answer) && log.textAdditions > 20, log, answer,
     status: summary.filter(entry => entry !== log && entry.samples.length).map(entry => ({ region: entry.region, samples: entry.samples })) };
 });

@@ -31,7 +31,9 @@ takes about six minutes and sends about a dozen short prompts.
 - **Footprint, enforced in code.** `guards.mjs` holds the rules as pure
   functions; `boundary.mjs` applies them to every request a page sends to the
   service, matched on origin and normalized path (so a query string, trailing
-  slash or other spelling changes nothing), with service workers blocked. A
+  slash or other spelling changes nothing), with service workers blocked.
+  Other routes that could run a model are refused, except `/api/v1/tasks/`
+  (background titles and tags), which passes unchecked. A
   request outside the footprint is aborted and never reaches Chat:
   - *Identity.* Sign-in is refused unless both the bootstrap file and the
     signed-in account are `probe@bayleaf.dev`, role `user`. The session token

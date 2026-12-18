@@ -359,7 +359,14 @@ export async function liveLog(page, sinceMs = 0) {
   return page.evaluate(since => window.__live.events.filter(event => event.t >= since), sinceMs);
 }
 
-// Collapse the event log into what each region did.
+// Collapse the event log into what each region did. What the counts are:
+//   additions      mutation records that added nodes (records, not nodes)
+//   textAdditions  those whose added text has nonzero length, whitespace
+//                  included; not a count of words
+//   addedChars     that text's length, summed; text already inside a region
+//                  when the region itself was inserted is not counted
+//   textChanges    edits to existing text nodes
+//   removals       mutation records that only removed nodes
 export function liveSummary(events) {
   const regions = new Map();
   for (const event of events) {

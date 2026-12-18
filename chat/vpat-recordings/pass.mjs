@@ -289,9 +289,11 @@ scenes.conversation = async () => {
   result.tabTrail = lap.trail.map(briefStep);
   result.tab = { cycleClosed: lap.closed, trapped: lap.trapped, stuck: lap.stuck, note: lap.note, ...trailSummary(lap.trail) };
   // Two literal measurements of the transcript region, by the same definition
-  // of text (DOM textContent without style or script source): everything
-  // added to it during the stream, and what it holds at the end. Both include
-  // the user's message and the labels of the buttons rendered inside it.
+  // of text (DOM textContent without style or script source): what was added
+  // to it after it existed, and what it holds at the end. They are not like
+  // for like: the end figure includes the user's message, which was already
+  // in the region when it was inserted; the added figure includes nodes later
+  // removed. Both include labels of buttons rendered inside it.
   const streamed = result.stream.live.filter(entry => /role=log/.test(entry.region)).sort((a, b) => b.additions - a.additions)[0];
   const finalText = await liveRegionText(page, '[role="log"]');
   result.transcriptRegion = { textContentCharsAddedDuringStream: streamed?.addedChars ?? null, textContentCharsAtEnd: finalText.at(-1) ?? null,

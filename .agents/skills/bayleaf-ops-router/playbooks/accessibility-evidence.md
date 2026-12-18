@@ -211,8 +211,11 @@ the page. Compare counts only when both were taken by the same definition.
   callback stopped the composer from accepting typing during start-up. Read
   `textContent`, and when a scene fails after an instrument change, suspect
   the instrument first.
-- Headless screenshots hide the text caret. A caret-only focus indicator has
-  to be argued from computed styles.
+- Screenshots hide the text caret by default. To observe a caret-only focus
+  indicator, use `caretObservation` in `pass.mjs`: it compares screenshots
+  taken with Playwright's `caret: 'initial'` against caret-hidden ones over a
+  blink cycle, with two caret-hidden shots as a control. Computed styles alone
+  cannot show that a field has no visible focus.
 - The probe account is shared with production monitoring. More than five chats
   breaks the browser probe's cleanup; waking its sandbox can trip the sandbox
   monitors. The account is also subject to ordinary rate limits (100 requests

@@ -107,10 +107,10 @@ answer. Does the incoming answer interrupt you?
 
 Proxy finding to test: a polite status region receives "Generating..." and then
 "Response complete". The transcript is a polite `log` that announces additions
-only; during a six-second stream the page added 141 separate text fragments
-to it, mostly single words, and removed and replaced nodes as the answer grew.
-Whether a screen reader speaks all, some
-or none of those fragments is exactly what is unknown.
+only; during a six-second stream the page made 141 separate additions of text
+to it (some of them only whitespace) and removed and replaced nodes as the
+answer grew. Whether a screen reader speaks all, some or none of those
+additions is exactly what is unknown.
 
 ### T4. Stop a long answer (3 min): 2.1.1, 2.2.2, 2.4.3
 

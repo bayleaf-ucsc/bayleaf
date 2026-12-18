@@ -86,7 +86,7 @@ between runs, so stream counts do too.
 | Composer caret | painted: caret-allowed screenshots differed from caret-hidden ones in 7 of 10 (sidebar closed) and 5 of 10 (open) samples; the two caret-hidden controls were byte-identical |
 | Tab laps | Closed on sign-in (2 stops), opening screen (19 stops sidebar closed, 27 open), conversation (29 stops) |
 | `Tab` consumed | "Code Editor" in an answer; exit `Escape` then `Tab`; no `aria-describedby` |
-| Streamed answer, 5.6 s | status region text: "Generating...", "Response complete"; log region: 196 additions, 141 with text, 10 text edits, 164 removals; 2,293 `textContent` characters added during the stream, 1,736 at the end, 1,210 as `innerText` |
+| Streamed answer, 5.6 s | status region text: "Generating...", "Response complete"; log region: 196 mutation records adding nodes, 141 with added text of nonzero length (whitespace counts), 10 text edits, 164 records removing nodes; 2,293 `textContent` characters added after the region existed (the user's message, already in it, is not counted), 1,736 at the end (which does include it), 1,210 as `innerText`. Tool-using turn: additions "Reading skill Reading skill" at 2,950 ms and "Read skill" at 3,832 ms, with edits between and after |
 | Toolkit toggles | no live-region change in the 0.96 s recorded after each; `menuitemcheckbox`; `checked` false to true on `Enter` (Web Context) and `Space` (Code Sandbox), back to false on second `Space`; request carried `tool_ids: ["web_context_toolkit"]` |
 | Temporary Chat | no state attribute, no live-region change in the recorded interval; request `chat_id` prefixed `temporary`; 0 chats persisted |
 | Reflow | no horizontal page scroll at 640x360 or 320x256 CSS px on sign-in, opening screen, conversation; a long code line overflows only inside the editor's scroller (2,021 px of content in 286 px at 320) |
@@ -204,7 +204,7 @@ each with defaults and with Accessibility Mode on. Chromium 149.0.7827.55.
 | Focus to body after Stop | yes | yes | yes | yes |
 | Grouped tool calls named "Toggle details" | yes | yes | yes | yes |
 | Non-tab button inside the tab strip `tablist` | yes | yes | yes | yes |
-| Streaming adds the reply to its live region as fragments (92 text-bearing additions) | yes | yes | yes | yes |
+| Streaming adds the reply to its live region as many separate additions (92 with text of nonzero length) | yes | yes | yes | yes |
 | Cursor pulse, spinner and token fade under reduced motion | yes | yes | yes | yes |
 | Tools view drops focus, ignores arrows | no | no | no | no |
 | Sign-in title is not a heading | no | no | no | no |
@@ -411,8 +411,9 @@ tests 27, pass 27, fail 0        (11 pure guard tests, 16 routing and cleanup te
 
 The 16 cover: route classification under query strings, trailing and doubled
 slashes, case and percent-encoding; marker injection on every spelling of the
-completion route; Code Sandbox, undeclared models and other inference routes
-never reaching the server on any spelling; fourteen destructive requests
+completion route; Code Sandbox, undeclared models and the other inference
+routes tried (`/openai/chat/completions`, `/api/v1/chat/completions`,
+`/ollama/api/chat`) never reaching the server on any spelling; fourteen destructive requests
 against things the run does not own never reaching the server; folder deletion
 refused, on both the page path and the cleanup path, for a subfolder, a foreign
 chat, a chat whose marker was swapped and a chat owned by another account;
@@ -434,7 +435,11 @@ required to carry this account and the exact marker the run issued for it. A
 marker per creation; a creation with no id in its reply stays reserved as
 "unknown outcome" until a sweep finds its marker, and an unresolved one makes
 the sweep unclean, which halts the run. Routing by origin and normalized path
-for every request, other inference routes refused, service workers blocked.
+for every request, service workers blocked, and other routes that could run a
+model or a tool refused, with one deliberate exemption: `/api/v1/tasks/`, which
+the interface uses for background tasks such as titles and tags, passes
+unchecked. Those calls carry no toolkits and create no saved chat, but they are
+inference the harness does not inspect.
 
 **Third complete production run (00:59 to 01:04 UTC, 2026-12-18), after the
 above passed offline, verbatim:**

@@ -182,25 +182,29 @@ describe the default experience and name the mode where it matters.
   a screen reader speaks them is the expected consequence, not an observation.
 - The transcript is `role="log" aria-live="polite" aria-atomic="false"
   aria-relevant="additions"`, named only by an adjacent heading. During one
-  5.6-second answer the page made 196 node additions inside it, 141 of them
-  carrying text and most of those a single word, 164 removals, and 10 edits to
-  existing text (which `additions` excludes).
+  5.6-second answer the logger recorded, inside it, 196 mutation records that
+  added nodes, 141 of them with added text of nonzero length (whitespace
+  counts, so this is not a count of words), 164 records that removed nodes,
+  and 10 edits to existing text (which `additions` excludes).
 - Two literal measurements of that region, both as DOM `textContent` without
-  style or script source: 2,293 characters were added during the stream, and
-  the region held 1,736 at the end (1,210 as rendered `innerText`). Both
-  figures include the user's message and the labels of buttons drawn inside
-  the transcript, and the first includes nodes that were later removed, so
-  their ratio is **not** a measure of how much answer text a screen reader is
-  offered twice.
-- What a screen reader does with word-sized additions and replaced nodes in a
+  style or script source: 2,293 characters were added to the region after it
+  existed, and the region held 1,736 at the end (1,210 as rendered
+  `innerText`). The two are not like for like. The end figure includes the
+  user's message, which was already in the region when it was inserted and is
+  not in the added figure; the added figure includes nodes later removed; both
+  include labels of buttons drawn inside the transcript. Their ratio is
+  **not** a measure of how much answer text a screen reader is offered twice.
+- What a screen reader does with many small additions and replaced nodes in a
   polite log (speak each, coalesce them, or drop them) differs by product and
   is exactly what this pass cannot see. The honest statement is that the
   structure for announcing streamed answers exists, a completion message
   exists, and the listening experience is unverified.
-- Tool activity enters the same log: in the recorded tool-using turn, as one
-  addition with the text "Reading skill" (twice in the added node) and then
-  as edits to existing text ("Read skill", later "Read skill, search"), which
-  a log limited to `additions` does not offer. In the intervals recorded
+- Tool activity enters the same log. In the recorded tool-using turn: an
+  addition with the text "Reading skill Reading skill" at 2,950 ms, two edits
+  of existing text to "Read skill" at 3,036 ms, a second addition with the
+  text "Read skill" at 3,832 ms, and an edit to "Read skill, search" at
+  4,020 ms. Additions are what this log asks to have announced and edits are
+  not; what is spoken in either case is unverified. In the intervals recorded
   around them, three toolkit
   toggles (about one second each), creating a folder (1.7 seconds) and turning
   on Temporary Chat changed no live region. Those are bounded observations of
@@ -447,7 +451,7 @@ Level AA is the target set for [ADA Title II](https://www.ada.gov/resources/2024
 | 3.2.4 | [Consistent Identification](https://www.w3.org/WAI/WCAG21/Understanding/consistent-identification) | N/E | Not yet evaluated for this surface; see [VPAT-api.md](VPAT-api.md), [VPAT-pages.md](VPAT-pages.md) for sibling-surface observations. |
 | 3.3.3 | [Error Suggestion](https://www.w3.org/WAI/WCAG21/Understanding/error-suggestion) | N/E | Not yet evaluated for this surface; see [VPAT-api.md](VPAT-api.md), [VPAT-pages.md](VPAT-pages.md) for sibling-surface observations. |
 | 3.3.4 | [Error Prevention (Legal, Financial, Data)](https://www.w3.org/WAI/WCAG21/Understanding/error-prevention-legal-financial-data) | N/E | 2026-12-17 observation: deleting a chat or a folder asks for confirmation in a named modal dialog that `Escape` dismisses without deleting. In the chat dialog focus starts on Cancel. In the folder dialog focus starts on a checkbox, "Delete all contents inside this folder", which is checked by default. Chat content is not legal or financial data; applicability not assessed. |
-| 4.1.3 | [Status Messages](https://www.w3.org/WAI/WCAG21/Understanding/status-messages) | N/E (tested flows pass) | Was Partially Supports, on structure without a screen reader. 2026-12-17: the status messages this pass met are exposed programmatically. A polite atomic region receives the text "Generating..." and "Response complete" (also after Stop); filtering the model picker puts a result count in a similar region; the transcript is a polite `log`. No status message was found that lacks such exposure, so no failure is claimed; and coverage is thin (toasts such as copy confirmations, errors and upload progress were not exercised), so neither is Supports. Two things are recorded without being scored here: toggling Temporary Chat or a toolkit and creating a folder changed no live region in the intervals recorded (those are state changes, scored under 4.1.2 where a state is missing), and during a 5.6-second answer the log received 141 text-bearing node additions whose effect on speech is unknown *(proxy)*. Behavior with NVDA, JAWS or VoiceOver remains unverified; the [protocol](VPAT-chat-screen-reader-protocol.md) task T3 exists to settle it. See [§ 1](#1-surface-description), [§ 2](#2-ai-generated-output-as-an-accessibility-surface). |
+| 4.1.3 | [Status Messages](https://www.w3.org/WAI/WCAG21/Understanding/status-messages) | N/E (tested flows pass) | Was Partially Supports, on structure without a screen reader. 2026-12-17: the status messages this pass met are exposed programmatically. A polite atomic region receives the text "Generating..." and "Response complete" (also after Stop); filtering the model picker puts a result count in a similar region; the transcript is a polite `log`. No status message was found that lacks such exposure, so no failure is claimed; and coverage is thin (toasts such as copy confirmations, errors and upload progress were not exercised), so neither is Supports. Two things are recorded without being scored here: toggling Temporary Chat or a toolkit and creating a folder changed no live region in the intervals recorded (those are state changes, scored under 4.1.2 where a state is missing), and during a 5.6-second answer the log received 141 additions with text of nonzero length, whose effect on speech is unknown *(proxy)*. Behavior with NVDA, JAWS or VoiceOver remains unverified; the [protocol](VPAT-chat-screen-reader-protocol.md) task T3 exists to settle it. See [§ 1](#1-surface-description), [§ 2](#2-ai-generated-output-as-an-accessibility-surface). |
 
 **Level AAA criteria** are not included in this table. VPAT 2.5 treats Level AAA as optional; conformance claims at AA do not include AAA. BayLeaf has not targeted AAA and does not claim it. The [full AAA criterion list](https://www.w3.org/TR/WCAG21/#conformance-reqs) is available from W3C for readers interested in the next tier.
 
