@@ -267,12 +267,11 @@ them `pin:` when touched; do not change them because of this list.
   demo or the provider's status signals; the burden falls on every builder.
 - **journey:class-activity-by-link** was held back by **rooms:whole-class-presence-holds**,
   which passed in production on 2026-12-17, and again on 2026-12-18 with no
-  presence message refused after the limiter change. What remains for it under
-  #165 is appends in a full room: the room acknowledged every one on time, yet
-  a few connections at a time received entries up to 23 s late from the one
-  test client, on the build before batching and the deployed build alike; where
-  the delay arises is not located (`evidence/presence-settling.md`, "Limiter
-  rerun in production").
+  presence message refused after the limiter change. Appends in a full room,
+  which stalled when one laptop held 190 of the sockets, reached 190 listeners
+  on a datacentre machine within a second in 3 trials of 3, and the laptop's
+  stalls were its own connections' (`evidence/presence-settling.md`, "A second
+  vantage"). Nothing remains for it under #165.
 
 **(b) Proposed new platform stories.**
 - **journey:outsiders-know-terms** (Arrive; also Trust): someone who joins a

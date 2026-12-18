@@ -1,0 +1,25 @@
+2026-12-18T03:18:50.078Z limits: sockets 200/room, appends 50/s, presence 5/s, rooms 0/20
+  this run: production; phases appends; overrides WITNESS=190 WITNESS_CMD set
+
+ramp: 10/10 sockets ready in this process, 190/190 in a witness process started by WITNESS_CMD, 4047 ms
+  socket 201: refused (close 1006)
+  raw upgrade at capacity: 429 {"error":"room_busy","retry_after":5}
+  client event-loop lag during ramp: p50=6.3 p99=11.5 max=36.1 ms
+
+appends: 980 over 20 s (49/s from this process, 1/s from the witness), 980 acked, errors {}
+  delivery, send to receive, this process n=9800 p50=71.044189453125 p95=141.785888671875 p99=167.676025390625 max=297.665283203125 ms
+  per socket: min 980 max 980 of 980 acked; 0 sockets short; 0 of 10 sockets closed
+  entry deliveries 9800 (490/s in total)
+  identity: main writer sent 980, 980 acked once each; witness writer sent 19, 19 acked once each; 190/190 witness sockets ready, 0 closed; met: every socket of both processes holds exactly those 980 + 19 entries, each once
+  writer to room, extra over the fastest, main writer: n=980 p50=123 p95=195 p99=223 max=261 ms
+  writer to room, extra over the fastest, witness writer: n=19 p50=44 p95=97 p99=97 max=97 ms
+  room to socket, extra over the fastest (the room's write and broadcast included), this process: n=9990 p50=103 p95=180 p99=229 max=373 ms
+  room to socket, extra over the fastest (the room's write and broadcast included), the witness process: n=189810 p50=254 p95=567 p99=658 max=832 ms
+  ack round trip, main writer: n=980 p50=58 p95=128 p99=145 max=182 ms
+  ack round trip, witness writer: n=19 p50=255 p95=746 p99=746 max=746 ms
+  stalls: none over 1000 ms on either leg or in any ack
+  appends gate: PASSED
+  witness event-loop lag during its whole run: 25 samples more than 20 ms late, the worst 326 ms
+  client event-loop lag during appends: p50=5.5 p99=6.8 max=9.6 ms
+ok   delete synthetic room (200, then 404)
+2026-12-18T03:19:20.805Z rooms left: 0

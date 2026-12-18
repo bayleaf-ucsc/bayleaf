@@ -28,19 +28,21 @@ client's retries multiplied the count. The limiter now holds one second of
 credit (DESIGN.md, "Presence relay", Rate). **That change is deployed
 (2026-12-18 02:42 UTC) and rerun in production under "Limiter rerun" below:
 runs 1, 2 and 5 met every gate, with no socket closed and no `presence_rate`
-refusal in any of them (one run each). Issue #165 stays open on one gate: run
-4's appends gate read `NOT PASSED: 1637 stalls`.** Every append was acknowledged
-on time and held once by every socket; a few connections at a time received
-entries up to 23 s late. The isolated comparison the rule requires found the
-same in all 18 trials on the build before batching and on the deployed build
-alike, so stalling is not new with this work (whether it is worse on the
-deployed build, whose legacy arm had the two longest stalls, six trials an arm
-do not show either way); where on those connections
-they arise (the room's side or this one test client's network path) is not
-shown, which under the operator's rule is unresolved and blocks. What would
-settle it is the same run from a second machine on another network
+refusal in any of them (one run each). Run 4 met every gate except appends,
+which read `NOT PASSED: 1637 stalls`: every append was acknowledged on time and
+held once by every socket, while a few connections at a time received entries
+up to 23 s late.** The isolated comparison found the same in all 18 trials on
+the build before batching and on the deployed build alike. A second vantage
+then placed it: with 190 listeners on the test laptop and 10 on a datacentre
+machine, the laptop's sockets stalled and the other machine's had the same
+entries on time, 3 trials of 3; with the 190 on the datacentre machine the gate
+read PASSED, 3 of 3. **The stalls are the test laptop's side of its own
+connections, not the room's, and #165's closing rule is met under the operator
+ruling written beside run 4**
 ([evidence/presence-settling.md](evidence/presence-settling.md), "Limiter rerun
-in production"). Still pending: the live retirement (it was scheduled for the
+in production" and "A second vantage"). A full room's fan-out should not be
+judged from one residential client holding every socket: see "Measuring
+fan-out from one client" below. Still pending: the live retirement (it was scheduled for the
 2026-11-13 08:17 UTC retention run; its outcome is not recorded here), the
 phone-on-another-network and dashboard checks, and the fresh-session discovery playtests. Contract: [DESIGN.md](DESIGN.md). Deployment and recovery:
 [OPERATIONS.md](OPERATIONS.md). Exposure decisions: DECISIONS.md item 13 (Adam,
@@ -181,10 +183,11 @@ After the Worker with the one-second presence bucket is deployed, then the API
 synthetic rooms the script deletes. No overrides other than those shown.
 
 **Run on 2026-12-18 UTC** (Worker `9e0dc89d`, API `9f029324`), ticked below as
-it came out: every line met or recorded except run 4's appends gate, whose
-disposition is "unresolved, blocks". Outputs and the line-by-line table:
+it came out. Run 4's appends gate did not pass from the laptop (demonstrated
+client stalls) and passed with the listeners at a second vantage, under the
+ruling written beside it. Outputs and the line-by-line table:
 [evidence/presence-settling.md](evidence/presence-settling.md), "Limiter rerun
-in production".
+in production" and "A second vantage".
 
 ```bash
 cd rooms/worker
@@ -291,7 +294,9 @@ Run 4, appends with the witness, the deck on batches, co-editing, a quiet room:
       sockets closed`; the deck reads "projector holds every phone's last tap
       of this phase: yes" in both phases with `150/150 phones` and the burst
       `by 150 of 150 phones`; co-editing `converged: true`.
-- [ ] Gate, tolerance, appends: the line `appends gate: PASSED`. The harness
+- [x] Gate, tolerance, appends: the line `appends gate: PASSED` (2026-12-18:
+      not from the laptop, 1,637 stalls; PASSED with the listeners at the
+      second vantage, under the ruling below). The harness
       prints it only when both of these hold, with no exemptions:
   - *identity:* each writer (this process's at 49/s, the witness's at a
     verified 1/s) has exactly one timed ack for every id it sent, and every
@@ -304,6 +309,29 @@ Run 4, appends with the witness, the deck on batches, co-editing, a quiet room:
   threshold is a choice, not a fact about November). Beside each stall the
   harness prints how long that process's event loop was blocked and what the
   other process saw. Both are information. Neither changes the verdict.
+
+  **Operator ruling on the first condition for run 4** (the lead agent under
+  Adam's delegation, 2026-12-17 Pacific, made before the second-vantage runs
+  and so before their result). A passing appends run must come from a vantage
+  that can observe one. Reason: the laptop's appends runs stalled on every
+  build, the one before this work included, so a PASSED line from the laptop
+  alone was not attainable whatever the room did, and the rule as first
+  written could not then tell a sound room from an unsound one.
+  - If a second vantage shows the stalls to be this laptop's path (stalls only
+    on the laptop's sockets while the remote sockets have the same entries on
+    time, 3 of 3 trials), run 4's passing run is one in which the gate prints
+    PASSED with the listeners at the remote vantage, the identity and 1,000 ms
+    rules unchanged, and the laptop's runs keep their disposition as
+    demonstrated client stalls.
+  - If instead the stalls are on the room's or the edge's side on both builds,
+    no vantage can print PASSED, and #165 closes on the second branch of the
+    operator's rule: the build before batching stalled the same way in 18 of
+    18 isolated trials, so the change did not break a passing workload, and
+    the defect goes to its own issue with the comparison as evidence.
+  - If the result is unresolved, #165 stays open.
+
+  The first case is the one that occurred
+  (`evidence/presence-settling.md`, "A second vantage").
 - [x] Record: if the line reads `appends gate: NOT PASSED: ...`, the run with
       every reason on that line and every stall line, and its disposition
       under the rule above.
@@ -330,6 +358,24 @@ Then:
 
 - [x] Record: Worker and API versions and the four outputs in
       `evidence/presence-settling.md`; update the status line above.
+
+### Measuring fan-out from one client
+
+Learned on 2026-12-18. A MacBook on a home network holding 190 sockets of one
+room, each receiving 49 entries a second, saw a few of its own connections
+deliver seconds late in every run, on every build, while its event loop stayed
+unblocked and the room acknowledged every append on time. The same 190 sockets
+on a datacentre machine, and 100 on the laptop, did not. So:
+
+- Do not read a stall seen only by a client that holds most of a room's
+  sockets as a property of the room. Split the listeners across two vantages
+  (`WITNESS=<n> WITNESS_CMD="ssh <host> node <dir>/fanout-witness.mjs"`; only
+  ticket URLs cross, on stdin) and compare the same entries at both.
+- A stall at both vantages for the same entries is the room's or the edge's. A
+  stall at one vantage only is that vantage's.
+- A small machine has its own ceiling: the 1 vCPU droplet used here ran its
+  event loop up to 387 ms late with 190 sockets, and its slowest delivery came
+  within 70 ms of the 1,000 ms rule.
 
 ### Browser proof against production
 

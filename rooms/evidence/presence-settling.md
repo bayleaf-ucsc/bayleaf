@@ -392,7 +392,9 @@ its body read. Whether production has an analogue was not tested.
 The checklist is QUALIFICATION.md, "Limiter rerun". Every run that was started
 is here with its output; none replaces another. **Result: runs 1, 2 and 5 met
 every gate. Run 4 met every gate but one: `appends gate: NOT PASSED: 1637
-stalls`. #165's closing rule is not met.** Synthetic rooms only, all deleted
+stalls`.** As first written this section ended with #165's closing rule not
+met; the next section ("A second vantage") shows the stalls to be this
+laptop's, and how the rule is then met. Synthetic rooms only, all deleted
 (`rooms left: 0` after each run).
 
 ### Deploy record
@@ -715,3 +717,126 @@ under $1.
 
 On what the limiter change was for: 53 `presence_rate` refusals in run 1 on
 2026-12-17 with the earlier limiter, none in runs 1, 2 and 5 here. One run each.
+
+## A second vantage for run 4's appends (2026-12-18 03:15 to 03:24 UTC)
+
+Operator decision (the lead agent under Adam's delegation, 2026-12-17 Pacific),
+taken before any of these runs: measure the same appends in production with
+listeners at a second machine on another network, no API key leaving the
+laptop, and read the result by rules fixed beforehand:
+
+- stalls only on the laptop's sockets while the remote sockets have the same
+  entries on time, in at least 3 of 3 trials: a demonstrated client-path stall
+  of this laptop;
+- stalls at both vantages for the same entries: the room's or the edge's side;
+- anything else: unresolved.
+
+**Result: the first reading, 3 of 3.** With 190 listeners on the laptop and 10
+on the second machine, the laptop's sockets stalled in all three trials and the
+second machine's sockets had every one of those entries within 1,000 ms. With
+the 190 on the second machine and 10 on the laptop, in the same production
+rooms at the same rate, `appends gate: PASSED` in all three trials. With 100 at
+each, PASSED in all three trials whose record was collected.
+
+**Setup.** The second vantage was Adam's DigitalOcean droplet (SFO1, 1 vCPU,
+Node 24), reached over ssh; like the laptop it reaches Cloudflare at SJC. The
+laptop created each synthetic room through the API, minted the tickets and ran
+the writer at 49/s; the droplet ran `test/fanout-witness.mjs`, unmodified in
+what it measures, from a temporary directory, received only single-use ticket
+URLs for that room on stdin, and wrote one entry a second. No key and no other
+file went there; the directory was removed afterwards and verified gone. The
+harness gained `WITNESS_CMD`, which starts the witness with another command,
+and a line for the witness's loop lag. The BayLeaf Sandbox was tried first and
+not used: from `/sandbox/exec` its outbound TLS passes through an intercepting
+proxy whose CA file the exec user cannot read, so `curl` and Node HTTPS both
+failed there, and working around that would have changed its configuration (it
+was woken for the check and paused again). Per trial, from `rooms/worker`:
+`WITNESS=<10|100|190> WITNESS_CMD="ssh <host> node <dir>/fanout-witness.mjs"
+node test/prod-fanout.mjs appends`. Ten runs, about 5 minutes of load, every
+room deleted, no socket closed, no `1013`. All ten outputs, in the order run:
+[`limiter-rerun/second-vantage-trials.tar.gz`](limiter-rerun/second-vantage-trials.tar.gz).
+
+| Trial | Start (UTC) | Listeners, laptop / droplet | Gate | Stall lines, laptop / droplet sockets | Room to socket, laptop: p50 / p99 / max ms | Droplet: p50 / p99 / max ms | Ack, max ms | Laptop loop lag max, ms | Droplet loop lag |
+|---|---|---|---|---|---|---|---|---|---|
+| pilot | 03:15:13 | 100 / 100 | `NOT PASSED: no witness record` | 0 / 0 | 129 / 315 / 527 | not collected | 210 | 16.6 ms | not collected |
+| 1 | 03:17:27 | 100 / 100 | `PASSED` | 0 / 0 | 156 / 444 / 636 | 153 / 408 / 553 | 419 | 13.6 ms | worst 225 ms |
+| 2 | 03:18:12 | 100 / 100 | `PASSED` | 0 / 0 | 158 / 335 / 436 | 155 / 249 / 319 | 271 | 13.3 ms | worst 199 ms |
+| 3 | 03:18:50 | 10 / 190 | `PASSED` | 0 / 0 | 103 / 229 / 373 | 254 / 658 / 832 | 182 | 9.6 ms | worst 326 ms |
+| 4 | 03:19:26 | 190 / 10 | `NOT PASSED: 981 stalls` | 981 / 0 | 68 / 12915 / 33860 | 52 / 89 / 114 | 299 | 17.8 ms | worst 73 ms |
+| 5 | 03:20:27 | 100 / 100 | `PASSED` | 0 / 0 | 42 / 213 / 749 | 43 / 128 / 370 | 252 | 16.3 ms | worst 243 ms |
+| 6 | 03:21:06 | 10 / 190 | `PASSED` | 0 / 0 | 35 / 180 / 670 | 96 / 296 / 552 | 265 | 13.7 ms | worst 359 ms |
+| 7 | 03:21:42 | 190 / 10 | `NOT PASSED: 987 stalls` | 987 / 0 | 237 / 5365 / 17246 | 211 / 300 / 374 | 393 | 14.0 ms | worst 85 ms |
+| 8 | 03:22:29 | 10 / 190 | `PASSED` | 0 / 0 | 18 / 106 / 245 | 187 / 800 / 931 | 243 | 7.7 ms | worst 387 ms |
+| 9 | 03:23:05 | 190 / 10 | `NOT PASSED: 981 stalls` | 981 / 0 | 199 / 2260 / 11125 | 175 / 224 / 260 | 289 | 13.3 ms | worst 77 ms |
+
+In trials 4, 7 and 9 every stall line is on the room-to-socket leg to laptop
+sockets (981, 987 and 981 lines, the longest 33,860 ms, at most 22 of the 190
+late for one entry), and each of those lines ends "the witness process had it
+within 1000 ms on 10 of 10 sockets, later on 0". The droplet's slowest
+delivery in those three trials was 374 ms over its fastest. Identity was met in
+all nine trials with a record.
+
+**Every run that did not pass, and its disposition.**
+
+- *The pilot:* `NOT PASSED: no witness record (the witness's record was not
+  collected)`, with no other reason on the line: a harness fault. The witness
+  exited 200 ms after starting to print its record, which over ssh (stdout a
+  socket) cut a 100-socket record short. It now exits when the write completes.
+  The laptop's 100 sockets showed no stall in that run.
+- *Trials 4, 7 and 9, and run 4 of the rerun above (1,637 stalls):* demonstrated
+  client stalls under the operator's rule, by the reading fixed beforehand. The
+  18 isolated trials and their pilot are the same arrangement (190 listeners on
+  this laptop) and read the same way.
+
+**What this does and does not show.** The room and Cloudflare's edge delivered
+every entry on time to 190 sockets at one address at 9,300 deliveries a second
+when that address was the droplet, and to the droplet's sockets while the
+laptop's were stalling on the same entries. So the delay is on this laptop's
+side of its connections when it holds about 190 of them at that rate: its
+network path (Wi-Fi, home router, access link) or its network stack below the
+event loop, which stayed unblocked. Which of those was not examined. At 100
+sockets the laptop did not stall in four runs. The droplet is not a fast
+vantage: with 190 sockets its own event loop ran up to 387 ms late and its
+slowest delivery was 931 ms over its fastest, inside the 1,000 ms rule but not
+by much. The earlier reading in this file, "unresolved", is superseded by
+this section; the words stay as they were written.
+
+**Run 4's passing run** (operator ruling, QUALIFICATION.md): trial 3, the
+first with the listeners at the second vantage. Its full output:
+
+```text
+2026-12-18T03:18:50.078Z limits: sockets 200/room, appends 50/s, presence 5/s, rooms 0/20
+  this run: production; phases appends; overrides WITNESS=190 WITNESS_CMD set
+
+ramp: 10/10 sockets ready in this process, 190/190 in a witness process started by WITNESS_CMD, 4047 ms
+  socket 201: refused (close 1006)
+  raw upgrade at capacity: 429 {"error":"room_busy","retry_after":5}
+  client event-loop lag during ramp: p50=6.3 p99=11.5 max=36.1 ms
+
+appends: 980 over 20 s (49/s from this process, 1/s from the witness), 980 acked, errors {}
+  delivery, send to receive, this process n=9800 p50=71.044189453125 p95=141.785888671875 p99=167.676025390625 max=297.665283203125 ms
+  per socket: min 980 max 980 of 980 acked; 0 sockets short; 0 of 10 sockets closed
+  entry deliveries 9800 (490/s in total)
+  identity: main writer sent 980, 980 acked once each; witness writer sent 19, 19 acked once each; 190/190 witness sockets ready, 0 closed; met: every socket of both processes holds exactly those 980 + 19 entries, each once
+  writer to room, extra over the fastest, main writer: n=980 p50=123 p95=195 p99=223 max=261 ms
+  writer to room, extra over the fastest, witness writer: n=19 p50=44 p95=97 p99=97 max=97 ms
+  room to socket, extra over the fastest (the room's write and broadcast included), this process: n=9990 p50=103 p95=180 p99=229 max=373 ms
+  room to socket, extra over the fastest (the room's write and broadcast included), the witness process: n=189810 p50=254 p95=567 p99=658 max=832 ms
+  ack round trip, main writer: n=980 p50=58 p95=128 p99=145 max=182 ms
+  ack round trip, witness writer: n=19 p50=255 p95=746 p99=746 max=746 ms
+  stalls: none over 1000 ms on either leg or in any ack
+  appends gate: PASSED
+  witness event-loop lag during its whole run: 25 samples more than 20 ms late, the worst 326 ms
+  client event-loop lag during appends: p50=5.5 p99=6.8 max=9.6 ms
+ok   delete synthetic room (200, then 404)
+2026-12-18T03:19:20.805Z rooms left: 0
+```
+
+Trials 6 and 8 passed likewise. Those runs are the appends phase alone; run 4's
+other gates (the deck on batches, co-editing, the quiet room) held in run 4 as
+recorded above.
+
+**#165's closing rule, as amended by that ruling, is met:** runs 1, 2 and 5
+each passed as run; run 4's gates other than appends held in its own run and
+its appends gate printed PASSED from the vantage that can observe one; and
+every recorded run that did not pass has its disposition above.

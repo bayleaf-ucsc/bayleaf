@@ -39,9 +39,9 @@ process.stdin.setEncoding("utf8").on("data", (d) => {
     else if (line === "quiet") clearInterval(probe);
     else if (line === "stop") {
       clearInterval(probe);
-      console.log(JSON.stringify({ sockets: socks.length, ready, closes, errors, sent, obs, acks, lag }));
       for (const ws of socks) ws.onclose = null, ws.close();
-      setTimeout(() => process.exit(0), 200);
+      // Exit only once the record is written: over ssh stdout is a socket, and a large record is still in flight after 200 ms.
+      process.stdout.write(JSON.stringify({ sockets: socks.length, ready, closes, errors, sent, obs, acks, lag }) + "\n", () => setTimeout(() => process.exit(0), 200));
     }
   }
 });
