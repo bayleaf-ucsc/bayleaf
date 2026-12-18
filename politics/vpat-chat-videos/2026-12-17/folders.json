@@ -1,6 +1,6 @@
 {
  "scene": "folders",
- "capturedAt": "2026-12-17T21:11:00.612Z",
+ "capturedAt": "2026-12-18T01:02:03.339Z",
  "surface": "https://chat.bayleaf.dev",
  "axe": {
   "violations": [
@@ -281,7 +281,7 @@
  },
  "afterCreate": {
   "focus": "New Folder",
-  "liveWindowMs": 1661,
+  "liveWindowMs": 1656,
   "liveEvents": 0,
   "live": []
  },
@@ -291,7 +291,7 @@
   "role": "button",
   "id": "sidebar-chat-menu-<uuid>",
   "indicator": true,
-  "outline": "solid 2px oklab(0.621585 -0.0375772 -0.20916)",
+  "outline": "solid 2px oklab(0.6215 -0.0375614 -0.209072)",
   "inViewport": true,
   "size": "20x20"
  },
@@ -340,7 +340,7 @@
  "pickFolder": {
   "by": "ArrowDown",
   "presses": 0,
-  "name": "bayleaf-vpat-def92b85",
+  "name": "bayleaf-vpat-3413c70c",
   "role": "menuitem",
   "indicator": true,
   "outline": "solid 2px oklch(0.623 0.214 259.815)",
@@ -518,7 +518,7 @@
       },
       {
        "target": "#bits-c2 > .truncate.min-w-0",
-       "html": "<div class=\"min-w-0 truncate\">bayleaf-vpat-def92b85</div>",
+       "html": "<div class=\"min-w-0 truncate\">bayleaf-vpat-3413c70c</div>",
        "detail": "Element's background color could not be determined because it is overlapped by another element"
       },
       {

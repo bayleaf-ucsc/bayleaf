@@ -1,6 +1,6 @@
 {
  "scene": "accessibilityMode",
- "capturedAt": "2026-12-17T21:13:30.203Z",
+ "capturedAt": "2026-12-18T01:04:33.640Z",
  "surface": "https://chat.bayleaf.dev",
  "axe": "4.14.1",
  "chromium": "149.0.7827.55",
@@ -106,7 +106,15 @@
     },
     {
      "role": "button",
-     "name": "What am I allowed to do here? Prompt"
+     "name": "Give me a quick overview of Generative AI. Prompt"
+    },
+    {
+     "role": "button",
+     "name": "How are my chats with you stored and used? Prompt"
+    },
+    {
+     "role": "button",
+     "name": "Which model are you? (Which LLM? Which inference provider?) Prompt"
     },
     {
      "role": "button",
@@ -118,15 +126,7 @@
     },
     {
      "role": "button",
-     "name": "Which model are you? (Which LLM? Which inference provider?) Prompt"
-    },
-    {
-     "role": "button",
-     "name": "How are my chats with you stored and used? Prompt"
-    },
-    {
-     "role": "button",
-     "name": "Give me a quick overview of Generative AI. Prompt"
+     "name": "What am I allowed to do here? Prompt"
     },
     {
      "role": "button",

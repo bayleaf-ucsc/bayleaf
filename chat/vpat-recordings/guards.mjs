@@ -17,6 +17,34 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const isUuid = value => typeof value === 'string' && uuid.test(value);
 
 const refuse = reason => ({ ok: false, reason });
+
+// One spelling of a request path, so that a trailing slash, a doubled slash,
+// an encoded character or a query string cannot walk around a rule.
+export function normalizePath(pathname) {
+  let path = pathname;
+  try { path = decodeURIComponent(pathname); } catch { /* keep the raw path */ }
+  path = path.replace(/\/{2,}/g, '/').replace(/\/+$/, '').toLowerCase();
+  return path === '' ? '/' : path;
+}
+
+// Which rule a request falls under. Decided on origin and normalized path
+// only: the query string never matters.
+//   completion      the one inference route the harness uses; checked and tagged
+//   inference       any other route that could run a model or a tool; always refused
+//   chat-or-folder  the chat and folder API; writes are checked for ownership
+//   pass            everything else on the origin
+//   foreign         another origin
+export function routeKind(href, origin) {
+  let url;
+  try { url = new URL(href); } catch { return 'foreign'; }
+  if (url.origin !== origin) return 'foreign';
+  const path = normalizePath(url.pathname);
+  if (path === '/api/chat/completions') return 'completion';
+  if (/^\/api\/v1\/tasks\//.test(path)) return 'pass'; // titles and tags: no tools, no saved chat
+  if (/\/completions?$/.test(path) || /\/chat\/completions/.test(path) || /^\/(openai|ollama)(\/|$)/.test(path) || /^\/api\/(generate|chat)$/.test(path)) return 'inference';
+  if (/^\/api\/v1\/(chats|folders)(\/|$)/.test(path)) return 'chat-or-folder';
+  return 'pass';
+}
 const allow = { ok: true };
 
 // The bootstrap file must describe the dedicated probe account, not merely an
@@ -69,7 +97,7 @@ export function completionVerdict(body, scene, owned) {
 //   owned: { chats: Set<id>, folders: Set<id>, folderName: string }
 export function mutationVerdict({ method, pathname, body }, owned) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(method)) return allow;
-  const parts = pathname.replace(/\/+$/, '').split('/').filter(Boolean); // api v1 chats|folders ...
+  const parts = normalizePath(pathname).split('/').filter(Boolean); // api v1 chats|folders ...
   const [, , kind, first, ...rest] = parts;
   if (kind === 'folders') {
     if (first === undefined) {
@@ -92,12 +120,26 @@ export function mutationVerdict({ method, pathname, body }, owned) {
   return refuse('unrecognized chat or folder write');
 }
 
-// Deleting a folder deletes what is inside it by default.
-export function folderContentsVerdict(listing, childFolders, ownedChats) {
-  if (!listing || listing.status !== 200 || !Array.isArray(listing.data)) return refuse('folder contents could not be read');
-  if (!childFolders || childFolders.status !== 200 || !Array.isArray(childFolders.data)) return refuse('folder list could not be read');
-  for (const chat of listing.data) {
-    if (!ownedChats.has(chat.id)) return refuse('folder holds a chat this run did not create');
+// Deleting a folder deletes what is inside it by default, subfolders
+// included. One verdict for both paths that can delete one (the interface and
+// the API cleanup): no subfolder of any kind, and every chat inside must be
+// proven this run's by reading it back: this account, and exactly the marker
+// this run gave it. Membership in the run's own id list is not proof.
+//   folders   reply of the folder list
+//   contents  reply of the folder's chat list
+//   records   Map chat id -> reply of reading that chat
+//   runChats  Map chat id -> marker this run issued for it
+export function folderDeleteVerdict({ folderId, folders, contents, records }, session, runChats) {
+  if (!folders || folders.status !== 200 || !Array.isArray(folders.data)) return refuse('folder list could not be read');
+  if (!contents || contents.status !== 200 || !Array.isArray(contents.data)) return refuse('folder contents could not be read');
+  if (folders.data.some(row => row?.parent_id === folderId)) return refuse('folder has a subfolder');
+  for (const chat of contents.data) {
+    const marker = runChats.get(chat?.id);
+    if (!marker) return refuse('folder holds a chat this run did not create');
+    const record = records?.get(chat.id);
+    if (!record || record.status !== 200 || !record.data) return refuse('a chat in the folder could not be read');
+    if (record.data.user_id !== session.userId) return refuse('a chat in the folder belongs to another account');
+    if (record.data.variables?.bayleaf_probe !== marker) return refuse('a chat in the folder does not carry this run\'s marker');
   }
   return allow;
 }

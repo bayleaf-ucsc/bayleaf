@@ -1,6 +1,6 @@
 {
  "scene": "reflow",
- "capturedAt": "2026-12-17T21:12:05.281Z",
+ "capturedAt": "2026-12-18T01:03:07.668Z",
  "surface": "https://chat.bayleaf.dev",
  "axe": "4.14.1",
  "chromium": "149.0.7827.55",
@@ -69,12 +69,12 @@
      "More",
      "Selected model: Basic",
      "Model controls",
+     "Give me a quick overview of Generative A",
      "Which model are you? (Which LLM? Which i",
      "What am I allowed to do here? Prompt",
+     "Make me an awesome artifact with a 10-se",
      "How are my chats with you stored and use",
-     "Give me a quick overview of Generative A",
-     "Tell me a joke about UC Santa Cruz. Prom",
-     "Make me an awesome artifact with a 10-se"
+     "Tell me a joke about UC Santa Cruz. Prom"
     ]
    }
   },
@@ -98,9 +98,9 @@
    "pageScrollsHorizontally": false,
    "scrollWidth": 640,
    "clippedOrOverflowing": [
-    "div.cm-content 85..1732 (inside scroller div.cm-scroller) \"message = \"This single-l\"",
-    "div.cm-line cm-activeLine 85..1732 (inside scroller div.cm-scroller) \"message = \"This single-l\"",
-    "span.ͼe 175..1730 (inside scroller div.cm-scroller) \"\"This single-line Python\""
+    "div.cm-content 85..2143 (inside scroller div.cm-scroller) \"example_string = \"This i\"",
+    "div.cm-line cm-activeLine 85..2143 (inside scroller div.cm-scroller) \"example_string = \"This i\"",
+    "span.ͼe 234..2141 (inside scroller div.cm-scroller) \"\"This is a deliberately \""
    ],
    "overflowCount": 3,
    "axe": {
@@ -142,12 +142,12 @@
        },
        {
         "target": ".cm-line",
-        "html": "<div class=\"cm-line cm-activeLine\">message = <span class=\"ͼe\">\"This single-line Python string contains far more than one hundred and fifty characters, which satisfies the stated constraint about assig",
+        "html": "<div class=\"cm-line cm-activeLine\">",
         "detail": "Element's background color could not be determined because it is overlapped by another element"
        },
        {
         "target": ".ͼe",
-        "html": "<span class=\"ͼe\">\"This single-line Python string contains far more than one hundred and fifty characters, which satisfies the stated constraint about assigning a sufficiently long string to a variable",
+        "html": "<span class=\"ͼe\">\"This is a deliberately long string assigned to a variable, containing well over one hundred and fifty characters of ordinary text, padded generously with extra words so that it comfo",
         "detail": "Element's background color could not be determined because it is overlapped by another element"
        }
       ]
@@ -156,7 +156,7 @@
     "passes": 27
    },
    "scrollers": [
-    "div.cm-scroller scrolls 1677/570 tabindex=-1"
+    "div.cm-scroller scrolls 2088/570 tabindex=-1"
    ],
    "table": {
     "left": 54,
@@ -170,9 +170,9 @@
     "pageScrollsHorizontally": false,
     "scrollWidth": 640,
     "clippedOrOverflowing": [
-     "div.cm-content 85..1732 (inside scroller div.cm-scroller) \"message = \"This single-l\"",
-     "div.cm-line cm-activeLine 85..1732 (inside scroller div.cm-scroller) \"message = \"This single-l\"",
-     "span.ͼe 175..1730 (inside scroller div.cm-scroller) \"\"This single-line Python\""
+     "div.cm-content 85..2143 (inside scroller div.cm-scroller) \"example_string = \"This i\"",
+     "div.cm-line cm-activeLine 85..2143 (inside scroller div.cm-scroller) \"example_string = \"This i\"",
+     "span.ͼe 234..2141 (inside scroller div.cm-scroller) \"\"This is a deliberately \""
     ],
     "overflowCount": 3
    },
@@ -245,10 +245,10 @@
      "More",
      "Selected model: Basic",
      "Model controls",
-     "Which model are you? (Which LLM? Which i",
-     "Make me an awesome artifact with a 10-se",
-     "How are my chats with you stored and use",
      "Tell me a joke about UC Santa Cruz. Prom",
+     "Which model are you? (Which LLM? Which i",
+     "How are my chats with you stored and use",
+     "Make me an awesome artifact with a 10-se",
      "What am I allowed to do here? Prompt",
      "Give me a quick overview of Generative A"
     ]
@@ -274,9 +274,9 @@
    "pageScrollsHorizontally": false,
    "scrollWidth": 320,
    "clippedOrOverflowing": [
-    "div.cm-content 49..1645 (inside scroller div.cm-scroller) \"my_long_string = \"This i\"",
-    "div.cm-line cm-activeLine 49..1645 (inside scroller div.cm-scroller) \"my_long_string = \"This i\"",
-    "span.ͼe 198..1643 (inside scroller div.cm-scroller) \"\"This is a deliberately \""
+    "div.cm-content 49..2040 (inside scroller div.cm-scroller) \"message = \"This single-l\"",
+    "div.cm-line cm-activeLine 49..2040 (inside scroller div.cm-scroller) \"message = \"This single-l\"",
+    "span.ͼe 139..2038 (inside scroller div.cm-scroller) \"\"This single-line string\""
    ],
    "overflowCount": 3,
    "axe": {
@@ -322,7 +322,7 @@
     "passes": 27
    },
    "scrollers": [
-    "div.cm-scroller scrolls 1626/286 tabindex=-1"
+    "div.cm-scroller scrolls 2021/286 tabindex=-1"
    ],
    "table": {
     "left": 18,
@@ -336,9 +336,9 @@
     "pageScrollsHorizontally": false,
     "scrollWidth": 320,
     "clippedOrOverflowing": [
-     "div.cm-content 49..1645 (inside scroller div.cm-scroller) \"my_long_string = \"This i\"",
-     "div.cm-line cm-activeLine 49..1645 (inside scroller div.cm-scroller) \"my_long_string = \"This i\"",
-     "span.ͼe 198..1643 (inside scroller div.cm-scroller) \"\"This is a deliberately \""
+     "div.cm-content 49..2040 (inside scroller div.cm-scroller) \"message = \"This single-l\"",
+     "div.cm-line cm-activeLine 49..2040 (inside scroller div.cm-scroller) \"message = \"This single-l\"",
+     "span.ͼe 139..2038 (inside scroller div.cm-scroller) \"\"This single-line string\""
     ],
     "overflowCount": 3
    }

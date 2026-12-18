@@ -1,6 +1,6 @@
 {
  "scene": "keyboardFlow",
- "capturedAt": "2026-12-17T21:10:16.067Z",
+ "capturedAt": "2026-12-18T01:01:15.135Z",
  "surface": "https://chat.bayleaf.dev",
  "axe": "4.14.1",
  "chromium": "149.0.7827.55",
@@ -10,7 +10,7 @@
    "name": "Stop",
    "role": "button",
    "indicator": true,
-   "outline": "solid 2px oklab(0.620885 -0.0375768 -0.209157)",
+   "outline": "solid 2px oklab(0.620849 -0.0375723 -0.209133)",
    "inViewport": true,
    "size": "30x30"
   },
@@ -125,12 +125,12 @@
        },
        {
         "target": ".line-clamp-3",
-        "html": "<div class=\" text-sm text-base-500 flex-1 line-clamp-3 svelte-vhdo11\">This will delete <span class=\" font-normal svelte-vhdo11\">Tide Pool Prose</span>.</div>",
+        "html": "<div class=\" text-sm text-base-500 flex-1 line-clamp-3 svelte-vhdo11\">This will delete <span class=\" font-normal svelte-vhdo11\">Tide Pool Overview</span>.</div>",
         "detail": "Element has insufficient color contrast of 2.77 (foreground color: #9b9b9b, background color: #ffffff, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1"
        },
        {
         "target": ".font-normal.svelte-vhdo11",
-        "html": "<span class=\" font-normal svelte-vhdo11\">Tide Pool Prose</span>",
+        "html": "<span class=\" font-normal svelte-vhdo11\">Tide Pool Overview</span>",
         "detail": "Element has insufficient color contrast of 2.77 (foreground color: #9b9b9b, background color: #ffffff, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1"
        }
       ]

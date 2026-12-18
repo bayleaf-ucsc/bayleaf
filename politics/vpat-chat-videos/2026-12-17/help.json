@@ -1,6 +1,6 @@
 {
  "scene": "help",
- "capturedAt": "2026-12-17T21:10:48.454Z",
+ "capturedAt": "2026-12-18T01:01:48.999Z",
  "surface": "https://chat.bayleaf.dev",
  "axe": {
   "violations": [
@@ -160,7 +160,7 @@
   "seconds": 3.6,
   "states": [
    {
-    "atMs": 43,
+    "atMs": 36,
     "focus": "chat-input",
     "composerButtons": [
      "More",
@@ -241,12 +241,12 @@
     "removals": 0,
     "inserted": 1,
     "busyChanges": 0,
-    "firstMs": 5903,
-    "lastMs": 5910,
+    "firstMs": 8200,
+    "lastMs": 8206,
     "samples": [
      "Help"
     ],
-    "spanMs": 7
+    "spanMs": 6
    },
    {
     "region": "2:div[role=- live=polite atomic=true relevant=-]",
@@ -257,67 +257,46 @@
     "removals": 0,
     "inserted": 0,
     "busyChanges": 0,
-    "firstMs": 5910,
-    "lastMs": 9335,
+    "firstMs": 8207,
+    "lastMs": 11585,
     "samples": [
      "Generating...",
      "Response complete"
     ],
-    "spanMs": 3425
+    "spanMs": 3378
    },
    {
     "region": "5:div[role=log live=polite atomic=false relevant=additions]",
-    "additions": 25,
-    "textAdditions": 21,
-    "addedChars": 988,
+    "additions": 9,
+    "textAdditions": 5,
+    "addedChars": 962,
     "textChanges": 0,
-    "removals": 33,
+    "removals": 31,
     "inserted": 1,
     "busyChanges": 0,
-    "firstMs": 6358,
-    "lastMs": 9335,
+    "firstMs": 8654,
+    "lastMs": 11585,
     "samples": [
-     "I can help you with BayLeaf — things like understanding your",
-     "and",
-     "model",
-     "access,",
-     "inspecting",
-     "configurations,",
-     "using",
-     "invite"
+     "I can help you with BayLeaf itself — questions about the pla",
+     "cost: 0.00022307\nis_byok: false\nprompt_tokens_details: {\n  c",
+     "Ask Explain"
     ],
-    "spanMs": 2977
+    "spanMs": 2931
    }
   ],
   "liveTimeline": [
-   "27ms r4 region-inserted  \"\"",
-   "34ms r4 addition 24 \"Help\"",
-   "34ms r2 text 13 \"Generating...\"",
-   "482ms r5 region-inserted  \"\"",
-   "3044ms r5 addition 7 \"\"",
-   "3060ms r5 addition 68 \"I can help you with BayLeaf — things like understanding your\"",
-   "3065ms r5 addition 4 \"and\"",
-   "3065ms r5 addition 6 \"model\"",
-   "3065ms r5 addition 8 \"access,\"",
-   "3065ms r5 addition 11 \"inspecting\"",
-   "3065ms r5 addition 6 \"model\"",
-   "3065ms r5 addition 16 \"configurations,\"",
-   "3065ms r5 addition 6 \"using\"",
-   "3246ms r5 addition 7 \"invite\"",
-   "3246ms r5 addition 7 \"codes,\"",
-   "3246ms r5 addition 4 \"and\"",
-   "3246ms r5 addition 10 \"questions\"",
-   "3246ms r5 addition 6 \"about\"",
-   "3246ms r5 addition 4 \"how\"",
-   "3246ms r5 addition 8 \"BayLeaf\"",
-   "3246ms r5 addition 7 \"itself\"",
-   "3246ms r5 addition 7 \"works.\"",
-   "3459ms r5 addition 599 \"cost: 0.000226534\nis_byok: false\nprompt_tokens_details: {\n  \"",
-   "3459ms r2 text 17 \"Response complete\"",
-   "3459ms r5 addition 184 \"I can help you with BayLeaf — things like understanding your\"",
-   "3459ms r5 addition 13 \"Ask Explain\""
+   "22ms r4 region-inserted  \"\"",
+   "28ms r4 addition 24 \"Help\"",
+   "29ms r2 text 13 \"Generating...\"",
+   "476ms r5 region-inserted  \"\"",
+   "3153ms r5 addition 7 \"\"",
+   "3168ms r5 addition 175 \"I can help you with BayLeaf itself — questions about the pla\"",
+   "3407ms r5 addition 593 \"cost: 0.00022307\nis_byok: false\nprompt_tokens_details: {\n  c\"",
+   "3407ms r2 text 17 \"Response complete\"",
+   "3407ms r5 addition 174 \"I can help you with BayLeaf itself — questions about the pla\"",
+   "3407ms r5 addition 13 \"Ask Explain\""
   ],
-  "liveEventCount": 63
+  "liveEventCount": 45
  },
  "request": [
   {
@@ -331,7 +310,7 @@
  ],
  "outline": [
   "main",
-  "  tabpanel \"Synthetic Accessibility Check\"",
+  "  tabpanel \"Assistant Capability Inquiry\"",
   "    navigation",
   "    generic [live=polite]",
   "    region \"Chat Conversation\"",
@@ -357,7 +336,7 @@
   "      button \"Send message\" [disabled=true]",
   "  button \"Split screen\" [pressed=false]",
   "  tablist \"Tabs\"",
-  "    tab \"Synthetic Accessibility Check\" [selected=true]",
+  "    tab \"Assistant Capability Inquiry\" [selected=true]",
   "    button \"Chat actions\" [expanded=false hasPopup=menu]",
   "  button \"New tab\" [expanded=false hasPopup=menu]",
   "  button \"Status\" [expanded=false hasPopup=menu]"

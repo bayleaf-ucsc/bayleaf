@@ -45,7 +45,7 @@ All five reproduce on `v0.14.1` and `dev`, with Accessibility Mode off and on.
 | Report | WCAG | Finding |
 |---|---|---|
 | [open-webui#36595](https://github.com/open-webui/open-webui/issues/36595) | 2.1.2 | Tab gets stuck in a reply's code block (it indents the code); Escape then Tab leaves, and nothing says so |
-| [open-webui#36596](https://github.com/open-webui/open-webui/issues/36596) | 4.1.2 | The Temporary Chat button exposes no on/off state and announces nothing |
+| [open-webui#36596](https://github.com/open-webui/open-webui/issues/36596) | 4.1.2 | The Temporary Chat button exposes no on/off state, and no live region changed in the second recorded after pressing it |
 | [open-webui#36597](https://github.com/open-webui/open-webui/issues/36597) | 2.4.3 | Pressing Stop with the keyboard drops focus to the page body |
 | [open-webui#36598](https://github.com/open-webui/open-webui/issues/36598) | 2.5.3 | A reply's grouped tool-calls row is named "Toggle details" instead of its visible text |
 | [open-webui#36599](https://github.com/open-webui/open-webui/issues/36599) | 1.3.1, 4.1.2 | The Chat actions button sits inside the open-tabs `tablist` |

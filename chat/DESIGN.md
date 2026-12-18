@@ -1358,7 +1358,15 @@ Design decisions (2026-12-17, issue #68):
   in-flight production probe chat is recognized by its own marker and left
   alone. This was a convention in the first version; an independent review of
   PR #215 showed a keyboard flow could have moved and deleted a concurrent
-  probe chat, so it became a boundary.
+  probe chat, so it became a boundary (`boundary.mjs`, matched on origin and
+  normalized path, with one folder-deletion verdict shared by the page and
+  cleanup paths).
+- **No destructive negative test holds a production credential or a route to
+  production.** The first attempt to demonstrate the boundary aimed forbidden
+  requests, a bulk delete among them, at production from a signed-in page and
+  trusted the boundary to stop them. It did, and it was still the wrong test:
+  a regression would have landed before the assertion. Those tests now run in
+  `boundary.test.mjs` against an in-memory fake on loopback.
 - **Code Sandbox tools are not invoked, by refusal rather than by care.** The
   same pseudo-user owns the sandbox fixture the `/api/sandbox` monitors watch in
   standby. Its toggle is tested; a completion carrying `lathe`, or any toolkit

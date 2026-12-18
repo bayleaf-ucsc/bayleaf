@@ -1,7 +1,7 @@
 ---
 source-skill: bayleaf-ops-router
 description: Capture, inspect, retain, and document bounded accessibility evidence for BayLeaf web interfaces.
-status: practiced for Chat keyboard flows and two full headless passes with one independent review; screen-reader protocol written but never run
+status: practiced for Chat keyboard flows and three full headless passes and two rounds of independent review; screen-reader protocol written but never run
 last-reviewed: 2026-12-17
 ---
 
@@ -65,7 +65,7 @@ Choose the harness by what the claim needs:
 
    Run it as a background command (about six minutes). One copy at a time.
 2. Require every scene to report `ok` and the last line to end
-   `"foldersRemaining":0,"clean":true`. A `halted` line means a sweep was not
+   `"creationsOfUnknownOutcome":0,"clean":true`. A `halted` line means a sweep was not
    clean and later scenes were skipped: read it, check the account by hand,
    and remove only what carries this run's marker. A failed scene is evidence too:
    find out why before re-running, and write the failed assumption down.
@@ -118,7 +118,16 @@ it may send (`allow`); reach controls with real `Tab` presses, and reach
 anything destructive by the target's own DOM id (`reachId`), never by being the
 first match; assert each state you depend on instead of recording it; keep
 prompts fixed and synthetic. A new kind of write needs a rule in `guards.mjs`
-and a test that shows the refusal, then one live run of `guardCheck`.
+and tests that show the refusal: a pure one in `guards.test.mjs` and one
+through the real routing in `boundary.test.mjs`, against the fake.
+
+**No destructive negative test may hold a production credential or a route to
+production.** A test that tries to delete, move or invoke what it should not
+runs only against `fake-chat.mjs` or a disposable stock container. Never prove
+a guard by aiming the forbidden request at the live service and trusting the
+guard to catch it: if it regresses, the request lands before the assertion.
+Run `npm test` after any change to `guards.mjs`, `boundary.mjs` or the routing
+in `pass.mjs`, and before any production run.
 
 Write down only what a manifest holds. "Announces nothing" is a claim about a
 screen reader; "no live region changed in the 0.95 s recorded" is a claim about

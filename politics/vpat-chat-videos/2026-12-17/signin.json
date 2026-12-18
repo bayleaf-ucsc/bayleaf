@@ -1,6 +1,6 @@
 {
  "scene": "signin",
- "capturedAt": "2026-12-17T21:08:02.754Z",
+ "capturedAt": "2026-12-18T00:59:03.963Z",
  "surface": "https://chat.bayleaf.dev",
  "axe": {
   "violations": [
@@ -83,7 +83,7 @@
   {
    "tag": "button",
    "text": "Continue with UCSC",
-   "outline": "solid 2px oklab(0.618707 -0.0375802 -0.209176)",
+   "outline": "solid 2px oklab(0.618259 -0.037553 -0.209025)",
    "inViewport": true,
    "size": "448x44",
    "indicator": true,
@@ -109,7 +109,7 @@
   {
    "tag": "button",
    "text": "Continue with UCSC",
-   "outline": "solid 2px oklab(0.621884 -0.0377732 -0.210251)",
+   "outline": "solid 2px oklab(0.621929 -0.0377759 -0.210266)",
    "inViewport": true,
    "size": "448x44",
    "indicator": true,
@@ -148,7 +148,7 @@
    "name": "Continue with UCSC",
    "role": "button",
    "indicator": true,
-   "outline": "solid 2px oklab(0.621941 -0.0377766 -0.21027)",
+   "outline": "solid 2px oklab(0.621862 -0.0377718 -0.210243)",
    "inViewport": true,
    "size": "448x44"
   }

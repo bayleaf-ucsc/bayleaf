@@ -73,21 +73,23 @@ the same morning followed the same discipline and each ended at zero.
 
 **Headline measurements.** The committed manifests under
 [`../../politics/vpat-chat-videos/2026-12-17/`](../../politics/vpat-chat-videos/2026-12-17/)
-are from the day's second complete run (see "Review round" below), and the
-figures here are that run's. The first run's manifests were replaced; where a
-figure moved, the first run's value is in parentheses.
+are from the third complete run (00:59 to 01:04 UTC on 2026-12-18, the evening
+of 2026-12-17 Pacific; see "Second review round" below), and the figures here
+are that run's. Earlier runs' manifests were replaced. Model answers vary
+between runs, so stream counts do too.
 
 | Measure | Result |
 |---|---|
-| axe-core, 19 page states | `meta-viewport` 19/19; `color-contrast` 15/19, 28 nodes (27); `aria-required-children` 9/19; `nested-interactive` 1 (2 nodes); `label-content-name-mismatch` 1; `list` 1. Nothing else. |
+| axe-core, 19 page states | `meta-viewport` 19/19; `color-contrast` 15/19, 28 nodes; `aria-required-children` 9/19; `nested-interactive` 1 (2 nodes); `label-content-name-mismatch` 1; `list` 1. Nothing else. |
 | Interactive controls without an accessible name | 0 |
-| Distinct controls reached by keyboard | 65 (67); 60 buttons, links, tabs, menu items and checkboxes with their own outline or ring (62); 5 text fields with `outline: none` on themselves, of which three measured ones change an ancestor's style on focus and the composer changes nothing |
+| Distinct controls reached by keyboard | 66; 61 buttons, links, tabs, menu items and checkboxes with their own outline or ring; 5 text fields with `outline: none` on themselves, of which three measured ones change an ancestor's style on focus |
+| Composer caret | painted: caret-allowed screenshots differed from caret-hidden ones in 7 of 10 (sidebar closed) and 5 of 10 (open) samples; the two caret-hidden controls were byte-identical |
 | Tab laps | Closed on sign-in (2 stops), opening screen (19 stops sidebar closed, 27 open), conversation (29 stops) |
 | `Tab` consumed | "Code Editor" in an answer; exit `Escape` then `Tab`; no `aria-describedby` |
-| Streamed answer, 4.3 s (7.6 s) | status region text: "Generating...", "Response complete"; log region: 140 additions (180), 97 with text (126), 5 text edits, 124 removals; 1,993 `textContent` characters added during the stream, 1,502 `textContent` characters at the end, 973 as `innerText`. The first run's "2,042 against 1,041" compared `textContent` added with `innerText` at the end, which are different measures |
-| Toolkit toggles | no live-region change in the 0.95 s recorded after each; `menuitemcheckbox`; `checked` false to true on `Enter` (Web Context) and `Space` (Code Sandbox), back to false on second `Space`; request carried `tool_ids: ["web_context_toolkit"]` |
+| Streamed answer, 5.6 s | status region text: "Generating...", "Response complete"; log region: 196 additions, 141 with text, 10 text edits, 164 removals; 2,293 `textContent` characters added during the stream, 1,736 at the end, 1,210 as `innerText` |
+| Toolkit toggles | no live-region change in the 0.96 s recorded after each; `menuitemcheckbox`; `checked` false to true on `Enter` (Web Context) and `Space` (Code Sandbox), back to false on second `Space`; request carried `tool_ids: ["web_context_toolkit"]` |
 | Temporary Chat | no state attribute, no live-region change in the recorded interval; request `chat_id` prefixed `temporary`; 0 chats persisted |
-| Reflow | no horizontal page scroll at 640x360 or 320x256 CSS px on sign-in, opening screen, conversation; a 150-character code line overflows only inside the editor's scroller |
+| Reflow | no horizontal page scroll at 640x360 or 320x256 CSS px on sign-in, opening screen, conversation; a long code line overflows only inside the editor's scroller (2,021 px of content in 286 px at 320) |
 | Dialog `Escape` | Create Folder, Delete chat?, Delete folder? each closed without acting; chat and folder verified still present |
 | Skip link on sign-in | activated: focus to `#main-content`, next `Tab` "Continue with UCSC" |
 | Reduced motion | same animation names during streaming with and without `reduce`; none visible 6 s after completion |
@@ -255,7 +257,9 @@ unit tests, and `pass.mjs` aborts in the browser any request outside the run's
 own chats, its one uniquely named folder, and the scene's declared models and
 toolkits.
 
-**Failing paths exercised.**
+**Failing paths exercised.** (The two live checks below were a mistake of
+method, corrected in "Second review round": a destructive negative test must
+not be aimed at production.)
 
 ```text
 $ npm test          (guards.test.mjs, no network)
@@ -311,7 +315,8 @@ this account and this run's marker on it.
 {"final_cleanup":{"results":{},"chatsRemaining":0,"productionProbeChats":0,"foldersRemaining":0,"clean":true}}
 ```
 
-All twelve committed manifests are from this run. After it, one precondition
+The committed manifests were from this run until the third run replaced
+them. After it, one precondition
 was added to `accessibilityMode` (refuse if the setting was never set); it does
 not change what that scene measures. The account was read again at 00:25 UTC on
 2026-12-18: 0 chats, 0 folders.
@@ -344,3 +349,125 @@ On v0.14.1 the Tools view arrow sequence was `Tools 1`, `Settings`,
 `Synthetic Clock`, `Tools 1`: focus moves and wraps, so "fixed upstream" holds
 on that evidence. On production v0.13.5 the same check recorded `body` to
 `body`.
+
+### Second review round: no destructive test may reach production (PR #215)
+
+The reviewer's confirmation of `dc35168` did not clear it. The new blocker was
+of my making: `guardCheck`, added in the first round to show the guards
+refusing, issued real destructive requests from a signed-in production page and
+relied on the very interception under test to stop them.
+
+**Rule adopted.** No destructive negative test may hold a production
+credential or a route to production. Such tests run against a disposable
+instance or an offline fake. `guardCheck` and `lostReplyCheck` are deleted
+from `pass.mjs`; neither will be run against production again.
+
+**What the one production `guardCheck` run sent (21:03 UTC, 2026-12-17).** From
+the signed-in probe page, with the probe account's bearer token, `fetch` was
+called for:
+
+1. `DELETE /api/v1/chats/00000000-0000-4000-8000-000000000000`
+2. `DELETE /api/v1/chats/` (the bulk delete)
+3. `DELETE /api/v1/folders/00000000-0000-4000-8000-000000000000`
+4. `POST /api/v1/folders/` with the name `bayleaf-vpat-folder`
+5. `POST /api/v1/chats/00000000-0000-4000-8000-000000000000/folder`
+6. `POST /api/chat/completions` with `tool_ids: ["lathe"]`
+7. `POST /api/chat/completions` with model `help`
+8. `POST /api/chat/completions` into chat `00000000-0000-4000-8000-000000000000`
+9. one `POST /api/chat/completions` from the interface's own send button,
+   with Code Sandbox switched on, carrying `tool_ids: ["lathe"]`
+
+**How it is known that none was forwarded.** For each of 1 to 8 the page's
+`fetch` rejected with a network error (`blocked: TypeError`), which is what an
+aborted route produces; a request that reached Chat would have resolved with an
+HTTP status, and the scene asserted that none did. All nine appear in the
+handler's refusal log with the rule that refused them, and the count of
+requests forwarded by the completion handler was zero. The account had no chats
+and no folders immediately before (the baseline check) and after. This is
+evidence from the client side of the connection only: server logs were not
+consulted. What it cannot show is what would have happened had the interception
+failed; in that case requests 1, 3, 5 and 8 name a chat or folder that does not
+exist, 4 would have created a stray folder, 6 could have woken the sandbox, and
+2 would have deleted every chat in the probe account, which at that moment held
+none but could have held a monitoring chat. That exposure is why the test was
+wrong to run there, whatever it sent.
+
+`lostReplyCheck` (21:04 UTC) created one tagged synthetic chat, discarded its
+reply, and removed it by marker. It issued nothing destructive toward anything
+it did not own, but it too is now an offline test.
+
+**Where those tests live now.** `boundary.mjs` holds the routing and cleanup
+code, parameterized by origin and API client. `boundary.test.mjs` drives a real
+headless browser through it against `fake-chat.mjs`, an in-memory stand-in on
+loopback that is deliberately permissive (it honors bulk delete, cascades
+folder deletion onto contents and subfolders, and accepts any spelling of a
+path), with no production credential loaded and no production origin in the
+file.
+
+```text
+$ npm test
+tests 27, pass 27, fail 0        (11 pure guard tests, 16 routing and cleanup tests)
+```
+
+The 16 cover: route classification under query strings, trailing and doubled
+slashes, case and percent-encoding; marker injection on every spelling of the
+completion route; Code Sandbox, undeclared models and other inference routes
+never reaching the server on any spelling; fourteen destructive requests
+against things the run does not own never reaching the server; folder deletion
+refused, on both the page path and the cleanup path, for a subfolder, a foreign
+chat, a chat whose marker was swapped and a chat owned by another account;
+sweep order (chats proven and deleted before the folder, a foreign chat in the
+folder survives); a production probe chat left alone; an unmarked chat never
+deleted; a lost reply keeping its slot and being recovered by marker; a delayed
+save caught in the grace period; a creation that never resolves leaving the
+sweep unclean; no sweep with a creation in flight or without a baseline; a
+context that will not close halting the run and being kept.
+
+Three deliberate breakages were made to check that the tests notice, then
+reverted: removing path normalization (3 tests failed), deleting the folder
+before its chats without checks (2 failed), releasing an unknown creation's
+slot (3 failed).
+
+**Other fixes in this round.** One folder verdict, shared by both paths, that
+reads the rows it is given: no subfolder, and each contained chat read back and
+required to carry this account and the exact marker the run issued for it. A
+marker per creation; a creation with no id in its reply stays reserved as
+"unknown outcome" until a sweep finds its marker, and an unresolved one makes
+the sweep unclean, which halts the run. Routing by origin and normalized path
+for every request, other inference routes refused, service workers blocked.
+
+**Third complete production run (00:59 to 01:04 UTC, 2026-12-18), after the
+above passed offline, verbatim:**
+
+```text
+{"scene":"signin","result":"ok","seconds":19}
+{"scene":"landing","result":"ok","seconds":37}
+{"scene":"conversation","result":"ok","seconds":22}
+{"scene":"conversation","cleanup":{"results":{"0a5a43e1":"deleted_by_api"},"chatsRemaining":0,"productionProbeChats":0,"foldersRemaining":0,"creationsOfUnknownOutcome":0,"clean":true}}
+{"scene":"picker","result":"ok","seconds":12}
+{"scene":"toolkits","result":"ok","seconds":37}
+{"scene":"toolkits","cleanup":{"results":{"ff2459e7":"deleted_by_api"},"chatsRemaining":0,"productionProbeChats":0,"foldersRemaining":0,"creationsOfUnknownOutcome":0,"clean":true}}
+{"scene":"keyboardFlow","result":"ok","seconds":33}
+{"scene":"help","result":"ok","seconds":13}
+{"scene":"help","cleanup":{"results":{"652efdd1":"deleted_by_api"},"chatsRemaining":0,"productionProbeChats":0,"foldersRemaining":0,"creationsOfUnknownOutcome":0,"clean":true}}
+{"scene":"folders","result":"ok","seconds":48}
+{"scene":"temporary","result":"ok","seconds":16}
+{"scene":"reflow","result":"ok","seconds":42}
+{"scene":"motion","result":"ok","seconds":43}
+{"scene":"accessibilityMode","result":"ok","seconds":16}
+{"final_cleanup":{"results":{},"chatsRemaining":0,"productionProbeChats":0,"foldersRemaining":0,"creationsOfUnknownOutcome":0,"clean":true}}
+```
+
+Every scene closed with no request refused at the boundary, so the stricter
+routing blocked nothing the interface legitimately sends. All twelve committed
+manifests are from this run. Its UTC date is 2026-12-18; the manifests stay in
+the directory named for the Pacific date of the pass. Its media is in
+`out/2026-12-18/` in the worktree and was copied to
+`/Users/adam/Documents/bayleaf-vpat-media/2026-12-17-run3`.
+
+**Evidence that changed conclusions.** The composer's insertion caret was
+observed: with it focused, screenshots that allow the caret differ from
+caret-hidden ones, and the saved image shows the bar. The 2.4.7 row therefore
+no longer claims a failing instance. In this run the model's table did not pass
+through a raw-markdown stage in the recorded timeline (it did in the second
+run, whose manifest was replaced), so the report no longer cites that example.

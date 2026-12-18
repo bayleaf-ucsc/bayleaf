@@ -1,9 +1,10 @@
 // node --test guards.test.mjs
 // Each test is a refusal the harness must make, exercised without any network.
+// Routing, folder deletion and sweep ordering are tested in boundary.test.mjs.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  bootstrapVerdict, identityVerdict, completionVerdict, mutationVerdict, folderContentsVerdict,
+  bootstrapVerdict, identityVerdict, completionVerdict, mutationVerdict,
   classifyResidue, settingsVerdict, sameAccessibilitySetting, requireList, maxLiveChats,
 } from './guards.mjs';
 
@@ -80,15 +81,6 @@ test('folder writes: one folder, this run\'s name, this run\'s id', () => {
   assert.equal(mutationVerdict({ method: 'DELETE', pathname: `/api/v1/folders/${folderB}` }, owned()).ok, false);
   assert.equal(mutationVerdict({ method: 'DELETE', pathname: '/api/v1/folders/' }, owned()).ok, false);
   assert.equal(mutationVerdict({ method: 'POST', pathname: '/api/v1/elsewhere' }, owned()).ok, false);
-});
-
-test('folder deletion: refused when it would take someone else\'s chat with it', () => {
-  const chats = new Set([chatA]);
-  const folders = { status: 200, data: [] };
-  assert.equal(folderContentsVerdict({ status: 200, data: [{ id: chatA }] }, folders, chats).ok, true);
-  assert.equal(folderContentsVerdict({ status: 200, data: [{ id: chatA }, { id: chatB }] }, folders, chats).ok, false);
-  assert.equal(folderContentsVerdict({ status: 500 }, folders, chats).ok, false);
-  assert.equal(folderContentsVerdict({ status: 200, data: [] }, { status: 401 }, chats).ok, false);
 });
 
 test('residue: ours, the production probe\'s, or unknown', () => {

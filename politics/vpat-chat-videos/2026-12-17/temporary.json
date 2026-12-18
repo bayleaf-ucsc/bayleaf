@@ -1,6 +1,6 @@
 {
  "scene": "temporary",
- "capturedAt": "2026-12-17T21:11:49.263Z",
+ "capturedAt": "2026-12-18T01:02:51.754Z",
  "surface": "https://chat.bayleaf.dev",
  "axe": {
   "violations": [
@@ -60,7 +60,7 @@
   "role": "button",
   "id": "temporary-chat-button",
   "indicator": true,
-  "outline": "solid 2px oklab(0.623114 -0.0377768 -0.210271)",
+  "outline": "solid 2px oklab(0.623088 -0.037791 -0.21035)",
   "inViewport": true,
   "size": "24x24"
  },
@@ -183,7 +183,7 @@
    },
    {
     "role": "button",
-    "name": "Make me an awesome artifact with a 10-second countdown timer using HTML. It should include a start/s"
+    "name": "Tell me a joke about UC Santa Cruz. Prompt"
    },
    {
     "role": "button",
@@ -191,7 +191,7 @@
    },
    {
     "role": "button",
-    "name": "Tell me a joke about UC Santa Cruz. Prompt"
+    "name": "How are my chats with you stored and used? Prompt"
    },
    {
     "role": "button",
@@ -199,11 +199,11 @@
    },
    {
     "role": "button",
-    "name": "How are my chats with you stored and used? Prompt"
+    "name": "What am I allowed to do here? Prompt"
    },
    {
     "role": "button",
-    "name": "What am I allowed to do here? Prompt"
+    "name": "Make me an awesome artifact with a 10-second countdown timer using HTML. It should include a start/s"
    },
    {
     "role": "button",
@@ -235,10 +235,10 @@
   ]
  },
  "stream": {
-  "seconds": 2.6,
+  "seconds": 1.6,
   "states": [
    {
-    "atMs": 36,
+    "atMs": 34,
     "focus": "chat-input",
     "composerButtons": [
      "More",
@@ -320,31 +320,31 @@
     "removals": 0,
     "inserted": 1,
     "busyChanges": 0,
-    "firstMs": 11035,
-    "lastMs": 11035,
+    "firstMs": 12036,
+    "lastMs": 12036,
     "samples": [],
     "spanMs": 0
    },
    {
     "region": "5:div[role=log live=polite atomic=false relevant=additions]",
-    "additions": 21,
-    "textAdditions": 9,
-    "addedChars": 690,
+    "additions": 20,
+    "textAdditions": 8,
+    "addedChars": 684,
     "textChanges": 0,
-    "removals": 8,
+    "removals": 5,
     "inserted": 1,
     "busyChanges": 0,
-    "firstMs": 11038,
-    "lastMs": 13437,
+    "firstMs": 12039,
+    "lastMs": 13523,
     "samples": [
      "Basic",
      "Thinking...",
      "Thought for less than a second",
-     "ready",
-     "cost: 0.000328542\nis_byok: false\nprompt_tokens_details: {\n  ",
-     "Ask Explain"
+     "cost: 0.000326382\nis_byok: false\nprompt_tokens_details: {\n  ",
+     "Ask Explain",
+     "ready"
     ],
-    "spanMs": 2399
+    "spanMs": 1484
    },
    {
     "region": "2:div[role=- live=polite atomic=true relevant=-]",
@@ -355,31 +355,30 @@
     "removals": 0,
     "inserted": 0,
     "busyChanges": 0,
-    "firstMs": 11044,
-    "lastMs": 13437,
+    "firstMs": 12045,
+    "lastMs": 13521,
     "samples": [
      "Generating...",
      "Response complete"
     ],
-    "spanMs": 2393
+    "spanMs": 1476
    }
   ],
   "liveTimeline": [
-   "20ms r4 region-inserted  \"\"",
-   "23ms r5 region-inserted  \"\"",
-   "29ms r5 addition 25 \"Basic\"",
-   "29ms r2 text 13 \"Generating...\"",
-   "2361ms r5 addition 1 \"\"",
-   "2366ms r5 addition 14 \"Thinking...\"",
-   "2401ms r5 addition 32 \"Thought for less than a second\"",
-   "2405ms r5 addition 1 \"\"",
-   "2409ms r5 addition 6 \"ready\"",
-   "2422ms r5 addition 593 \"cost: 0.000328542\nis_byok: false\nprompt_tokens_details: {\n  \"",
-   "2422ms r2 text 17 \"Response complete\"",
-   "2422ms r5 addition 5 \"ready\"",
-   "2422ms r5 addition 13 \"Ask Explain\""
+   "19ms r4 region-inserted  \"\"",
+   "22ms r5 region-inserted  \"\"",
+   "28ms r5 addition 25 \"Basic\"",
+   "28ms r2 text 13 \"Generating...\"",
+   "1450ms r5 addition 1 \"\"",
+   "1452ms r5 addition 14 \"Thinking...\"",
+   "1496ms r5 addition 32 \"Thought for less than a second\"",
+   "1498ms r5 addition 1 \"\"",
+   "1504ms r5 addition 593 \"cost: 0.000326382\nis_byok: false\nprompt_tokens_details: {\n  \"",
+   "1504ms r2 text 17 \"Response complete\"",
+   "1504ms r5 addition 13 \"Ask Explain\"",
+   "1506ms r5 addition 5 \"ready\""
   ],
-  "liveEventCount": 33
+  "liveEventCount": 29
  },
  "request": [
   {

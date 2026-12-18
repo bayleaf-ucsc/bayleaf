@@ -29,9 +29,10 @@ takes about six minutes and sends about a dozen short prompts.
   the WCAG criterion they illustrate. Publishing any of them is a separate
   decision.
 - **Footprint, enforced in code.** `guards.mjs` holds the rules as pure
-  functions and `guards.test.mjs` (`npm test`) exercises every refusal.
-  `pass.mjs` applies them where requests leave the browser, so a request
-  outside the footprint is aborted and never reaches Chat:
+  functions; `boundary.mjs` applies them to every request a page sends to the
+  service, matched on origin and normalized path (so a query string, trailing
+  slash or other spelling changes nothing), with service workers blocked. A
+  request outside the footprint is aborted and never reaches Chat:
   - *Identity.* Sign-in is refused unless both the bootstrap file and the
     signed-in account are `probe@bayleaf.dev`, role `user`. The session token
     lives in memory and in the headless browser's localStorage for that origin.
@@ -41,28 +42,31 @@ takes about six minutes and sends about a dozen short prompts.
     (`bayleaf-vpat-v1:...`). Writes to the chat API pass only for chats this
     run created. Never more than three at once.
   - *Folders.* One folder per run, under a name unique to the run. Writes pass
-    only for that folder's id, and its deletion only after its contents are
-    verified to be this run's chats.
+    only for that folder's id, and its deletion only if it has no subfolder
+    and every chat in it, read back, carries this account and the exact
+    marker this run issued.
   - *Models and toolkits.* Each scene declares what it may send. A completion
     with any other model or toolkit is refused, and Code Sandbox (`lathe`)
     always is.
   - *Keyboard actions* that delete or move reach their target by the chat's or
     folder's own DOM id, check the dialog they opened, and stop on any surprise.
-- **Cleanup.** After every scene: recover any chat whose creation reply was
-  lost (by exact marker), delete this run's folder and chats by id with owner
-  and marker checked and absence confirmed, then classify whatever remains. A
+- **Cleanup.** After every scene: wait for creations in flight, recover any
+  chat whose creation reply was lost (by exact marker, with one bounded grace
+  period for a late save), delete this run's chats one by one with owner and
+  marker checked and absence confirmed, then its folder, then classify
+  whatever remains. A creation whose outcome is still unknown keeps its place
+  in the three-chat bound and makes the sweep unclean. A
   production probe chat in flight is left alone and reported. Anything else
   left over, or any step that could not be completed, halts the run: later
   scenes are skipped and the exit status is nonzero. Browser contexts are
-  closed after every scene, and the browser closes even if cleanup throws.
-- **Watching the guards refuse, live.** Two scenes are not part of a pass and
-  run only when named:
-
-  ```sh
-  node pass.mjs guardCheck       # eight out-of-footprint requests and a send with Code Sandbox on: all aborted in the browser
-  node pass.mjs lostReplyCheck   # one chat is saved, its reply discarded; the sweep must find and delete it by marker
-  ```
-
+  closed after every scene; one that will not close halts the run and is kept
+  for the final cleanup. The browser closes even if cleanup throws.
+- **Testing the guards.** `npm test` runs `guards.test.mjs` (the rules) and
+  `boundary.test.mjs` (the routing and cleanup that apply them, driven through
+  a real headless browser against `fake-chat.mjs`, an in-memory stand-in on
+  loopback). The destructive negative tests live only there. **No such test
+  may hold a production credential or a route to production**: never aim a
+  forbidden request at the live service to see the guard catch it.
 - **Shared account:** the production browser probe uses this account and
   aborts its own cleanup above five chats. Do not run two copies together.
 - **Not invoked:** Code Sandbox tools (only its toggle), CILogon beyond the

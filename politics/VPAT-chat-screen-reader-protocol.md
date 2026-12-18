@@ -107,9 +107,9 @@ answer. Does the incoming answer interrupt you?
 
 Proxy finding to test: a polite status region receives "Generating..." and then
 "Response complete". The transcript is a polite `log` that announces additions
-only; during a four-second stream the page added 97 separate text fragments
-to it, mostly single words, and re-rendered parts of the answer as it grew (the
-table first appeared as raw markdown). Whether a screen reader speaks all, some
+only; during a six-second stream the page added 141 separate text fragments
+to it, mostly single words, and removed and replaced nodes as the answer grew.
+Whether a screen reader speaks all, some
 or none of those fragments is exactly what is unknown.
 
 ### T4. Stop a long answer (3 min): 2.1.1, 2.2.2, 2.4.3
@@ -170,7 +170,7 @@ sentences.`
 Proxy finding to test: activating Tools drops focus to the page body; arrows do
 nothing there; Tab reaches the rows, which are `menuitemcheckbox` with a correct
 checked state. The tool-call line is a button named "Toggle details" whose
-visible text (for example "Explored search") is not in its name.
+visible text (for example "Read skill, search") is not in its name.
 
 ### T8. Temporary Chat (3 min): 4.1.2
 
