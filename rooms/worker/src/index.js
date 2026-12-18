@@ -713,16 +713,18 @@ export class Room extends DurableObject {
     if (path === "/redact" && req.method === "POST") {
       if (!need("manage")) return fail(403, "scope", { need: "manage" });
       if (this.codec === "yjs") return fail(409, "redact_unavailable_for_codec");
-      // An integer; a string of digits is still taken, as it always was (it used to match by SQLite's coercion).
+      // An integer, or (as before) a string of plain digits, leading zeros allowed. Other
+      // strings SQLite used to coerce ("1.0", "1e0") are refused on purpose. The reply
+      // echoes `seq` as it was sent.
       const given = (envelope(await req.json().catch(() => null)) ?? {}).seq;
-      const seq = typeof given === "string" && /^\d{1,15}$/.test(given) ? Number(given) : given;
+      const seq = typeof given === "string" && /^\d{1,32}$/.test(given) ? Number(given) : given;
       if (!(cred = this.current(cred.id))) return this.stale();
-      const row = Number.isInteger(seq) ? this.sql.exec("SELECT data FROM entries WHERE seq = ?", seq).toArray()[0] : null;
+      const row = Number.isSafeInteger(seq) ? this.sql.exec("SELECT data FROM entries WHERE seq = ?", seq).toArray()[0] : null;
       if (!row) return fail(404, "no_such_entry");
       this.sql.exec("UPDATE entries SET data = 'null', redacted = 1 WHERE seq = ?", seq);
       this.setMeta("bytes", Math.max(0, this.bytes - utf8(row.data ?? "") + 4));
       this.broadcast({ type: "entry", entry: this.read(seq - 1, 1)[0] });
-      return json({ seq, redacted: true });
+      return json({ seq: given, redacted: true });
     }
 
     return fail(404, "not_found");
@@ -914,8 +916,9 @@ export class Room extends DurableObject {
       return ws.send(JSON.stringify({ type: "error", idem: msg.idem, status: 403, error: "scope", need: scope }));
     }
     if (msg.type === "append") {
-      // A nonempty string. A nonzero number is still taken, as it always was (the
-      // guide never said which); anything else could not be a key and used to throw.
+      // A nonempty string, or (as before) a nonzero finite number. Booleans, objects
+      // and arrays are refused on purpose: SQLite coerced them into keys, so distinct
+      // values could collide as one key.
       if (!msg.idem || (typeof msg.idem !== "string" && !(typeof msg.idem === "number" && Number.isFinite(msg.idem))))
         return ws.send(JSON.stringify({ type: "error", status: 400, error: "idem_required" }));
       const r = this.append(cred, msg.idem, msg.data);

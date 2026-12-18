@@ -30,7 +30,7 @@ not rerun in production; #165 closes on the rerun under "Limiter rerun" below.**
 **Unsettled:** the appends comparison failed its criterion on the legacy wire in
 two of six blocks, with delivery stalls of 3 to 30 s on every build that day,
 the old one included; cause unknown. Appends are back in the rerun (run 4) with
-a check that places a stall. Still pending: the live retirement (it was scheduled for the
+a gate that excuses no stall. Still pending: the live retirement (it was scheduled for the
 2026-11-13 08:17 UTC retention run; its outcome is not recorded here), the
 phone-on-another-network and dashboard checks, and the fresh-session discovery playtests. Contract: [DESIGN.md](DESIGN.md). Deployment and recovery:
 [OPERATIONS.md](OPERATIONS.md). Exposure decisions: DECISIONS.md item 13 (Adam,
@@ -244,33 +244,36 @@ Run 4, appends with the witness, the deck on batches, co-editing, a quiet room:
 
 - [ ] Gate, workload: `ramp: 190/190 sockets ready in this process, 10/10 in a
       witness process`; `appends: 980 over 20 s (49/s from this process, 1/s
-      from the witness)`; the `witness:` line ends `complete: every socket of
-      both processes has all 980 + ` the witness writer's entries.
+      from the witness)`.
 - [ ] Gate, asks (passing workloads): `980 acked`; `0 sockets short; 0 of 190
       sockets closed`; the deck reads "projector holds every phone's last tap
       of this phase: yes" in both phases with `150/150 phones` and the burst
       `by 150 of 150 phones`; co-editing `converged: true`.
 - [ ] Gate, tolerance, appends: the line `appends gate: PASSED`. The harness
-      prints it only when the record is complete and no entry reached the room,
-      reached a socket, or was acknowledged more than 1,000 ms late, for the
-      main writer's entries and the witness writer's alike, on the sockets of
-      both processes; or when every such stall is one the stalled process's
-      own event loop accounts for (its lag during the stall at least the
-      stall's size, printed beside it). What the other process saw is printed
-      as information and decides nothing: an entry on time elsewhere shows the
-      delay was not common to all recipients, not where it happened. One second
-      is the threshold because the stalls in question were 3 to 30 s and the
-      p99 on 2026-11-12 was 138 ms (that day's maximum was not recorded, so the
-      threshold is a choice, not a fact about November).
-- [ ] If the line reads `appends gate: NOT PASSED`, run 4 does not pass. An
-      incomplete record is repeated once. Unplaced stalls go to the isolated
-      comparison: the appends, with the witness, interleaved against isolated
-      deployments of the build before batching and the deployed build, as in
-      `evidence/presence-settling.md`. The operator's rule for what that
-      comparison shows (the lead agent's decision under Adam's delegation,
-      2026-12-17): demonstrated client stalls pass; confirmed room-side stalls
-      on both builds get a separate issue and do not block; new-only or
-      unresolved stalls block.
+      prints it only when both of these hold, with no exemptions:
+  - *identity:* each writer (this process's at 49/s, the witness's at a
+    verified 1/s) has exactly one timed ack for every id it sent, and every
+    socket of both processes holds exactly those entries, each once;
+  - *time:* no entry reached the room, reached a socket, or was acknowledged
+    more than 1,000 ms late, on the processes' monotonic clocks.
+
+  One second is the threshold because the stalls in question were 3 to 30 s and
+  the p99 on 2026-11-12 was 138 ms (that day's maximum was not recorded, so the
+  threshold is a choice, not a fact about November). Beside each stall the
+  harness prints how long that process's event loop was blocked and what the
+  other process saw. Both are information. Neither changes the verdict.
+- [ ] If the line reads `appends gate: NOT PASSED`, run 4 does not pass.
+  - `no witness record` (the witness process died or its record was not
+    collected, a harness failure): repeat run 4 once, and only for this.
+  - `identity not met`, or any stall: record the run as it is, with every
+    stall line. It is never repeated to get a better answer. The isolated
+    comparison follows: the appends, with the witness, interleaved against
+    isolated deployments of the build before batching and the deployed
+    build, as in `evidence/presence-settling.md`. The operator's rule for what
+    that shows (the lead agent's decision under Adam's delegation,
+    2026-12-17): demonstrated client stalls pass; confirmed room-side stalls on
+    both builds get a separate issue and do not block; new-only or unresolved
+    stalls block.
 - [ ] Record: the append delivery percentiles, both legs, the acks, every
       stall line, and the `quiet` figures (the day's baseline from this client).
 

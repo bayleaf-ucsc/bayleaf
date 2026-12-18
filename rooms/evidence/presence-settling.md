@@ -139,7 +139,7 @@ blocks. It was applied to each phase (steady, burst) and each wire separately.
   do not establish a common cause, and these runs neither show nor exclude a
   regression in appends. That leaves #165's "keep the passing workloads
   passing" unsettled for appends: the workload returns to the production rerun
-  with a check that places a stall (QUALIFICATION.md, "Limiter rerun", run 4).
+  under a gate that excuses no stall (QUALIFICATION.md, "Limiter rerun", run 4).
 
 **To reproduce.** Three deployments as in the table above (the old build needs
 `PRES_MODE=legacy`). Per trial, from `rooms/worker`: `SEED=<1000 + block>
@@ -276,7 +276,7 @@ interval without drift. The contract suite against a running Worker passes all
 phases with the same cases on real sockets.
 
 **Malformed bodies and messages.** Found in review, reproduced against the
-deployed build (`6a6166b`) on local workerd, and fixed here. Who can reach each
+deployed build (`6a6166b`) on local workerd, and fixed here. Who can send each
 differs:
 
 - *On a socket (any link holder, since every credential may open one):* the
@@ -289,46 +289,67 @@ differs:
 - *`POST /tickets` (any key):* a body of `null` returned 500; `5` and `[]`
   already minted a ticket.
 - *`POST /redact` (a key with the `manage` scope, JSON rooms):* a body of
-  `null` returned 500; `5`, `[]` and a `seq` that was an object already
-  returned 404.
+  `null` returned 500.
 
 In each case the room answered normally afterwards. What these do in production
 was not tested. Now a socket message must be an object with a string `type`
 (else 400 `json`), and a non-object HTTP body is treated as missing: `/log` 400
 `data_required`, `/tickets` a default ticket, `/redact` 404 `no_such_entry`.
 
-Two inputs the guide never ruled out keep working, so no hand-written app
-breaks on this deploy. A socket append's `idem` was only ever shown as a UUID
-string and never said to be one; a nonzero number was accepted before and still
-is (it still dedupes), while an object, array, boolean, empty string, null or
-zero is 400 `idem_required` instead of reaching a query. A `seq` given as a
-string of digits matched by SQLite's coercion before and still redacts; other
-non-integers are 404. The guide and the reference now state the types: `idem` a
-string, `seq` an integer. Contract checks cover each case.
+**Two intentional changes to what is accepted.** The published guide and
+reference only ever showed `idem: crypto.randomUUID()` and `{"seq": n}` and
+never stated a type, and the deployed build accepted more than that, through
+SQLite's coercion:
 
-**The appends gate.** `prod-fanout.mjs appends` keeps every delivery on every
-socket, with the acks, and judges them in `test/append-stalls.mjs`: nothing may
-reach the room, reach a socket or be acknowledged more than 1,000 ms late, for
-the main writer's entries and for those of a second process (10 listeners and a
-writer at 1/s, given its tickets on stdin), on the sockets of both. Each leg is
-measured as extra time over the fastest sample; the room stamps an entry when it
-accepts it, before it writes and broadcasts, so "room to socket" includes that
-work and is not a departure time. The record must be complete by distinct entry
-ids on every socket, and the second process stops writing before the drain.
-Every stall is listed by writer, entry and leg. One thing excuses a stall: the
-stalled process's own event loop was held up during it for at least as long,
-from that process's own samples. What the other process saw is printed as
-information only, because an entry on time elsewhere shows the delay was not
-common to every recipient, not where it happened.
+- *A socket append's `idem`.* Still accepted: a nonempty string, and a nonzero
+  finite number (it still dedupes, and the ack still echoes it as sent). **Now
+  refused with 400 `idem_required`:** booleans, objects and arrays, which the
+  deployed build inserted and deduped as keys. That acceptance was a defect:
+  coercion can turn distinct values into one key, so two different appends
+  could be taken for a retry of each other. Zero, the empty string and null
+  were refused before and still are.
+- *`seq` on `/redact`.* Still accepted: an integer, and a string of plain
+  digits, leading zeros included (`"0000000000000001"`). **Now 404
+  `no_such_entry`:** other strings that used to match by coercion, such as
+  `"1.0"` and `"1e0"`. The reply echoes `seq` as it was sent, as before.
 
-The gate was checked on synthetic records (`test/append-stalls-test.mjs`, 15
-cases, in `npm test`), among them the three from review: a complete witness
-whose writer's entry reached the room 2,100 ms late ("NOT PASSED, 2 stalls
-unplaced": the entry and its ack); a duplicate standing in for a missing entry
-on one witness socket ("NOT PASSED, the record is incomplete"); an incomplete
-witness with a delay only it saw (not passed, the stall listed as unplaced).
-And on local workerd with real sockets: no stall, "PASSED, no stall"; the main
-process frozen 2.5 s on purpose, four stalls each "client side (the event loop
-of this process was held up 2500 ms during it)" and "PASSED, every stall shown
-to be this client's"; the same freeze with the witness killed, and no stall
-with the witness killed or absent, "NOT PASSED, the record is incomplete".
+An app that sent a boolean, object or array as `idem`, or a decimal or
+exponent string as `seq`, changes behaviour on this deploy; none is known, and
+none follows from the published examples. Migration: use a string key (a UUID)
+for `idem` and an integer for `seq`, which both documents now state. Contract
+checks cover every accepted and refused form above, and the echo.
+
+**The appends gate.** `prod-fanout.mjs appends` keeps every id sent, every
+delivery on every socket and every ack, with times on each process's monotonic
+clock, and judges them in `test/append-stalls.mjs` with no exemptions. Identity:
+each writer (this process's, and a second process's at a verified 1/s, which
+also holds 10 listeners and is given its tickets on stdin) has exactly one timed
+ack for every id it sent, and every socket of both processes holds exactly
+those entries, each once. Time: nothing reaches the room, reaches a socket or
+is acknowledged more than 1,000 ms late. Each leg is extra time over the fastest
+sample of the same writer or the same receiving process; the room stamps an
+entry when it accepts it, before it writes and broadcasts, so "room to socket"
+includes that work and is not a departure time. The second process stops
+writing before the drain. Every stall is listed by writer, entry and leg, with
+two things beside it as information that cannot change the verdict: how long
+that process's event loop was blocked during it, and what the other process saw
+of the same entry.
+
+Earlier forms of this gate tried to excuse a stall as the client's (from the
+other process's view, then from event-loop lag), and each form was shown in
+review to pass records it should not. It no longer tries: a stall is a stall,
+and the operator's rule in QUALIFICATION.md says what follows one.
+
+The gate is checked on synthetic records (`test/append-stalls-test.mjs`, 27
+cases, in `npm test`): one clean record passes and 26 do not. Among the 26 are
+every reproduction from review: a complete witness whose writer's entry reached
+the room 2,100 ms late; a 1,500 ms stall with lag that ended before the send,
+and with lag overlapping it by 100 ms; a duplicate entry standing in for a
+missing one; a duplicate ack standing in for a missing one; an unrelated id
+delivered in place of an expected one; a missing ack; a single witness entry
+standing for 1/s; a closed witness socket with a delay only the witness saw.
+On local workerd with real sockets: no stall, "appends gate: PASSED" (980 + 19
+entries on 190 + 10 sockets); the main process frozen 2.5 s on purpose, four
+stalls listed, each with about 2,500 ms of blocked event loop beside it, and
+"NOT PASSED" (the freeze also made 74 appends go unacked); the witness killed,
+or `WITNESS=0`, "NOT PASSED, no witness record".

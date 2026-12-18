@@ -58,8 +58,10 @@ let seedState = SEED ?? 0;
 const rnd = SEED === null ? Math.random : () => { let z = (seedState += 0x6D2B79F5); z = Math.imul(z ^ (z >>> 15), z | 1); z ^= z + Math.imul(z ^ (z >>> 7), z | 61); return ((z ^ (z >>> 14)) >>> 0) / 4294967296; };
 const loop = monitorEventLoopDelay({ resolution: 5 }); loop.enable();
 const lag = (phase) => { console.log(`  client event-loop lag during ${phase}: p50=${(loop.percentile(50) / 1e6).toFixed(1)} p99=${(loop.percentile(99) / 1e6).toFixed(1)} max=${(loop.max / 1e6).toFixed(1)} ms`); loop.reset(); };
-// Event-loop samples that ran late, with their times: the evidence the appends gate needs to call a stall this process's own.
-const lagAt = []; { let tick = Date.now(); setInterval(() => { const now = Date.now(), late = now - tick - 20; if (late > 20) lagAt.push([now, late]); tick = now; }, 20); }
+// A monotonic clock for the appends phase, so a wall-clock step cannot make or hide a stall,
+// and event-loop samples that ran late on it, printed beside a stall as information.
+const mono = () => performance.timeOrigin + performance.now();
+const lagAt = []; { let tick = mono(); setInterval(() => { const now = mono(), late = now - tick - 20; if (late > 20) lagAt.push([now, late]); tick = now; }, 20); }
 const TRACE = process.env.TRACE, attempts = [];      // [socket, number, resend 0|1, Date.now(), bufferedAmount]
 const PAUSE = process.env.PRES_RESEND !== "cadence";
 const GAP = Number(process.env.PRES_MS ?? 200);      // once refused, a socket's sends stay at least this far apart
@@ -167,14 +169,14 @@ try {
     id = await room();
     [w] = await creds(id, { role: "write", label: "fanout-w" });
     // Appends carry the writer's send time (t) and come back stamped by the room (ts).
-    // Every delivery on every socket is kept, with the acks and their times, for the
-    // appends gate (append-stalls.mjs), which also takes the record of a witness process
-    // (WITNESS sockets, default 10 when appends run in a full room): a few listeners
-    // and a writer at 1/s outside this process, judged by the same gate.
-    const entryLat = [], perSocket = new Map(), obs = [], ackTimes = [], sentAt = new Map();
+    // Every id sent, every delivery on every socket and every ack is kept, with times,
+    // for the appends gate (append-stalls.mjs), which also takes the record of a witness
+    // process (WITNESS sockets, default 10 when appends run in a full room): a few
+    // listeners and a writer at 1/s outside this process, judged by the same gate.
+    const entryLat = [], perSocket = new Map(), obs = [], ackTimes = [], sentIds = [], sentAt = new Map();
     const onEntry = (f, c) => {
       const d = f.entry?.data; if (f.type !== "entry" || !d?.t) return;
-      const now = Date.now();
+      const now = mono();
       obs.push([d.w ? 1 : 0, d.w ?? d.k, d.t, Date.parse(f.entry.ts), now, c.slot]);
       if (!d.w) { entryLat.push(now - d.t); perSocket.set(c, (perSocket.get(c) ?? 0) + 1); }
     };
@@ -206,20 +208,21 @@ try {
     if (PHASES.includes("appends")) {
       // The witness writes one entry a second, so this writer takes the rest of the room's rate.
       const writer = full[0], acks = { ack: 0 }, SECONDS = 20, rate = RATE - (W ? 1 : 0), STALL = 1000;
-      writer.ws.addEventListener("message", (m) => { const f = JSON.parse(m.data); if (f.type === "ack") { acks.ack++; ackTimes.push([Number(f.idem.slice(1)), sentAt.get(f.idem), Date.now()]); } });
+      writer.ws.addEventListener("message", (m) => { const f = JSON.parse(m.data); if (f.type === "ack") { acks.ack++; ackTimes.push([Number(f.idem.slice(1)), sentAt.get(f.idem), mono()]); } });
       const sent = rate * SECONDS; t = Date.now();
       witness?.stdin.write("go\n");
       // SELFTEST_WITNESS=dead kills the witness as the appends start: the gate must then not pass.
       if (process.env.SELFTEST_WITNESS === "dead") witness?.kill();
       for (let k = 0; k < sent; k++) {
-        sentAt.set(`f${k}`, Date.now());
-        writer.ws.send(JSON.stringify({ type: "append", idem: `f${k}`, data: { t: Date.now(), k } }));
-        // SELFTEST_STALL=ms freezes this process once, halfway: a stall known to be the client's, to check the gate's one exemption.
+        const at = mono(); sentAt.set(`f${k}`, at); sentIds.push([k, at]);
+        writer.ws.send(JSON.stringify({ type: "append", idem: `f${k}`, data: { t: at, k } }));
+        // SELFTEST_STALL=ms freezes this process once, halfway: a stall known to be the client's, which the gate must still not pass.
         if (process.env.SELFTEST_STALL && k === sent >> 1) { const until = Date.now() + Number(process.env.SELFTEST_STALL); while (Date.now() < until); }
         await sleep(Math.max(0, t + ((k + 1) * 1000) / rate - Date.now()));
       }
       // The witness stops writing first, so nothing of its is in flight when its record is taken.
       // Then the drain: every socket here has every acked entry, or 30 s; then the witness's record.
+      const span = Date.now() - t;
       witness?.stdin.write("quiet\n");
       await until(() => acks.ack >= sent && full.every((c) => (perSocket.get(c) ?? 0) >= acks.ack), 30_000);
       let rec = null;
@@ -231,9 +234,9 @@ try {
       console.log(`  delivery, send to receive, this process ${summary(entryLat)}`);
       console.log(`  per socket: min ${Math.min(...counts)} max ${Math.max(...counts)} of ${acks.ack} acked; ${counts.filter((n) => n < acks.ack).length} sockets short; ${closedA} of ${full.length} sockets closed`);
       console.log(`  entry deliveries ${entryLat.length} (${Math.round(entryLat.length / SECONDS)}/s in total)`);
-      // The gate: nothing over 1 s late on either leg or in any ack, either writer, both processes;
-      // a stall is excused only by that process's own event-loop lag during it.
-      for (const line of analyze({ STALL: 1000, W, acked: acks.ack, main: { sockets: full.length, closed: closedA, obs, acks: ackTimes, lag: lagAt }, witness: rec?.obs ? rec : null }).lines) console.log(`  ${line}`);
+      // The gate, with no exemptions: exact identity of what was sent, acked and delivered,
+      // and nothing over 1 s late on either leg or in any ack, either writer, both processes.
+      for (const line of analyze({ STALL: 1000, W, span, main: { sockets: full.length, closed: closedA, sent: sentIds, obs, acks: ackTimes, lag: lagAt }, witness: rec?.obs ? rec : null }).lines) console.log(`  ${line}`);
       lag("appends");
     }
     witness?.kill();

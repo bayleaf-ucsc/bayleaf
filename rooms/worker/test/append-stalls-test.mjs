@@ -1,64 +1,85 @@
-// The appends gate on synthetic observations (no server). Run by `npm test`.
+// The appends gate on synthetic records (no server). Run by `npm test`.
+// Only the first case may pass: every other one is a way the gate was, or could be, fooled.
 import { analyze } from "./append-stalls.mjs";
 let failures = 0;
 const check = (ok, msg) => { console.log(`${ok ? "ok  " : "FAIL"} ${msg}`); if (!ok) failures++; };
-// A clean record: 190 sockets here, 10 in the witness, 40 main entries and 4 probes, 5 ms each leg.
-// The room's clock runs 3,000 ms ahead of the client's, as a real one may.
-function record({ mainN = 190, W = 10, entries = 40, probes = 4 } = {}) {
-  const T = 1_780_000_000_000, OFF = 3000, main = { sockets: mainN, closed: 0, obs: [], acks: [], lag: [] }, witness = { sockets: W, ready: W, closes: [], errors: [], probes, obs: [], acks: [], lag: [] };
+// A clean record: 190 sockets here, 10 in the witness, 100 main entries over 20 s and a witness
+// entry every second, 5 ms each leg. The room's clock runs 3,000 ms ahead of the clients'.
+function record({ mainN = 190, W = 10, entries = 100, span = 20_000 } = {}) {
+  const T = 1_780_000_000_000, OFF = 3000, main = { sockets: mainN, closed: 0, sent: [], acks: [], obs: [], lag: [] }, witness = { sockets: W, ready: W, closes: [], errors: [], sent: [], acks: [], obs: [], lag: [] };
   const add = (wr, id, t) => { for (let s = 0; s < mainN; s++) main.obs.push([wr, id, t, t + OFF + 5, t + 10, s]); for (let s = 0; s < W; s++) witness.obs.push([wr, id, t, t + OFF + 5, t + 10, s]); };
-  for (let k = 0; k < entries; k++) { add(0, k, T + k * 20); main.acks.push([k, T + k * 20, T + k * 20 + 8]); }
-  for (let p = 1; p <= probes; p++) { add(1, p, T + p * 200); witness.acks.push([p, T + p * 200, T + p * 200 + 8]); }
-  return { STALL: 1000, W, acked: entries, main, witness, T, OFF };
+  for (let k = 0; k < entries; k++) { const t = T + k * (span / entries); main.sent.push([k, t]); main.acks.push([k, t, t + 8]); add(0, k, t); }
+  for (let p = 1; p * 1000 < span; p++) { const t = T + p * 1000; witness.sent.push([p, t]); witness.acks.push([p, t, t + 8]); add(1, p, t); }
+  return { STALL: 1000, W, span, main, witness, T };
 }
-const run = (name, r, want) => { const out = analyze(r); console.log(`\n--- ${name}`); for (const l of out.lines.filter((l) => /stall|witness:|appends gate|INCOMPLETE/.test(l))) console.log(`    ${l}`); check(out.verdict === want, `${name}: ${out.verdict}`); return out; };
+const both = (r) => [...r.main.obs, ...r.witness.obs];
+let n = 0;
+function run(name, r, want) {
+  const out = analyze(r);
+  console.log(`\n--- ${++n}. ${name}`);
+  for (const l of out.lines.filter((l) => /stall|identity|appends gate/.test(l))) console.log(`    ${l}`);
+  check(out.verdict === want, `${name}: ${out.verdict}`);
+  return out;
+}
+let r;
+run("nothing late, everything accounted for", record(), "passed");
 
-run("1. nothing late", record(), "passed");
-
-// The reviewer's first case: a complete witness whose own writer reached the room 2,100 ms late.
-let r = record(); for (const o of [...r.main.obs, ...r.witness.obs]) if (o[0] === 1 && o[1] === 2) { o[3] += 2100; o[4] += 2100; }
-r.witness.acks[1][2] += 2100;
-run("2. complete witness, its writer's entry 2,100 ms late to the room", r, "unplaced");
-
-// The reviewer's second case: on one witness socket a duplicate stands in for a missing entry (totals unchanged).
-r = record(); { const i = r.witness.obs.findIndex((o) => o[0] === 0 && o[1] === 7 && o[5] === 3); r.witness.obs[i] = [...r.witness.obs.find((o) => o[0] === 0 && o[1] === 8 && o[5] === 3)]; }
-run("3. a duplicate replacing a missing entry on one witness socket", r, "incomplete");
-
-// The reviewer's third case: an incomplete witness (one socket closed) and a delay only it saw.
-r = record(); r.witness.closes.push([4, 1006]); for (const o of r.witness.obs) if (o[0] === 0 && o[1] === 12) o[4] += 1800;
-const three = run("4. incomplete witness with a witness-only delay", r, "incomplete");
-check(three.stalls.length === 1 && !three.stalls[0].client, "   and its stall is listed, unplaced");
-
-// A stall in this process with its own event loop held up for as long: the client's.
+// --- stalls: none is excused, whatever the lag samples or the other process say
+r = record(); for (const o of both(r)) if (o[0] === 1 && o[1] === 2) { o[3] += 2100; o[4] += 2100; } r.witness.acks[1][2] += 2100;
+run("complete witness, its writer's entry 2,100 ms late to the room (review)", r, "stalled");
+r = record(); for (const o of r.main.obs) if (o[0] === 0 && o[1] === 20) o[4] += 2500; r.main.acks[20][2] += 2500; r.main.lag.push([r.main.sent[20][1] + 2500, 2490]);
+const frozen = run("this process frozen 2.5 s, its own lag sample covering the stall", r, "stalled");
+check(/blocked for 24\d\d ms of it/.test(frozen.lines.join("\n")), "   the lag is printed beside the stall, as information");
+r = record(); for (const o of r.main.obs) if (o[0] === 0 && o[1] === 20) o[4] += 1500; r.main.lag.push([r.main.sent[20][1] - 10, 1500]);
+run("a 1,500 ms stall with 1,500 ms of lag that ended before the send (review)", r, "stalled");
+r = record(); for (const o of r.main.obs) if (o[0] === 0 && o[1] === 20) o[4] += 1500; r.main.lag.push([r.main.sent[20][1] + 100, 1500]);
+run("a 1,500 ms stall with 1,500 ms of lag overlapping it by 100 ms (review)", r, "stalled");
 r = record(); for (const o of r.main.obs) if (o[0] === 0 && o[1] === 20) o[4] += 2500;
-r.main.acks[20][2] += 2500; r.main.lag.push([r.T + 20 * 20 + 2500, 2490]);
-const five = run("5. this process frozen 2.5 s (its own lag sample says so)", r, "passed-client");
-check(five.stalls.length === 2 && five.stalls.every((s) => s.client), "   the delivery and the ack are both placed client side");
-
-// The same delay with no lag recorded: the witness had it on time, and that does not place it.
-r = record(); for (const o of r.main.obs) if (o[0] === 0 && o[1] === 20) o[4] += 2500;
-const six = run("6. the same delay here with no lag recorded, on time in the witness", r, "unplaced");
-check(/had it on time on 10 of 10/.test(six.lines.join("\n")), "   the witness's view is printed as information");
-
-// A lag sample too short, or at another time, is not evidence.
-r = record(); for (const o of r.main.obs) if (o[0] === 0 && o[1] === 20) o[4] += 2500; r.main.lag.push([r.T + 20 * 20 + 2500, 900], [r.T + 60_000, 5000]);
-run("7. a stall of 2.5 s with 0.9 s of lag during it and 5 s of lag a minute later", r, "unplaced");
-
-// Late on every socket of both processes.
-r = record(); for (const o of [...r.main.obs, ...r.witness.obs]) if (o[0] === 0 && o[1] === 30) o[4] += 4000;
-run("8. an entry 4 s late on every socket of both processes", r, "unplaced");
-
-// A writer's entries late to the room, and a late ack.
-r = record(); for (const o of [...r.main.obs, ...r.witness.obs]) if (o[0] === 0 && o[1] === 5) { o[3] += 3000; o[4] += 3000; }
-run("9. the main writer's entry 3 s late to the room", r, "unplaced");
+const seenElsewhere = run("a 2.5 s delay here with no lag, on time in the witness", r, "stalled");
+check(/the witness process had it within 1000 ms on 10 of 10 sockets/.test(seenElsewhere.lines.join("\n")), "   the witness's view is printed, as information");
+r = record(); for (const o of r.witness.obs) if (o[0] === 0 && o[1] === 12) o[4] += 1800;
+run("a delay only the witness saw", r, "stalled");
+r = record(); for (const o of both(r)) if (o[0] === 0 && o[1] === 30) o[4] += 4000;
+run("an entry 4 s late on every socket of both processes", r, "stalled");
+r = record(); for (const o of both(r)) if (o[0] === 0 && o[1] === 5) { o[3] += 3000; o[4] += 3000; }
+run("the main writer's entry 3 s late to the room", r, "stalled");
 r = record(); r.main.acks[9][2] += 1500;
-run("10. an ack 1.5 s late", r, "unplaced");
+run("an ack 1.5 s late", r, "stalled");
 
-// Missing pieces.
-r = record(); r.witness = null; run("11. the witness's record was not collected", r, "incomplete");
-r = record({ W: 0 }); r.witness = null; run("12. no witness at all", r, "incomplete");
-r = record(); r.witness.acks.pop(); run("13. a witness entry never acked", r, "incomplete");
-r = record(); r.main.obs = r.main.obs.filter((o) => !(o[0] === 0 && o[1] === 3 && o[5] === 100)); run("14. one socket here missing one entry", r, "incomplete");
-r = record(); r.main.obs = r.main.obs.filter((o) => !(o[0] === 1 && o[1] === 2 && o[5] === 7)); run("15. one socket here missing one of the witness writer's entries", r, "incomplete");
-console.log(failures ? `\n${failures} failed` : "\nappend stalls: all passed");
+// --- identity
+r = record(); { const i = r.witness.obs.findIndex((o) => o[0] === 0 && o[1] === 7 && o[5] === 3); r.witness.obs[i] = [...r.witness.obs.find((o) => o[0] === 0 && o[1] === 8 && o[5] === 3)]; }
+run("a duplicate replacing a missing entry on one witness socket (review)", r, "identity");
+r = record(); r.witness.closes.push([4, 1006]); for (const o of r.witness.obs) if (o[0] === 0 && o[1] === 12) o[4] += 1800;
+run("a witness socket closed, and a delay only the witness saw (review)", r, "identity");
+r = record(); r.main.acks[40] = [...r.main.acks[41]];
+run("a duplicate ack replacing a missing one (review)", r, "identity");
+r = record(); for (const o of r.main.obs) if (o[0] === 0 && o[1] === 33 && o[5] === 50) o[1] = 9999;
+run("an unrelated id delivered in place of an expected one (review)", r, "identity");
+r = record(); r.main.acks.splice(60, 1);
+run("an ack missing, with nothing else adjusted (review)", r, "identity");
+r = record(); r.main.acks.splice(60, 1); r.main.obs = r.main.obs.filter((o) => !(o[0] === 0 && o[1] === 60)); r.witness.obs = r.witness.obs.filter((o) => !(o[0] === 0 && o[1] === 60));
+run("an entry sent and never acked or delivered anywhere", r, "identity");
+r = record(); r.witness.sent = r.witness.sent.slice(0, 1); r.witness.acks = r.witness.acks.slice(0, 1); for (const p of [r.main, r.witness]) p.obs = p.obs.filter((o) => o[0] === 0 || o[1] === 1);
+run("a single witness entry standing for 1/s over 20 s (review)", r, "identity");
+r = record(); r.witness.sent[5][1] += 2600; r.witness.acks[5][1] += 2600; r.witness.acks[5][2] += 2600; for (const o of both(r)) if (o[0] === 1 && o[1] === 6) { o[2] += 2600; o[3] += 2600; o[4] += 2600; }
+run("the witness's writer pausing for 3.6 s", r, "identity");
+r = record(); r.main.acks[3][2] = NaN;
+run("an ack with no time", r, "identity");
+r = record(); r.main.acks[3][2] = r.main.acks[3][1] - 5;
+run("an ack timed before its send", r, "identity");
+r = record(); r.main.obs.push([0, 12345, r.T, r.T + 3005, r.T + 10, 4]);
+run("an extra entry nobody sent, on one socket", r, "identity");
+r = record(); r.main.obs.push([...r.main.obs[0]]);
+run("an entry delivered twice on one socket", r, "identity");
+r = record(); r.main.obs = r.main.obs.filter((o) => !(o[0] === 1 && o[1] === 2 && o[5] === 7));
+run("one socket here missing one of the witness writer's entries", r, "identity");
+r = record(); r.witness.acks.pop();
+run("a witness entry never acked", r, "identity");
+r = record(); r.main.closed = 1;
+run("a socket here closed", r, "identity");
+
+// --- no witness record
+r = record(); r.witness = null; run("the witness's record was not collected", r, "harness");
+r = record({ W: 0 }); r.witness = null; run("no witness at all", r, "harness");
+console.log(failures ? `\n${failures} failed` : `\nappends gate: all ${n} cases as expected (1 passes, ${n - 1} do not)`);
 process.exit(failures ? 1 : 0);

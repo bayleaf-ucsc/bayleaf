@@ -366,12 +366,17 @@ if (phase === "main") {
     for (const raw of bad) b1.ws.send(raw);
     check(await until(() => b1.frames.filter((f) => f.error === "json").length === seen + bad.length) && b1.ws.readyState === 1,
       `null, primitives, arrays, an object without a string type and broken JSON each get a 400 json error (${bad.length}), and the socket stays open`);
-    for (const idem of [{}, [], "", null, true, 0]) b1.ws.send(JSON.stringify({ type: "append", idem, data: 1 }));
-    check(await until(() => b1.frames.filter((f) => f.error === "idem_required").length === 6), "an append whose idem is an object, an array, empty, null, a boolean or zero is 400 idem_required, never a query");
-    // A nonzero number was always taken as a key; it still is, and still dedupes.
-    b1.ws.send(JSON.stringify({ type: "append", idem: 7, data: "seven" })); b1.ws.send(JSON.stringify({ type: "append", idem: 7, data: "seven" }));
-    check(await until(() => b1.frames.filter((f) => f.type === "ack" && f.idem === 7).length === 2) && new Set(b1.frames.filter((f) => f.type === "ack" && f.idem === 7).map((f) => f.seq)).size === 1,
-      "a numeric idem is still accepted and still idempotent (compatibility)");
+    // An append's idem: a nonempty string, or a nonzero finite number (accepted before, still accepted).
+    // Booleans, objects and arrays are refused on purpose: SQLite used to coerce them into keys.
+    const refusedIdem = [true, false, {}, [], [1], { a: 1 }, "", null, 0];
+    for (const idem of refusedIdem) b1.ws.send(JSON.stringify({ type: "append", idem, data: 1 }));
+    check(await until(() => b1.frames.filter((f) => f.error === "idem_required").length === refusedIdem.length),
+      `an append whose idem is a boolean, an object, an array, empty, null or zero is 400 idem_required (${refusedIdem.length} forms)`);
+    for (const idem of ["k-string", 7, 1.5, -3]) { b1.ws.send(JSON.stringify({ type: "append", idem, data: String(idem) })); b1.ws.send(JSON.stringify({ type: "append", idem, data: String(idem) })); }
+    const acksOf = (idem) => b1.frames.filter((f) => f.type === "ack" && f.idem === idem);
+    check(await until(() => ["k-string", 7, 1.5, -3].every((idem) => acksOf(idem).length === 2)) && ["k-string", 7, 1.5, -3].every((idem) => new Set(acksOf(idem).map((f) => f.seq)).size === 1)
+      && new Set(["k-string", 7, 1.5, -3].map((idem) => acksOf(idem)[0].seq)).size === 4,
+      "a string idem and nonzero numeric idems (7, 1.5, -3) are accepted, each idempotent, each its own key, and the ack echoes the idem as sent");
     // The same over HTTP: a JSON body that is not an object.
     const http = async (path, body) => (await fetch(`${BASE}/${b.id}${path}`, { method: "POST", body, headers: { Authorization: `Bearer ${b.key}`, "Content-Type": "application/json", "Idempotency-Key": `h${Math.random()}` } }));
     const logs = await Promise.all(["5", "\"x\"", "null", "[1]", "true"].map((body) => http("/log", body)));
@@ -379,11 +384,16 @@ if (phase === "main") {
     const tix = await Promise.all(["null", "5", "[]", "\"x\""].map((body) => http("/tickets", body)));
     check(tix.every((r) => r.status === 200), `POST /tickets with a non-object JSON body mints a default ticket (${tix.map((r) => r.status).join(",")})`);
     const mg = (await owner(b.ownerId, `/rooms/${b.id}/credentials`, "POST", { role: "manage", label: "m-json" })).body.credentials[0];
-    const redact = async (body) => (await fetch(`${BASE}/${b.id}/redact`, { method: "POST", body, headers: { Authorization: `Bearer ${mg.secret}`, "Content-Type": "application/json" } })).status;
-    const reds = await Promise.all(["null", "5", "[]", "{\"seq\":{}}", "{\"seq\":1.5}", "{\"seq\":\"x\"}", "{\"seq\":\"999\"}", "{\"seq\":999}"].map(redact));
-    check(reds.every((st) => st === 404), `POST /redact with a non-object body, a seq that is not a whole number, or no such entry is 404 no_such_entry (${reds.join(",")})`);
-    const seven = b1.frames.find((f) => f.type === "ack" && f.idem === 7).seq;
-    check((await redact(JSON.stringify({ seq: String(seven) }))) === 200, "a seq given as a string of digits still redacts, as it always did (compatibility)");
+    const redact = async (body) => { const r = await fetch(`${BASE}/${b.id}/redact`, { method: "POST", body, headers: { Authorization: `Bearer ${mg.secret}`, "Content-Type": "application/json" } }); return { status: r.status, body: await r.json().catch(() => null) }; };
+    // seq: an integer or a string of plain digits (leading zeros allowed). Other strings that
+    // SQLite used to coerce into a match ("1.0", "1e0") are refused on purpose.
+    const seven = acksOf(7)[0].seq;
+    const noRow = await Promise.all(["null", "5", "[]", "{\"seq\":{}}", "{\"seq\":1.5}", "{\"seq\":\"x\"}", "{\"seq\":\"999\"}", "{\"seq\":999}", "{\"seq\":true}",
+      JSON.stringify({ seq: `${seven}.0` }), JSON.stringify({ seq: `${seven}e0` }), JSON.stringify({ seq: ` ${seven}` }), JSON.stringify({ seq: `-${seven}` })].map(redact));
+    check(noRow.every((r) => r.status === 404), `POST /redact with a non-object body, a seq that is not a whole number or plain digits ("${seven}.0", "${seven}e0"), or no such entry is 404 no_such_entry (${noRow.map((r) => r.status).join(",")})`);
+    const asNumber = await redact(JSON.stringify({ seq: seven })), asDigits = await redact(JSON.stringify({ seq: String(seven) })), padded = await redact(JSON.stringify({ seq: String(seven).padStart(16, "0") }));
+    check(asNumber.status === 200 && asNumber.body.seq === seven && asDigits.status === 200 && asDigits.body.seq === String(seven) && padded.status === 200 && padded.body.seq === String(seven).padStart(16, "0"),
+      "a seq given as an integer, as digits or as zero-padded digits redacts, and the reply echoes it as sent");
     check(b1.ws.readyState === 1 && (await part(b.id, b.key)).status === 200, "the room still answers after all of that");
     // A new socket starts with a full bucket (a partly empty one never refills at exactly 5/s).
     const fresh = await sock(b.id, b.key, "batch");
