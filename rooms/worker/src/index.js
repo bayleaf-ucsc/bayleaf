@@ -96,6 +96,9 @@ const bearer = (req) => (req.headers.get("Authorization") || "").replace(/^Beare
 const iso = (ms) => (ms == null ? null : new Date(Number(ms)).toISOString());
 const isLabel = (l) => typeof l === "string" && l.length <= 64 && !/[\u0000-\u001f\u007f]/.test(l);
 const limited = async (binding, key) => !(await binding.limit({ key })).success;
+// A JSON body or message is only usable as an envelope if it is an object: `null`,
+// numbers, strings and arrays parse as JSON and have no fields to read.
+const envelope = (v) => (v !== null && typeof v === "object" && !Array.isArray(v) ? v : null);
 
 // ---------------------------------------------------------------------------
 // Telemetry: aggregate counts only, closed vocabularies (DESIGN.md, "Telemetry").
@@ -682,7 +685,7 @@ export class Room extends DurableObject {
       if (!need("append")) { this.countAppend("scope"); return fail(403, "scope", { need: "append" }); }
       const idem = req.headers.get("Idempotency-Key");
       if (!idem) return fail(400, "idempotency_key_required");
-      const body = await req.json().catch(() => null);
+      const body = envelope(await req.json().catch(() => null));
       if (!body || !("data" in body)) return fail(400, "data_required");
       if (!(cred = this.current(cred.id))) return this.stale();
       const r = this.append(cred, idem, body.data);
@@ -691,7 +694,7 @@ export class Room extends DurableObject {
     }
 
     if (path === "/tickets" && req.method === "POST") {
-      const body = await req.json().catch(() => ({}));
+      const body = envelope(await req.json().catch(() => null)) ?? {};
       // Absent: legacy presence frames, one per change, for clients older than batching.
       if (body.presence !== undefined && body.presence !== "batch") return fail(400, "presence_option", { allowed: ["batch"] });
       if (!(cred = this.current(cred.id))) return this.stale();
@@ -710,9 +713,9 @@ export class Room extends DurableObject {
     if (path === "/redact" && req.method === "POST") {
       if (!need("manage")) return fail(403, "scope", { need: "manage" });
       if (this.codec === "yjs") return fail(409, "redact_unavailable_for_codec");
-      const { seq } = await req.json().catch(() => ({}));
+      const { seq } = envelope(await req.json().catch(() => null)) ?? {};
       if (!(cred = this.current(cred.id))) return this.stale();
-      const row = this.sql.exec("SELECT data FROM entries WHERE seq = ?", seq).toArray()[0];
+      const row = Number.isInteger(seq) ? this.sql.exec("SELECT data FROM entries WHERE seq = ?", seq).toArray()[0] : null;
       if (!row) return fail(404, "no_such_entry");
       this.sql.exec("UPDATE entries SET data = 'null', redacted = 1 WHERE seq = ?", seq);
       this.setMeta("bytes", Math.max(0, this.bytes - utf8(row.data ?? "") + 4));
@@ -900,16 +903,16 @@ export class Room extends DurableObject {
     const cred = this.current(a.cred_id);
     if (!cred) return this.end(ws, this.credEnd(a.cred_id) ?? "expired");
     let msg;
-    try { msg = JSON.parse(raw); } catch { msg = null; }
-    // JSON that is not an object (null, a number, a string) has no `type` to read.
-    if (msg === null || typeof msg !== "object") return ws.send(JSON.stringify({ type: "error", status: 400, error: "json" }));
-    const scope = { append: "append", presence: "presence" }[msg.type];
+    try { msg = envelope(JSON.parse(raw)); } catch { msg = null; }
+    // A message is an object with a string `type`; anything else has nothing to dispatch on.
+    if (!msg || typeof msg.type !== "string") return ws.send(JSON.stringify({ type: "error", status: 400, error: "json" }));
+    const scope = msg.type === "append" || msg.type === "presence" ? msg.type : null;
     if (scope && !cred.scopes.includes(scope)) {
       if (scope === "append") this.countAppend("scope");
       return ws.send(JSON.stringify({ type: "error", idem: msg.idem, status: 403, error: "scope", need: scope }));
     }
     if (msg.type === "append") {
-      if (!msg.idem) return ws.send(JSON.stringify({ type: "error", status: 400, error: "idem_required" }));
+      if (typeof msg.idem !== "string" || !msg.idem) return ws.send(JSON.stringify({ type: "error", status: 400, error: "idem_required" }));
       const r = this.append(cred, msg.idem, msg.data);
       ws.send(JSON.stringify(r.error ? { type: "error", idem: msg.idem, status: r.status, error: r.error,
         ...(r.retry_after ? { retry_after: r.retry_after } : {}) } : { type: "ack", idem: msg.idem, seq: r.seq }));

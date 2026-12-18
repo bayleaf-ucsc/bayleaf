@@ -175,95 +175,128 @@ cd rooms/worker
 set -a; . ~/.tokens/bayleaf-api; set +a
 node test/prod-fanout.mjs presence                               # run 1: 200 sockets at 5/s, batches
 PRES_MODE=legacy node test/prod-fanout.mjs presence              # run 2: the same storm on the first wire format
-node test/prod-fanout.mjs appends audience coedit                # run 4: appends with the witness, the deck on batches, co-editing
+node test/prod-fanout.mjs appends audience coedit quiet          # run 4: appends with the witness, the deck on batches, co-editing, a quiet room
 SEED=165 PRES_MODE=legacy node test/prod-fanout.mjs audience     # run 5: the audience deck as deployed apps run it
 ```
 
-#165 closes if and only if every box below can be ticked from the printed
-output; anything else is recorded and the issue stays open. Three kinds of line
-are mixed here and are marked: what **#165 asks** (no `1013`, bounded delivery
-latency, passing workloads still passing), what the output must show so the
-run **proves its workload**, and **operator tolerances**, which are thresholds
-chosen for this rerun, with their reason, not bounds the issue or one replay
-established.
+**The rule.** #165 closes if and only if every line marked *gate* below holds
+from the printed output, with the appends line settled by one of the
+dispositions written under run 4. Lines marked *record* are written down and
+decide nothing. Every gate carries one of three labels:
+
+- **asks**: #165's own words (no `1013`; bounded delivery latency; the passing
+  workloads keep passing). Where a number makes "bounded" checkable, that
+  number is an **operator choice** implementing the ask, and says so.
+- **workload**: the output must show the run did what it claims.
+- **tolerance**: a threshold the operator chose for this rerun, with its
+  reason. Not a bound the issue set, and not one a single replay established.
 
 Every run:
 
-- [ ] Proves its workload: the second line reads `this run: phases ...` with
-      only the overrides shown above.
-- [ ] Operator tolerance: client event-loop lag p99 at most 50 ms in every
-      phase (half a tick; beyond that the client blurs what it measures); the
-      maximum is recorded. A run over it is void and repeated once.
+- [ ] Gate, workload: the second line reads `this run: production; phases ...`
+      with exactly the overrides in the command above. `SELFTEST_STALL`,
+      `SELFTEST_WITNESS`, `TRACE`, `ROOMS_BASE` or `ROOMS_API` appearing there
+      void the run.
+- [ ] Gate, tolerance: client event-loop lag p99 at most 50 ms in every phase
+      that prints it (half a tick; beyond that the client blurs what it
+      measures). A run over it is void and repeated once.
+- [ ] Record: the maximum lag of each phase.
 
 Run 1, batches:
 
-- [ ] Proves its workload: `presence (batch wire): 200 of 200 sockets made`
-      at least 9,800 states, `interval 200 ms`; the `sends` line ends `(pause)`.
-- [ ] #165, no `1013`: `closed: 0 of 200 sockets`; `still open 200`.
-- [ ] #165, bounded delivery, observed during the storm and not only after it:
-      the sampled receivers (ten, spread across the join order) each saw every
-      other sender at least twice (`0 of 1990 pairs fewer than twice`); age of
-      a delivered state p99 under 1,000 ms; gap between refreshes of one peer
-      p99 under 2,000 ms (it was about 600 ms at the median and under 1,000 ms
-      at the maximum on 2026-12-17); "last state of every sender on every
-      sampled socket: yes" within 2,000 ms of the storm stopping.
-- [ ] Operator tolerance: `errors` shows no `presence_rate`. The replay of
-      three traced batch runs predicts none; that prediction assumes the same
-      arrivals. One or more is recorded with the `sends` line and keeps the
-      issue open.
+- [ ] Gate, workload: `presence (batch wire): 200 of 200 sockets made` at least
+      9,800 states, `interval 200 ms`; the `sends` line ends `(pause)`.
+- [ ] Gate, asks (no `1013`): `closed: 0 of 200 sockets`; `still open 200`.
+- [ ] Gate, asks (bounded delivery, during load): `during the storm each
+      receiver saw each other sender between` two or more `and ... times (0 of
+      1990 pairs fewer than twice)`. That count is taken when the storm stops,
+      before the drain.
+- [ ] Gate, asks (bounded delivery), with operator choices for the numbers: age
+      of a delivered state p99 under 1,000 ms; gap between refreshes of one
+      peer p99 under 2,000 ms (on 2026-12-17 the median was about 600 ms and
+      the largest 989 ms).
+- [ ] Gate, asks, operator choice: `after the storm (drain): ... yes` within
+      2,000 ms, and 0 pairs that never heard from a sender.
+- [ ] Gate, tolerance: `errors` shows no `presence_rate`. The replay of three
+      traced batch runs predicts none, conditional on the same arrivals. One or
+      more is recorded with the `sends` line and keeps the issue open.
 
 Run 2, legacy wire:
 
-- [ ] Proves its workload: `presence (legacy wire): 200 of 200 sockets made`
-      at least 9,800 states, `interval 200 ms`; `(pause)`.
-- [ ] #165, no `1013`: `closed: 0 of 200 sockets`; `still open 200`.
-- [ ] #165, bounded delivery: every sampled receiver saw every other sender at
-      least twice; gap between refreshes of one peer p99 under 6,000 ms and
-      "last state of every sender ... yes" within 6,000 ms (the frame budget
-      puts the refresh of a full legacy room near 3,300 ms; it measured 3,318 at
-      the median and 4,095 at the maximum on 2026-12-17).
-- [ ] Operator tolerance: at most 10 `presence_rate` refusals (about 0.1% of
-      the states made). The replay of the one traced legacy storm predicts 4 of
-      9,800, with at most five of a sender's messages handled together; a
-      bucket partly spent by earlier bunches can refuse a later one. One run
-      does not establish that figure, so the tolerance is set above it.
+- [ ] Gate, workload: `presence (legacy wire): 200 of 200 sockets made` at
+      least 9,800 states, `interval 200 ms`; `(pause)`.
+- [ ] Gate, asks (no `1013`): `closed: 0 of 200 sockets`; `still open 200`.
+- [ ] Gate, asks (bounded delivery, during load): every sampled receiver saw
+      every other sender at least twice during the storm (`0 of 1990 pairs
+      fewer than twice`).
+- [ ] Gate, asks, operator choices: gap between refreshes of one peer p99 under
+      6,000 ms and the drain `yes` within 6,000 ms (the frame budget puts the
+      refresh of a full legacy room near 3,300 ms; on 2026-12-17 the median was
+      3,318 ms and the largest 4,095 ms).
+- [ ] Gate, tolerance: at most 10 `presence_rate` refusals (about 0.1% of the
+      states made). The replay of the one traced legacy storm predicts 4 of
+      9,800; the most of one sender's messages handled together in that trace
+      was five, and a bucket partly spent by earlier bunches can refuse a later
+      bunch of fewer. One run does not establish the figure, so the tolerance
+      sits above it.
 
-Run 4, appends with the witness, the deck on batches, co-editing:
+Run 4, appends with the witness, the deck on batches, co-editing, a quiet room:
 
-- [ ] Proves its workload: `ramp: 190/190 sockets ready in this process, 10 in
-      a witness process`; `appends: 980 over 20 s (49/s from this process, 1/s
-      from the witness)`.
-- [ ] #165, passing workloads: `980 acked`; `0 sockets short; 0 of 190 sockets
-      closed`; the deck holds every phone's last tap in both phases with
-      `150/150 phones`; co-editing `converged: true`.
-- [ ] Operator tolerance, appends stalls: the `stalls` line reads `none over
-      1000 ms in either leg`, or every stall it reports is placed `client
-      side`. One second is the tolerance because deliveries on 2026-11-12 never
-      exceeded it (p99 138 ms) and the stalls in question were 3 to 30 s.
-- [ ] If the `stalls` line places any stall in "network path or room": this
-      rerun does not close the issue. Repeat run 4's appends against isolated
-      deployments of the build before batching and the deployed build, as in
-      `evidence/presence-settling.md`, with the witness. Stalls on both builds
-      are a separate defect with its own issue and do not hold #165; stalls
-      only on the new build hold it.
+- [ ] Gate, workload: `ramp: 190/190 sockets ready in this process, 10/10 in a
+      witness process`; `appends: 980 over 20 s (49/s from this process, 1/s
+      from the witness)`; `witness: ... complete`. An `INCOMPLETE` witness
+      voids the appends part; repeat it once.
+- [ ] Gate, asks (passing workloads): `980 acked`; `0 sockets short; 0 of 190
+      sockets closed`; the witness line shows `entries per socket min 980`; the
+      deck reads "projector holds every phone's last tap of this phase: yes" in
+      both phases with `150/150 phones` and the burst `by 150 of 150 phones`;
+      co-editing `converged: true`.
+- [ ] Gate, tolerance, appends stalls, settled by exactly one of these
+      dispositions (the lead agent's decision under Adam's delegation,
+      2026-12-17). One second is the threshold because the stalls in question
+      were 3 to 30 s and the p99 on 2026-11-12 was 138 ms (that day's maximum
+      was not recorded, so it is a choice, not a fact about November):
+  - **None.** The line reads `stalls: none over 1000 ms in either leg (... and
+    10 in the witness)`. Passes.
+  - **Client side, shown.** Stalls are listed and the last line reads `stalls
+    placed: all client side`. A stall counts as client side only on positive
+    evidence: every witness socket had that entry on time, or the witness's
+    writer reached the room on time while this writer was stuck. Passes.
+  - **Unplaced, or "both processes" / "both writers".** This rerun cannot
+    close the issue on its own. "Both" means two processes on one machine saw
+    it, which leaves the machine's network path and the room, and does not
+    place it in the room. Repeat the appends against isolated deployments of
+    the build before batching and the deployed build, as in
+    `evidence/presence-settling.md`, with the witness, interleaved. Then:
+    stalls confirmed in the room on both builds are a separate defect with its
+    own issue and do not hold #165; stalls only on the new build hold it;
+    stalls still unresolved hold it; stalls on both builds that remain an
+    ambiguous network-or-room signal are recorded as such, get their own issue
+    as unexplained, and do not by themselves show a regression, so they do not
+    hold #165 provided the two builds do not differ.
+- [ ] Record: the append delivery percentiles, both legs, and the `quiet`
+      figures (the day's baseline from this client).
 
-Run 5, the legacy deck, seeded so the taps are the same ones checked locally:
+Run 5, the legacy deck, seeded so the taps are the ones checked locally:
 
-- [ ] Proves its workload: `audience (legacy wire, seed 165): 150/150 phones +
+- [ ] Gate, workload: `audience (legacy wire, seed 165): 150/150 phones +
       projector ready`; the burst line reads `by 150 of 150 phones; 0 taps not
       sent`.
-- [ ] #165, passing workloads: "projector holds every phone's last tap of this
-      phase: yes" in both phases, which also requires no socket closed.
-- [ ] Operator tolerance: `0 presence_rate refusals` in both phases (with this
-      seed no phone makes six taps inside a second, so none can be refused
-      unless messages are handled in bunches of six).
-- [ ] Latency is recorded with the quiet figures of the day and not judged
-      against an absolute number (JOURNEYS.md, `lecture-hall-signals-hold`).
+- [ ] Gate, asks (passing workloads): "projector holds every phone's last tap
+      of this phase: yes" in both phases; the burst cannot say yes unless all
+      150 phones tapped and no socket closed.
+- [ ] Gate, tolerance: `0 presence_rate refusals` in both phases. With this
+      seed the most taps one phone makes inside a second is 3, against a bucket
+      of 5, so a refusal would mean its messages were handled in a bunch after
+      the bucket was already drawn down.
+- [ ] Record: projector latency in both phases, read against run 4's quiet
+      figures and not against an absolute number (JOURNEYS.md,
+      `lecture-hall-signals-hold`).
 
 Then:
 
-- [ ] Record Worker and API versions and the four outputs in
-      `evidence/presence-settling.md`, and update the status line above.
+- [ ] Record: Worker and API versions and the four outputs in
+      `evidence/presence-settling.md`; update the status line above.
 
 ### Browser proof against production
 

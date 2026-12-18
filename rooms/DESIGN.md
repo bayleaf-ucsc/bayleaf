@@ -185,8 +185,10 @@ refused), so a rate that does not divide 1,000 runs a hair off (6/s is one per
   not an exact sliding window. No per-credential bucket: 150 phones on one
   projected link share a credential.
 - *Worst case.* 200 sockets may each spend 5 at once: 1,000 accepted updates in
-  an instant, and again after every second they stay idle; over any longer
-  period accepted updates stay at 1,000/s for the room. Production has been
+  an instant, and again after every second they stay idle. For a fixed set of
+  200 sockets over T seconds, accepted updates are at most 1,000 of initial
+  credit plus 1,000 × T of refill; every new socket adds its own five on top
+  (see reconnecting, above). Production has been
   sent a nominal 1,000 messages/s for ten seconds without shedding
   (2026-12-17; that is what clients sent, not a count of accepted updates). The
   instantaneous case is measured only on local workerd, batch wire, one
@@ -197,7 +199,9 @@ refused), so a rate that does not divide 1,000 runs a hair off (6/s is one per
 batches 200 × 10 = 2,000, which together are the frame budget; legacy presence
 only adds its one change per tick on top (at most 2,000 more, in a room where
 legacy sockets replace batch ones). The bucket lets one burst of 6,000 frames
-through on top of the rate, so the worst second is 18,000 frames. Inbound, 200 × 5 = 1,000 presence messages/s,
+through on top of the rate, so the worst second is 18,000 frames of budgeted
+traffic (entries, batches, legacy presence). Error replies, acks and `ready`
+replays are outside the budget and come on top. Inbound, 200 × 5 = 1,000 presence messages/s,
 which production was sent for ten seconds on 2026-12-17 without shedding; the
 reruns in `QUALIFICATION.md` are the acceptance tests, and `MAX_PRESENCE_PER_SECOND`,
 `PRESENCE_TICK_MS`, `PRESENCE_TICK_BYTES` and `FANOUT_TICK_FRAMES` are env vars

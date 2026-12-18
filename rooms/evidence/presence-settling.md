@@ -217,11 +217,13 @@ stay open.
 Following the trace, the presence rate limiter was changed from "two back to
 back" to a bucket holding one second of the rate (5 messages), refilled at 5/s,
 full on a new socket (DESIGN.md, "Presence relay", Rate), and the harness now
-pauses its regular sends after a refusal until it retries, and then waits a full interval before its next send
+pauses its regular sends after a refusal until the latest `retry_after` it has been given, retries once, and then
+waits a full interval before its next send (one timer per socket, tested on a
+hand-set clock in `test/pacer.mjs`, overlapping refusals included)
 (`PRES_RESEND=cadence` restores the behaviour the tables above were made with).
 That keeps a retry from being an extra message on top of the cadence; it does
 not stop a sender that is over the rate from being refused again (locally, 50
-sockets at 10/s: 2,283 refusals with the pause, 4,462 without).
+sockets at 10/s: 2,229 refusals with the pause, 4,462 without).
 None of this is deployed or rerun in production.
 
 **Replay of the five traced runs.** The limiter, with different capacities,
@@ -271,20 +273,37 @@ grants nothing extra; rates from 1/s to 10/s, including ones that do not divide
 1,000 ms (the interval is rounded to a whole millisecond, since fractions drifted:
 at 6/s the sixth of six at once was refused), and 100,000 messages at the 6/s
 interval without drift. The contract suite against a running Worker passes all
-phases with the same cases on real sockets, plus a new one: JSON that is not an
-object (`null`, a number, a string) now gets a 400 `json` error.
+phases with the same cases on real sockets.
 
-**The `null` message.** Before this change `null` sent on a socket threw inside
-the room's message handler (`msg.type` of null). Locally the effect was an
-uncaught error in the log and no reply: the sender's socket stayed open, the
-other socket kept receiving presence, and appends went on. It is reachable in
-the deployed Worker by any link holder; its effect there was not tested.
+**Malformed bodies and messages.** Found in review, reproduced against the
+deployed build (`6a6166b`) on local workerd, and fixed here. On a socket, `null`
+threw inside the room's message handler (an uncaught error in the log, no reply;
+the sender's socket stayed open, the other socket kept receiving presence,
+appends went on), and an array was silently ignored. Over HTTP, `POST /log`
+with a body of `5` or `"x"`, and `POST /tickets` or `POST /redact` with a body
+of `null`, each returned 500 from an uncaught error; the room answered normally
+afterwards. All are reachable by any link holder in the deployed Worker; what
+they do there was not tested. Now a message must be an object with a string
+`type` (else 400 `json`), an append's `idem` a nonempty string (else 400
+`idem_required`), and a non-object HTTP body is treated as missing: `/log` 400
+`data_required`, `/tickets` a default ticket, `/redact` 404 `no_such_entry`,
+as is a `seq` that is not an integer. Contract checks cover each.
 
-**The appends witness.** `prod-fanout.mjs appends` now splits each delivery at
-the room's own timestamp into writer-to-room and room-to-socket, and runs a
-second process (10 listeners and a writer at 1/s) to place a stall. Locally: no
-stall over 1 s in either leg; and with the main process frozen once for 2.5 s
-on purpose (`SELFTEST_STALL=2500`), the report placed it: one entry reached 190
-sockets here over 1 s late, the witness saw none of them late, "client side".
-It cannot tell the network path from the room: for that it needs a second
-machine or the isolated comparison.
+**The appends witness.** `prod-fanout.mjs appends` splits each delivery at the
+room's own timestamp into writer-to-room and room-to-socket, and runs a second
+process (10 listeners and a writer at 1/s, given its tickets on stdin) to place
+a stall. The room stamps an entry when it accepts it, before it writes and
+broadcasts, so the second leg includes that work and is not a departure time.
+The witness's record is used only if complete (all its sockets ready and open,
+every acked entry on every one, its own entries acked and seen), and a stall is
+called client side only on positive evidence: every witness socket had that
+entry on time, or the witness's writer reached the room on time while this
+writer was stuck. Anything else is "unplaced" or "both", and "both" means two
+processes on one machine, which does not separate the network path from the
+room. Checked locally: with no stall, "none ... and 10 in the witness"; with the
+main process frozen for 2.5 s on purpose, "entry 490: room to socket, this
+process, 2503 ms extra: client side (all 10 witness sockets had it on time)";
+the same freeze with the witness killed, "unplaced (no complete witness)" and
+"NOT all client side"; and with no stall and no witness the line says it
+"covers this process only". One deliberate client stall placed correctly does
+not show the converse, and a writer at 1/s can miss a short writer stall.

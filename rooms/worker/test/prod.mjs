@@ -359,12 +359,26 @@ if (phase === "main") {
     await sleep(300);
     const over = refused() - 1;
     check(over >= 4 && over <= 9, `a sender at twice the rate is refused once its second of credit is spent (${over} of 20)`);
-    // JSON that is not an object used to throw inside the room (null has no .type).
+    // JSON that is not an object with a string type used to throw inside the room or be
+    // silently ignored. Each gets a 400 json error; the socket stays open.
     const seen = b1.frames.filter((f) => f.error === "json").length;
-    for (const raw of ["null", "5", "\"x\"", "true", "{"]) b1.ws.send(raw);
-    check(await until(() => b1.frames.filter((f) => f.error === "json").length === seen + 5) && b1.ws.readyState === 1,
-      "null, a number, a string, true and broken JSON each get a 400 json error, and the socket stays open");
-        // A new socket starts with a full bucket (a partly empty one never refills at exactly 5/s).
+    const bad = ["null", "5", "\"x\"", "true", "[]", "[{\"type\":\"presence\"}]", "{}", "{\"type\":5}", "{\"type\":null}", "{"];
+    for (const raw of bad) b1.ws.send(raw);
+    check(await until(() => b1.frames.filter((f) => f.error === "json").length === seen + bad.length) && b1.ws.readyState === 1,
+      `null, primitives, arrays, an object without a string type and broken JSON each get a 400 json error (${bad.length}), and the socket stays open`);
+    for (const idem of [5, {}, [], "", null]) b1.ws.send(JSON.stringify({ type: "append", idem, data: 1 }));
+    check(await until(() => b1.frames.filter((f) => f.error === "idem_required").length === 5), "an append whose idem is not a nonempty string is 400 idem_required, never a query");
+    // The same over HTTP: a JSON body that is not an object.
+    const http = async (path, body) => (await fetch(`${BASE}/${b.id}${path}`, { method: "POST", body, headers: { Authorization: `Bearer ${b.key}`, "Content-Type": "application/json", "Idempotency-Key": `h${Math.random()}` } }));
+    const logs = await Promise.all(["5", "\"x\"", "null", "[1]", "true"].map((body) => http("/log", body)));
+    check(logs.every((r) => r.status === 400), `POST /log with a non-object JSON body is 400 data_required (${logs.map((r) => r.status).join(",")})`);
+    const tix = await Promise.all(["null", "5", "[]", "\"x\""].map((body) => http("/tickets", body)));
+    check(tix.every((r) => r.status === 200), `POST /tickets with a non-object JSON body mints a default ticket (${tix.map((r) => r.status).join(",")})`);
+    const mg = (await owner(b.ownerId, `/rooms/${b.id}/credentials`, "POST", { role: "manage", label: "m-json" })).body.credentials[0];
+    const reds = await Promise.all(["null", "5", "[]", "{\"seq\":{}}", "{\"seq\":\"1\"}"].map(async (body) => (await fetch(`${BASE}/${b.id}/redact`, { method: "POST", body, headers: { Authorization: `Bearer ${mg.secret}`, "Content-Type": "application/json" } })).status));
+    check(reds.every((st) => st === 404), `POST /redact with a non-object body or a seq that is not an integer is 404 no_such_entry (${reds.join(",")})`);
+    check(b1.ws.readyState === 1 && (await part(b.id, b.key)).status === 200, "the room still answers after all of that");
+    // A new socket starts with a full bucket (a partly empty one never refills at exactly 5/s).
     const fresh = await sock(b.id, b.key, "batch");
     for (let n = 0; n < 6; n++) fresh.ws.send(JSON.stringify({ type: "presence", state: { fresh: n } }));
     await sleep(400);
