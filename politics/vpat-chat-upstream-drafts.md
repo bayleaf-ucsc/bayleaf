@@ -54,16 +54,24 @@ All five reproduce on `v0.14.1` and `dev`, with Accessibility Mode off and on.
 
 | Finding from the pass | Disposition |
 |---|---|
-| Focus lost on entering the Tools view; arrow keys dead there | **Fixed upstream.** On `v0.14.1` focus lands on the first item and arrows move. BayLeaf gets this by upgrading. |
+| Focus lost on entering the Tools view; arrow keys dead there | **Fixed upstream.** On `v0.14.1` and `dev` focus lands on the view's first item and three `ArrowDown` presses moved it through `Tools 1`, `Settings`, `Synthetic Clock` and back to `Tools 1`. (The first retest only checked that focus was not on the page body; a reviewer pointed out that this did not show movement, and the stricter check was run on 2026-12-18.) BayLeaf gets this by upgrading. |
 | Sign-in title is not a heading | **Fixed upstream.** It is an `h1` on `v0.14.1`. |
 | `maximum-scale=1` in the viewport meta | **Upstream's answer is Accessibility Mode.** With it on the page serves `maximum-scale=5`. Reported and closed as [#33055](https://github.com/open-webui/open-webui/issues/33055). Refiling would duplicate a decision already made. |
 | Secondary text below 4.5:1 | **Same.** axe-core found 0 contrast failures on the stock new-chat screen, sidebar and Create Folder dialog with the mode on. |
 | Text inputs with no focus ring | **Same.** The composer gains a visible focus style with the mode on. |
 | Focus lost after Escape from the model picker | **Same.** With the mode on, focus returns to the model button ([#33056](https://github.com/open-webui/open-webui/issues/33056)). |
-| Streaming adds text to the live region in fragments | **Held back: impact unknown without a screen reader.** The markup changed in `v0.14`: the transcript is no longer a `role="log"`, each reply is its own `aria-live="polite"` list item, and the "Generating..." and "Response complete" cues came from an upstream report tested with a screen reader ([#32811](https://github.com/open-webui/open-webui/issues/32811)). The fragment counts still reproduce (92 text-bearing additions, about 2.4 times the final text), but a DOM count is not a bug report. Revisit after task T3 of the [protocol](VPAT-chat-screen-reader-protocol.md). |
+| Streaming adds text to the live region in fragments | **Held back: impact unknown without a screen reader.** The markup changed in `v0.14`: the transcript is no longer a `role="log"`, each reply is its own `aria-live="polite"` list item, and the "Generating..." and "Response complete" cues came from an upstream report tested with a screen reader ([#32811](https://github.com/open-webui/open-webui/issues/32811)). Fragmentary additions still occur (92 text-bearing additions in one reply on stock), but a DOM count is not a bug report, and an earlier "2.4 times the final text" figure compared two different measures of text and is withdrawn. Revisit after task T3 of the [protocol](VPAT-chat-screen-reader-protocol.md). |
 | Animations under `prefers-reduced-motion` | **Held back: thin.** On stock a text cursor pulse, a spinner and a 100 ms token fade run during streaming; the fade has its own setting. WCAG 2.3.3 is AAA. |
 | `option` rows containing a button; an input inside `role="menu"`; a `role="status"` child of a list; answer headings (h2) under the reply's h3; unnamed `navigation` and `form`; tab strip after the composer in tab order; several buttons named "Copy" | **Held back: automated findings with no observed barrier.** All still present on `dev`. They are candidates once someone can say what a screen reader does with them. |
 | Is a conformance report planned? | **Already asked.** The pinned tracking issue [#2790](https://github.com/open-webui/open-webui/issues/2790) carries the same question from another public institution; a maintainer pointed to enterprise sales. |
+
+## Corrections to what was filed
+
+- [#36596](https://github.com/open-webui/open-webui/issues/36596) says "No live
+  region receives any text" when the button is pressed. What was measured is
+  narrower: no live region changed in the one second recorded after the press.
+  The issue was closed as completed within hours; it has not been edited.
+- Nothing else in the five reports was found unsupported in review.
 
 ## Following up
 

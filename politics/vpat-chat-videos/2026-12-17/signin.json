@@ -1,6 +1,6 @@
 {
  "scene": "signin",
- "capturedAt": "2026-12-17T18:18:51.739Z",
+ "capturedAt": "2026-12-17T21:08:02.754Z",
  "surface": "https://chat.bayleaf.dev",
  "axe": {
   "violations": [
@@ -83,7 +83,7 @@
   {
    "tag": "button",
    "text": "Continue with UCSC",
-   "outline": "solid 2px oklab(0.618259 -0.037553 -0.209025)",
+   "outline": "solid 2px oklab(0.618707 -0.0375802 -0.209176)",
    "inViewport": true,
    "size": "448x44",
    "indicator": true,
@@ -109,7 +109,7 @@
   {
    "tag": "button",
    "text": "Continue with UCSC",
-   "outline": "solid 2px oklab(0.621719 -0.0377631 -0.210195)",
+   "outline": "solid 2px oklab(0.621884 -0.0377732 -0.210251)",
    "inViewport": true,
    "size": "448x44",
    "indicator": true,
@@ -129,6 +129,29 @@
   "unnamed": [],
   "ariaHiddenFocus": [],
   "offscreen": []
+ },
+ "skipLink": {
+  "presses": 1,
+  "hash": "#main-content",
+  "focusAfter": {
+   "name": "",
+   "role": "generic",
+   "id": "main-content",
+   "indicator": true,
+   "outline": "solid 2px oklch(0.623 0.214 259.815)",
+   "inViewport": false,
+   "size": "1x1"
+  },
+  "focusAfterTag": "div",
+  "movedFocusOffTheLink": true,
+  "nextTabStop": {
+   "name": "Continue with UCSC",
+   "role": "button",
+   "indicator": true,
+   "outline": "solid 2px oklab(0.621941 -0.0377766 -0.21027)",
+   "inViewport": true,
+   "size": "448x44"
+  }
  },
  "signInButtonLeadsTo": "cilogon.org",
  "motion": {

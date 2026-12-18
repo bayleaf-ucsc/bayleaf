@@ -1,6 +1,6 @@
 {
  "scene": "reflow",
- "capturedAt": "2026-12-17T18:23:05.569Z",
+ "capturedAt": "2026-12-17T21:12:05.281Z",
  "surface": "https://chat.bayleaf.dev",
  "axe": "4.14.1",
  "chromium": "149.0.7827.55",
@@ -69,12 +69,12 @@
      "More",
      "Selected model: Basic",
      "Model controls",
-     "Give me a quick overview of Generative A",
-     "How are my chats with you stored and use",
-     "What am I allowed to do here? Prompt",
      "Which model are you? (Which LLM? Which i",
-     "Make me an awesome artifact with a 10-se",
-     "Tell me a joke about UC Santa Cruz. Prom"
+     "What am I allowed to do here? Prompt",
+     "How are my chats with you stored and use",
+     "Give me a quick overview of Generative A",
+     "Tell me a joke about UC Santa Cruz. Prom",
+     "Make me an awesome artifact with a 10-se"
     ]
    }
   },
@@ -97,8 +97,12 @@
    "devicePixelRatio": 2,
    "pageScrollsHorizontally": false,
    "scrollWidth": 640,
-   "clippedOrOverflowing": [],
-   "overflowCount": 0,
+   "clippedOrOverflowing": [
+    "div.cm-content 85..1732 (inside scroller div.cm-scroller) \"message = \"This single-l\"",
+    "div.cm-line cm-activeLine 85..1732 (inside scroller div.cm-scroller) \"message = \"This single-l\"",
+    "span.ͼe 175..1730 (inside scroller div.cm-scroller) \"\"This single-line Python\""
+   ],
+   "overflowCount": 3,
    "axe": {
     "violations": [
      {
@@ -124,19 +128,36 @@
       "wcag": [
        "wcag143"
       ],
-      "count": 1,
+      "count": 4,
       "nodes": [
        {
         "target": "h1",
         "html": "<h1 class=\"min-w-0 truncate md:py-1 text-left text-[0.9375rem] font-normal text-base-700 dark:text-base-300\">Synthetic Accessibility Check</h1>",
         "detail": "Element's background color could not be determined because it is overlapped by another element"
+       },
+       {
+        "target": ".cm-lineNumbers > .cm-activeLineGutter.cm-gutterElement",
+        "html": "<div class=\"cm-gutterElement cm-activeLineGutter\" style=\"height: 19.5938px; margin-top: 4px;\">1</div>",
+        "detail": "Element content is too short to determine if it is actual text content"
+       },
+       {
+        "target": ".cm-line",
+        "html": "<div class=\"cm-line cm-activeLine\">message = <span class=\"ͼe\">\"This single-line Python string contains far more than one hundred and fifty characters, which satisfies the stated constraint about assig",
+        "detail": "Element's background color could not be determined because it is overlapped by another element"
+       },
+       {
+        "target": ".ͼe",
+        "html": "<span class=\"ͼe\">\"This single-line Python string contains far more than one hundred and fifty characters, which satisfies the stated constraint about assigning a sufficiently long string to a variable",
+        "detail": "Element's background color could not be determined because it is overlapped by another element"
        }
       ]
      }
     ],
-    "passes": 28
+    "passes": 27
    },
-   "scrollers": [],
+   "scrollers": [
+    "div.cm-scroller scrolls 1677/570 tabindex=-1"
+   ],
    "table": {
     "left": 54,
     "right": 626,
@@ -148,8 +169,12 @@
     "devicePixelRatio": 2,
     "pageScrollsHorizontally": false,
     "scrollWidth": 640,
-    "clippedOrOverflowing": [],
-    "overflowCount": 0
+    "clippedOrOverflowing": [
+     "div.cm-content 85..1732 (inside scroller div.cm-scroller) \"message = \"This single-l\"",
+     "div.cm-line cm-activeLine 85..1732 (inside scroller div.cm-scroller) \"message = \"This single-l\"",
+     "span.ͼe 175..1730 (inside scroller div.cm-scroller) \"\"This single-line Python\""
+    ],
+    "overflowCount": 3
    },
    "textSpacingClipped": []
   },
@@ -221,10 +246,10 @@
      "Selected model: Basic",
      "Model controls",
      "Which model are you? (Which LLM? Which i",
-     "Tell me a joke about UC Santa Cruz. Prom",
      "Make me an awesome artifact with a 10-se",
-     "What am I allowed to do here? Prompt",
      "How are my chats with you stored and use",
+     "Tell me a joke about UC Santa Cruz. Prom",
+     "What am I allowed to do here? Prompt",
      "Give me a quick overview of Generative A"
     ]
    }
@@ -248,8 +273,12 @@
    "devicePixelRatio": 4,
    "pageScrollsHorizontally": false,
    "scrollWidth": 320,
-   "clippedOrOverflowing": [],
-   "overflowCount": 0,
+   "clippedOrOverflowing": [
+    "div.cm-content 49..1645 (inside scroller div.cm-scroller) \"my_long_string = \"This i\"",
+    "div.cm-line cm-activeLine 49..1645 (inside scroller div.cm-scroller) \"my_long_string = \"This i\"",
+    "span.ͼe 198..1643 (inside scroller div.cm-scroller) \"\"This is a deliberately \""
+   ],
+   "overflowCount": 3,
    "axe": {
     "violations": [
      {
@@ -290,9 +319,11 @@
       ]
      }
     ],
-    "passes": 28
+    "passes": 27
    },
-   "scrollers": [],
+   "scrollers": [
+    "div.cm-scroller scrolls 1626/286 tabindex=-1"
+   ],
    "table": {
     "left": 18,
     "right": 306,
@@ -304,8 +335,12 @@
     "devicePixelRatio": 4,
     "pageScrollsHorizontally": false,
     "scrollWidth": 320,
-    "clippedOrOverflowing": [],
-    "overflowCount": 0
+    "clippedOrOverflowing": [
+     "div.cm-content 49..1645 (inside scroller div.cm-scroller) \"my_long_string = \"This i\"",
+     "div.cm-line cm-activeLine 49..1645 (inside scroller div.cm-scroller) \"my_long_string = \"This i\"",
+     "span.ͼe 198..1643 (inside scroller div.cm-scroller) \"\"This is a deliberately \""
+    ],
+    "overflowCount": 3
    }
   },
   "video": "1.4.10-reflow-320.mp4"

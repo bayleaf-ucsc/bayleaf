@@ -1,11 +1,11 @@
 {
  "scene": "accessibilityMode",
- "capturedAt": "2026-12-17T19:53:33.914Z",
+ "capturedAt": "2026-12-17T21:13:30.203Z",
  "surface": "https://chat.bayleaf.dev",
  "axe": "4.14.1",
  "chromium": "149.0.7827.55",
- "settingBefore": null,
- "settingInPage": null,
+ "settingBefore": false,
+ "settingWhileOn": true,
  "viewportMeta": "width=device-width, initial-scale=1, maximum-scale=5, viewport-fit=cover, interactive-widget=resizes-content",
  "landing": {
   "axe": {
@@ -106,19 +106,11 @@
     },
     {
      "role": "button",
-     "name": "How are my chats with you stored and used? Prompt"
-    },
-    {
-     "role": "button",
-     "name": "Give me a quick overview of Generative AI. Prompt"
-    },
-    {
-     "role": "button",
-     "name": "Which model are you? (Which LLM? Which inference provider?) Prompt"
-    },
-    {
-     "role": "button",
      "name": "What am I allowed to do here? Prompt"
+    },
+    {
+     "role": "button",
+     "name": "Make me an awesome artifact with a 10-second countdown timer using HTML. It should include a start/s"
     },
     {
      "role": "button",
@@ -126,7 +118,15 @@
     },
     {
      "role": "button",
-     "name": "Make me an awesome artifact with a 10-second countdown timer using HTML. It should include a start/s"
+     "name": "Which model are you? (Which LLM? Which inference provider?) Prompt"
+    },
+    {
+     "role": "button",
+     "name": "How are my chats with you stored and used? Prompt"
+    },
+    {
+     "role": "button",
+     "name": "Give me a quick overview of Generative AI. Prompt"
     },
     {
      "role": "button",
@@ -283,5 +283,6 @@
   ],
   "passes": 30
  },
- "restored": true
+ "restored": true,
+ "settingAfter": false
 }

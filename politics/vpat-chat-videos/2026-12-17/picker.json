@@ -1,6 +1,6 @@
 {
  "scene": "picker",
- "capturedAt": "2026-12-17T18:20:03.546Z",
+ "capturedAt": "2026-12-17T21:09:21.551Z",
  "surface": "https://chat.bayleaf.dev",
  "axe": "4.14.1",
  "chromium": "149.0.7827.55",
@@ -160,6 +160,11 @@
   "outline": "none",
   "inViewport": true,
   "size": "237x20"
+ },
+ "searchFieldFocusStyle": {
+  "measured": true,
+  "ownOutline": "none 1px",
+  "anyComputedStyleDifference": true
  },
  "filtered": [
   "listbox \"Available models\"",

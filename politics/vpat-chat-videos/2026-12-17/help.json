@@ -1,6 +1,6 @@
 {
  "scene": "help",
- "capturedAt": "2026-12-17T18:21:37.732Z",
+ "capturedAt": "2026-12-17T21:10:48.454Z",
  "surface": "https://chat.bayleaf.dev",
  "axe": {
   "violations": [
@@ -157,10 +157,10 @@
   ]
  },
  "stream": {
-  "seconds": 2.6,
+  "seconds": 3.6,
   "states": [
    {
-    "atMs": 44,
+    "atMs": 43,
     "focus": "chat-input",
     "composerButtons": [
      "More",
@@ -170,7 +170,7 @@
     ],
     "regions": [
      "div[role=null live=polite busy=null] chars=13",
-     "div[role=log live=polite busy=null] chars=144",
+     "div[role=log live=polite busy=null] chars=143",
      "div[role=null live=polite busy=null] chars=0",
      "div#svelte-announcer[role=null live=assertive busy=null] chars=0"
     ],
@@ -241,10 +241,9 @@
     "removals": 0,
     "inserted": 1,
     "busyChanges": 0,
-    "firstMs": 6260,
-    "lastMs": 6267,
+    "firstMs": 5903,
+    "lastMs": 5910,
     "samples": [
-     "Synthetic accessibility check. Do not use tools. In one sentence, what can you h",
      "Help"
     ],
     "spanMs": 7
@@ -258,72 +257,67 @@
     "removals": 0,
     "inserted": 0,
     "busyChanges": 0,
-    "firstMs": 6267,
-    "lastMs": 8635,
+    "firstMs": 5910,
+    "lastMs": 9335,
     "samples": [
      "Generating...",
      "Response complete"
     ],
-    "spanMs": 2368
+    "spanMs": 3425
    },
    {
     "region": "5:div[role=log live=polite atomic=false relevant=additions]",
-    "additions": 29,
-    "textAdditions": 25,
-    "addedChars": 945,
-    "textChanges": 1,
-    "removals": 29,
+    "additions": 25,
+    "textAdditions": 21,
+    "addedChars": 988,
+    "textChanges": 0,
+    "removals": 33,
     "inserted": 1,
     "busyChanges": 0,
-    "firstMs": 6626,
-    "lastMs": 8635,
+    "firstMs": 6358,
+    "lastMs": 9335,
     "samples": [
-     "Synthetic accessibility check. Do not use tools. In one sentence, what can you h",
-     "I'm BayLeaf's Help model",
-     "—",
-     "I",
-     "can",
-     "answer",
-     "questions",
-     "about"
+     "I can help you with BayLeaf — things like understanding your",
+     "and",
+     "model",
+     "access,",
+     "inspecting",
+     "configurations,",
+     "using",
+     "invite"
     ],
-    "spanMs": 2009
+    "spanMs": 2977
    }
   ],
   "liveTimeline": [
-   "29ms r4 region-inserted  \"Synthetic accessibility check. Do not use tools. In one sentence, what can you h\"",
-   "36ms r4 addition 24 \"Help\"",
-   "36ms r2 text 13 \"Generating...\"",
-   "395ms r5 region-inserted  \"Synthetic accessibility check. Do not use tools. In one sentence, what can you h\"",
-   "2121ms r5 addition 7 \"\"",
-   "2126ms r5 addition 25 \"I'm BayLeaf's Help model\"",
-   "2167ms r5 addition 2 \"—\"",
-   "2167ms r5 addition 2 \"I\"",
-   "2167ms r5 addition 4 \"can\"",
-   "2167ms r5 addition 7 \"answer\"",
-   "2167ms r5 addition 10 \"questions\"",
-   "2167ms r5 addition 6 \"about\"",
-   "2167ms r5 addition 8 \"BayLeaf\"",
-   "2167ms r5 addition 8 \"itself,\"",
-   "2167ms r5 addition 8 \"inspect\"",
-   "2167ms r5 addition 5 \"your\"",
-   "2167ms r5 addition 7 \"groups\"",
-   "2226ms r5 addition 10 \"available\"",
-   "2226ms r5 addition 8 \"models,\"",
-   "2226ms r5 addition 4 \"and\"",
-   "2226ms r5 addition 6 \"model\"",
-   "2226ms r5 addition 16 \"configurations,\"",
-   "2226ms r5 addition 4 \"and\"",
-   "2226ms r5 addition 7 \"manage\"",
-   "2226ms r5 addition 7 \"invite\"",
-   "2226ms r5 addition 7 \"codes.\"",
-   "2226ms r5 text 8 \"groups,\"",
-   "2404ms r5 addition 603 \"cost: 0.0002197875\nis_byok: false\nprompt_tokens_details: {\n \"",
-   "2404ms r2 text 17 \"Response complete\"",
-   "2404ms r5 addition 161 \"I'm BayLeaf's Help model — I can answer questions about BayL\"",
-   "2404ms r5 addition 13 \"Ask Explain\""
+   "27ms r4 region-inserted  \"\"",
+   "34ms r4 addition 24 \"Help\"",
+   "34ms r2 text 13 \"Generating...\"",
+   "482ms r5 region-inserted  \"\"",
+   "3044ms r5 addition 7 \"\"",
+   "3060ms r5 addition 68 \"I can help you with BayLeaf — things like understanding your\"",
+   "3065ms r5 addition 4 \"and\"",
+   "3065ms r5 addition 6 \"model\"",
+   "3065ms r5 addition 8 \"access,\"",
+   "3065ms r5 addition 11 \"inspecting\"",
+   "3065ms r5 addition 6 \"model\"",
+   "3065ms r5 addition 16 \"configurations,\"",
+   "3065ms r5 addition 6 \"using\"",
+   "3246ms r5 addition 7 \"invite\"",
+   "3246ms r5 addition 7 \"codes,\"",
+   "3246ms r5 addition 4 \"and\"",
+   "3246ms r5 addition 10 \"questions\"",
+   "3246ms r5 addition 6 \"about\"",
+   "3246ms r5 addition 4 \"how\"",
+   "3246ms r5 addition 8 \"BayLeaf\"",
+   "3246ms r5 addition 7 \"itself\"",
+   "3246ms r5 addition 7 \"works.\"",
+   "3459ms r5 addition 599 \"cost: 0.000226534\nis_byok: false\nprompt_tokens_details: {\n  \"",
+   "3459ms r2 text 17 \"Response complete\"",
+   "3459ms r5 addition 184 \"I can help you with BayLeaf — things like understanding your\"",
+   "3459ms r5 addition 13 \"Ask Explain\""
   ],
-  "liveEventCount": 64
+  "liveEventCount": 63
  },
  "request": [
   {

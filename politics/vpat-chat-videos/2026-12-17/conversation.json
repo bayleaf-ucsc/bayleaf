@@ -1,6 +1,6 @@
 {
  "scene": "conversation",
- "capturedAt": "2026-12-17T18:19:39.468Z",
+ "capturedAt": "2026-12-17T21:09:01.149Z",
  "surface": "https://chat.bayleaf.dev",
  "axe": {
   "violations": [
@@ -29,7 +29,7 @@
     "nodes": [
      {
       "target": ".gap-2.justify-between.w-full > div:nth-child(1)",
-      "html": "<div><!----><!---->Thought for 1 seconds<!----></div>",
+      "html": "<div><!----><!---->Thought for less than a second<!----></div>",
       "detail": "Element has insufficient color contrast of 2.77 (foreground color: #9b9b9b, background color: #ffffff, font size: 10.9pt (14.5px), font weight: normal). Expected contrast ratio of 4.5:1"
      }
     ]
@@ -62,10 +62,10 @@
   "Send message"
  ],
  "stream": {
-  "seconds": 7.6,
+  "seconds": 4.3,
   "states": [
    {
-    "atMs": 40,
+    "atMs": 41,
     "focus": "chat-input",
     "composerButtons": [
      "More",
@@ -75,7 +75,7 @@
     ],
     "regions": [
      "div[role=null live=polite busy=null] chars=13",
-     "div[role=log live=polite busy=null] chars=321",
+     "div[role=log live=polite busy=null] chars=320",
      "div[role=null live=polite busy=null] chars=0",
      "div#svelte-announcer[role=null live=assertive busy=null] chars=0"
     ],
@@ -83,7 +83,7 @@
     "done": 0
    },
    {
-    "atMs": 6343,
+    "atMs": 3827,
     "focus": "chat-input",
     "composerButtons": [
      "More",
@@ -93,7 +93,7 @@
     ],
     "regions": [
      "div[role=null live=polite busy=null] chars=13",
-     "div[role=log live=polite busy=null] chars=520",
+     "div[role=log live=polite busy=null] chars=770",
      "div[role=null live=polite busy=null] chars=0",
      "div[role=null live=polite busy=null] chars=0",
      "div#svelte-announcer[role=null live=assertive busy=null] chars=0"
@@ -165,10 +165,9 @@
     "removals": 0,
     "inserted": 1,
     "busyChanges": 0,
-    "firstMs": 8232,
-    "lastMs": 8238,
+    "firstMs": 7876,
+    "lastMs": 7882,
     "samples": [
-     "Synthetic accessibility check. Do not use tools. Reply with exactly these parts ",
      "Basic"
     ],
     "spanMs": 6
@@ -182,36 +181,36 @@
     "removals": 0,
     "inserted": 0,
     "busyChanges": 0,
-    "firstMs": 8238,
-    "lastMs": 15787,
+    "firstMs": 7882,
+    "lastMs": 12025,
     "samples": [
      "Generating...",
      "Response complete"
     ],
-    "spanMs": 7549
+    "spanMs": 4143
    },
    {
     "region": "5:div[role=log live=polite atomic=false relevant=additions]",
-    "additions": 180,
-    "textAdditions": 126,
-    "addedChars": 2042,
-    "textChanges": 4,
-    "removals": 135,
+    "additions": 140,
+    "textAdditions": 97,
+    "addedChars": 1993,
+    "textChanges": 5,
+    "removals": 124,
     "inserted": 1,
     "busyChanges": 0,
-    "firstMs": 8661,
-    "lastMs": 15787,
+    "firstMs": 8525,
+    "lastMs": 12025,
     "samples": [
-     "Synthetic accessibility check. Do not use tools. Reply with exactly these parts ",
      "Thinking...",
-     "Thought for 1 seconds",
-     "Synthetic",
-     "Item",
-     "check",
-     "one:",
-     "format"
+     "Thought for less than a second",
+     "Synthetic check",
+     "Item one: formatted output check  Item two: followed the req",
+     "| Column A | Column B | |---|",
+     "Column A Column B Row 1a Row 1b Row",
+     "Row",
+     "2b"
     ],
-    "spanMs": 7126
+    "spanMs": 3500
    },
    {
     "region": "6:div[role=- live=polite atomic=- relevant=-]",
@@ -222,95 +221,95 @@
     "removals": 0,
     "inserted": 2,
     "busyChanges": 0,
-    "firstMs": 14442,
-    "lastMs": 14442,
+    "firstMs": 11524,
+    "lastMs": 11524,
     "samples": [],
     "spanMs": 0
    }
   ],
   "liveTimeline": [
-   "28ms r4 region-inserted  \"Synthetic accessibility check. Do not use tools. Reply with exactly these parts \"",
+   "28ms r4 region-inserted  \"\"",
    "34ms r4 addition 25 \"Basic\"",
    "34ms r2 text 13 \"Generating...\"",
-   "457ms r5 region-inserted  \"Synthetic accessibility check. Do not use tools. Reply with exactly these parts \"",
-   "2551ms r5 addition 1 \"\"",
-   "2554ms r5 addition 14 \"Thinking...\"",
-   "3763ms r5 addition 23 \"Thought for 1 seconds\"",
-   "3764ms r5 addition 1 \"\"",
-   "3766ms r5 addition 10 \"Synthetic\"",
-   "3925ms r5 addition 6 \"Item\"",
-   "3925ms r5 addition 6 \"check\"",
-   "4124ms r5 addition 5 \"one:\"",
-   "4124ms r5 addition 7 \"format\"",
-   "4232ms r5 addition 11 \"compliance\"",
-   "4549ms r5 addition 14 \"Item two: no\"",
-   "4706ms r5 addition 5 \"tool\"",
-   "4706ms r5 addition 4 \"use\"",
-   "4873ms r5 addition 10 \"requested\"",
-   "5075ms r5 addition 9 \"| Column\"",
-   "5224ms r5 addition 12 \"|----------\"",
-   "5224ms r5 addition 2 \"A\"",
-   "5224ms r5 addition 2 \"|\"",
-   "5224ms r5 addition 7 \"Column\"",
-   "5224ms r5 addition 2 \"B\"",
-   "5224ms r5 addition 2 \"|\"",
-   "5508ms r5 addition 28 \"Column A Column B Row 1\"",
-   "5699ms r5 addition 6 \"Value\"",
-   "5991ms r5 addition 12 \"Row 2 Value\"",
-   "5991ms r5 addition 2 \"1\"",
-   "6238ms r6 region-inserted  \"\"",
-   "6238ms r5 addition 44 \"python    Collapse  Save Copy   91›print(\"\"",
-   "6238ms r6 region-inserted  \"\"",
-   "6238ms r5 addition 10 \"91›print(\"\"",
-   "6238ms r5 addition 3 \"91›\"",
-   "6238ms r5 addition 7 \"print(\"\"",
-   "6238ms r5 addition 2 \"2\"",
-   "6316ms r5 addition 3 \"91›\"",
-   "6316ms r5 text 10 \"print(\"syn\"",
-   "6330ms r5 text 6 \"print(\"",
-   "6330ms r5 addition 4 \"\"syn\"",
-   "6517ms r5 addition 11 \"Tide pools\"",
-   "6517ms r5 addition 3 \"91›\"",
-   "6517ms r5 text 17 \"\"synthetic check\"\"",
-   "6517ms r5 addition 1 \")\"",
-   "6574ms r5 addition 4 \"are\"",
-   "6574ms r5 addition 7 \"small,\"",
-   "6574ms r5 addition 6 \"rocky\"",
-   "6608ms r5 addition 4 \"bas\"",
-   "6748ms r5 addition 6 \"along\"",
-   "6748ms r5 addition 4 \"the\"",
-   "6748ms r5 addition 6 \"shore\"",
-   "6748ms r5 addition 5 \"that\"",
-   "6748ms r5 addition 5 \"fill\"",
-   "6748ms r5 addition 5 \"with\"",
-   "6748ms r5 addition 9 \"seawater\"",
-   "6748ms r5 addition 3 \"at\"",
-   "6748ms r5 addition 5 \"high\"",
-   "6748ms r5 addition 5 \"tide\"",
-   "6748ms r5 addition 4 \"and\"",
-   "6748ms r5 addition 7 \"become\"",
-   "6748ms r5 addition 9 \"isolated\"",
-   "6748ms r5 addition 5 \"when\"",
-   "6748ms r5 addition 4 \"the\"",
-   "6748ms r5 addition 6 \"water\"",
-   "6748ms r5 text 7 \"basins\"",
-   "6791ms r5 addition 9 \"recedes.\"",
-   "6791ms r5 addition 4 \"The\"",
-   "6791ms r5 addition 10 \"creatures\"",
-   "6791ms r5 addition 7 \"living\"",
-   "6799ms r5 addition 3 \"in\"",
-   "6799ms r5 addition 5 \"them\"",
-   "6799ms r5 addition 5 \"must\"",
-   "6857ms r5 addition 9 \"tolerate\"",
-   "6857ms r5 addition 9 \"dramatic\"",
-   "6857ms r5 addition 7 \"swings\"",
-   "6857ms r5 addition 3 \"in\"",
-   "6857ms r5 addition 13 \"temperature,\"",
-   "6857ms r5 addition 10 \"salinity,\"",
-   "6857ms r5 addition 4 \"and\"",
-   "6932ms r5 addition 7 \"oxygen\""
+   "677ms r5 region-inserted  \"\"",
+   "3412ms r5 addition 1 \"\"",
+   "3415ms r5 addition 14 \"Thinking...\"",
+   "3418ms r5 addition 32 \"Thought for less than a second\"",
+   "3419ms r5 addition 1 \"\"",
+   "3424ms r5 addition 16 \"Synthetic check\"",
+   "3424ms r5 addition 74 \"Item one: formatted output check  Item two: followed the req\"",
+   "3424ms r5 addition 30 \"| Column A | Column B | |---|\"",
+   "3447ms r5 addition 40 \"Column A Column B Row 1a Row 1b Row\"",
+   "3654ms r5 addition 4 \"Row\"",
+   "3654ms r5 addition 3 \"2b\"",
+   "3654ms r5 addition 3 \"2a\"",
+   "3676ms r6 region-inserted  \"\"",
+   "3676ms r5 addition 72 \"python    Collapse  Save Copy   91›print(\"accessibility chec\"",
+   "3676ms r6 region-inserted  \"\"",
+   "3676ms r5 addition 38 \"91›print(\"accessibility check complete\"",
+   "3676ms r5 addition 3 \"91›\"",
+   "3676ms r5 addition 35 \"print(\"accessibility check complete\"",
+   "3681ms r5 addition 27 \"abc def ghi jkl mno pqr stu\"",
+   "3682ms r5 addition 21 \"Tide pools are rocky\"",
+   "3682ms r5 text 37 \"print(\"accessibility check complete\")\"",
+   "3687ms r5 addition 6 \"pools\"",
+   "3687ms r5 addition 6 \"along\"",
+   "3687ms r5 addition 4 \"the\"",
+   "3687ms r5 addition 6 \"shore\"",
+   "3687ms r5 addition 5 \"that\"",
+   "3687ms r5 addition 5 \"fill\"",
+   "3687ms r5 addition 4 \"and\"",
+   "3687ms r5 addition 6 \"drain\"",
+   "3736ms r5 addition 5 \"with\"",
+   "3736ms r5 addition 4 \"the\"",
+   "3736ms r5 addition 7 \"tides.\"",
+   "3736ms r5 addition 5 \"They\"",
+   "3736ms r5 addition 8 \"shelter\"",
+   "3736ms r5 addition 5 \"hard\"",
+   "3748ms r5 text 6 \"print(\"",
+   "3748ms r5 addition 30 \"\"accessibility check complete\"\"",
+   "3748ms r5 addition 1 \")\"",
+   "3750ms r5 addition 10 \"organisms\"",
+   "3750ms r5 addition 5 \"like\"",
+   "3750ms r5 addition 3 \"an\"",
+   "3750ms r5 text 6 \"hardy\"",
+   "3770ms r5 addition 11 \"barnacles,\"",
+   "3770ms r5 addition 9 \"mussels,\"",
+   "3770ms r5 addition 4 \"and\"",
+   "3770ms r5 addition 7 \"hermit\"",
+   "3770ms r5 addition 6 \"crabs\"",
+   "3770ms r5 text 10 \"anemones,\"",
+   "3804ms r5 addition 5 \"that\"",
+   "3804ms r5 addition 7 \"endure\"",
+   "3804ms r5 addition 9 \"shifting\"",
+   "3812ms r5 addition 10 \"salinity,\"",
+   "3812ms r5 addition 12 \"temperature\"",
+   "3845ms r5 addition 4 \"and\"",
+   "3845ms r5 addition 5 \"wave\"",
+   "3845ms r5 addition 7 \"shock.\"",
+   "3845ms r5 addition 5 \"Many\"",
+   "3845ms r5 text 13 \"temperature,\"",
+   "3853ms r5 addition 10 \"creatures\"",
+   "3937ms r5 addition 6 \"close\"",
+   "3937ms r5 addition 3 \"up\"",
+   "3937ms r5 addition 3 \"or\"",
+   "3937ms r5 addition 8 \"retreat\"",
+   "3937ms r5 addition 3 \"to\"",
+   "3937ms r5 addition 7 \"shaded\"",
+   "3937ms r5 addition 9 \"crevices\"",
+   "3937ms r5 addition 7 \"during\"",
+   "3937ms r5 addition 4 \"low\"",
+   "3937ms r5 addition 5 \"tide\"",
+   "3937ms r5 addition 3 \"to\"",
+   "3937ms r5 addition 6 \"avoid\"",
+   "3937ms r5 addition 7 \"drying\"",
+   "3937ms r5 addition 5 \"out.\"",
+   "3937ms r5 addition 9 \"Visiting\"",
+   "3937ms r5 addition 5 \"them\"",
+   "3937ms r5 addition 3 \"is\"",
+   "3937ms r5 addition 5 \"best\""
   ],
-  "liveEventCount": 326
+  "liveEventCount": 276
  },
  "request": [
   {
@@ -508,7 +507,7 @@
    },
    {
     "role": "button",
-    "name": "Thought for 1 seconds",
+    "name": "Thought for less than a second",
     "expanded": false
    },
    {
@@ -557,7 +556,7 @@
   "            button \"Copy\"",
   "          listitem [level=1]",
   "            heading \"Basic\" [level=3]",
-  "            button \"Thought for 1 seconds\" [expanded=false]",
+  "            button \"Thought for less than a second\" [expanded=false]",
   "            heading \"Synthetic check\" [level=2]",
   "            list",
   "              listitem [level=2]",
@@ -568,11 +567,11 @@
   "                  columnheader \"COLUMN A\"",
   "                  columnheader \"COLUMN B\"",
   "              row",
-  "                cell \"Row 1\"",
-  "                cell \"Value 1\"",
+  "                cell \"Row 1a\"",
+  "                cell \"Row 1b\"",
   "              row",
-  "                cell \"Row 2\"",
-  "                cell \"Value 2\"",
+  "                cell \"Row 2a\"",
+  "                cell \"Row 2b\"",
   "            button \"Copy\"",
   "            button \"Export to CSV\"",
   "            button \"Collapse\"",
@@ -614,7 +613,7 @@
    "role": "button",
    "id": "sidebar-open-button",
    "indicator": true,
-   "outline": "solid 2px oklab(0.621578 -0.0375759 -0.209152)",
+   "outline": "solid 2px oklab(0.621738 -0.0376057 -0.209319)",
    "inViewport": true,
    "size": "34x34"
   },
@@ -622,7 +621,7 @@
    "name": "New Chat",
    "role": "link",
    "indicator": true,
-   "outline": "solid 2px oklab(0.621572 -0.0375747 -0.209146)",
+   "outline": "solid 2px oklab(0.621568 -0.037574 -0.209142)",
    "inViewport": true,
    "size": "32x32"
   },
@@ -630,7 +629,7 @@
    "name": "Search",
    "role": "button",
    "indicator": true,
-   "outline": "solid 2px oklab(0.622621 -0.0377703 -0.210234)",
+   "outline": "solid 2px oklab(0.621584 -0.0375771 -0.209159)",
    "inViewport": true,
    "size": "32x32"
   },
@@ -638,7 +637,7 @@
    "name": "User menu",
    "role": "button",
    "indicator": true,
-   "outline": "solid 2px oklab(0.621583 -0.0375769 -0.209158)",
+   "outline": "solid 2px oklab(0.621619 -0.0375835 -0.209195)",
    "inViewport": true,
    "size": "33x34"
   },
@@ -646,7 +645,7 @@
    "name": "Edit",
    "role": "button",
    "indicator": true,
-   "outline": "solid 2px oklab(0.622412 -0.037644 -0.209531 / 0.9987)",
+   "outline": "solid 2px oklab(0.622325 -0.0376149 -0.20937 / 0.998509)",
    "inViewport": true,
    "size": "28x28"
   },
@@ -654,23 +653,23 @@
    "name": "Copy",
    "role": "button",
    "indicator": true,
-   "outline": "solid 2px oklab(0.622361 -0.0376268 -0.209436 / 0.998587)",
+   "outline": "solid 2px oklab(0.622292 -0.0376037 -0.209307 / 0.998435)",
    "inViewport": true,
    "size": "28x28"
   },
   {
-   "name": "Thought for 1 seconds",
+   "name": "Thought for less than a second",
    "role": "button",
    "indicator": true,
-   "outline": "solid 2px oklab(0.623113 -0.037777 -0.210272)",
+   "outline": "solid 2px oklab(0.623474 -0.0375735 -0.209139)",
    "inViewport": true,
-   "size": "169x26"
+   "size": "226x26"
   },
   {
    "name": "Copy",
    "role": "button",
    "indicator": true,
-   "outline": "solid 2px oklab(0.621243 -0.0376175 -0.209382)",
+   "outline": "solid 2px oklab(0.621213 -0.0376137 -0.209361)",
    "inViewport": true,
    "size": "22x22"
   },
@@ -678,7 +677,7 @@
    "name": "Export to CSV",
    "role": "button",
    "indicator": true,
-   "outline": "solid 2px oklab(0.621296 -0.0376243 -0.20942)",
+   "outline": "solid 2px oklab(0.621052 -0.0375934 -0.209248)",
    "inViewport": true,
    "size": "22x22"
   },
@@ -718,7 +717,7 @@
    "name": "Edit",
    "role": "button",
    "indicator": true,
-   "outline": "solid 2px oklab(0.622847 -0.0377897 -0.210342 / 0.999661)",
+   "outline": "solid 2px oklab(0.622833 -0.0377849 -0.210316 / 0.99963)",
    "inViewport": true,
    "size": "28x28"
   },
@@ -726,7 +725,7 @@
    "name": "Copy",
    "role": "button",
    "indicator": true,
-   "outline": "solid 2px oklab(0.622364 -0.0376278 -0.209441 / 0.998594)",
+   "outline": "solid 2px oklab(0.621453 -0.0373228 -0.207744 / 0.996589)",
    "inViewport": true,
    "size": "28x28"
   },
@@ -735,7 +734,7 @@
    "role": "button",
    "id": "info-<uuid>",
    "indicator": true,
-   "outline": "solid 2px oklab(0.622423 -0.0376477 -0.209552 / 0.998725)",
+   "outline": "solid 2px oklab(0.62149 -0.0373354 -0.207814 / 0.996671)",
    "inViewport": true,
    "size": "28x28"
   },
@@ -743,7 +742,7 @@
    "name": "Fork chat",
    "role": "button",
    "indicator": true,
-   "outline": "solid 2px oklab(0.622413 -0.0376443 -0.209533 / 0.998703)",
+   "outline": "solid 2px oklab(0.621493 -0.0373361 -0.207818 / 0.996676)",
    "inViewport": true,
    "size": "28x28"
   },
@@ -752,7 +751,7 @@
    "role": "button",
    "id": "continue-response-button",
    "indicator": true,
-   "outline": "solid 2px oklab(0.622849 -0.0377903 -0.210346 / 0.999666)",
+   "outline": "solid 2px oklab(0.622355 -0.037625 -0.209426 / 0.998576)",
    "inViewport": true,
    "size": "28x28"
   },
@@ -760,7 +759,7 @@
    "name": "Regenerate",
    "role": "button",
    "indicator": true,
-   "outline": "solid 2px oklab(0.622848 -0.0377901 -0.210345 / 0.999664)",
+   "outline": "solid 2px oklab(0.622364 -0.0376278 -0.209441 / 0.998594)",
    "inViewport": true,
    "size": "28x28"
   },
@@ -795,7 +794,7 @@
    "name": "Model controls",
    "role": "button",
    "indicator": true,
-   "outline": "solid 2px oklab(0.623455 -0.0375841 -0.209198)",
+   "outline": "solid 2px oklab(0.623422 -0.0376028 -0.209302)",
    "inViewport": true,
    "size": "16x30"
   },
@@ -837,7 +836,7 @@
    "name": "Status",
    "role": "button",
    "indicator": true,
-   "outline": "solid 2px oklab(0.623493 -0.0375623 -0.209077)",
+   "outline": "solid 2px oklab(0.623472 -0.0375742 -0.209143)",
    "inViewport": true,
    "size": "24x24"
   }
@@ -864,6 +863,11 @@
   "ariaHiddenFocus": [],
   "offscreen": []
  },
- "finalAnswerChars": 1041,
+ "transcriptRegion": {
+  "textContentCharsAddedDuringStream": 1993,
+  "textContentCharsAtEnd": 1502,
+  "innerTextCharsAtEnd": 973,
+  "rawMarkdownTableSeenAsAddition": true
+ },
  "video": "4.1.3-streamed-answer.mp4"
 }

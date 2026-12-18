@@ -5,39 +5,64 @@
 // Scenes are independent and each writes <out>/<scene>.json (default
 // ../../politics/vpat-chat-videos/<date>/). Screenshots and videos go to
 // out/<date>/ here, which git ignores. Evidence is raw measurement; conformance
-// judgments are made by a person reading it (see ../../politics/VPAT-chat.md). Chats are created only in the dedicated
-// synthetic account, tagged at creation, and deleted by exact id with the
-// deletion verified. The account must start empty and must never hold more than
-// three chats at once: the production browser probe shares it and refuses to
-// clean up past five.
+// judgments are made by a person reading it (see ../../politics/VPAT-chat.md).
+//
+// Footprint on the live service, enforced in code (guards.mjs) and not by
+// convention: only the documented synthetic account; nothing happens unless it
+// starts with no chats and no folders; every request the page makes to the
+// chat, folder and completion APIs is checked in the browser and aborted
+// unless it names only chats and the one folder this run created, the models
+// and toolkits the scene declared, and never Code Sandbox; at most three live
+// chats; chats are tagged before creation and removed by exact id or, if a
+// reply was lost, by exact marker; a sweep that is not clean stops the run.
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import {
   origin, axeVersion, signIn, chatApi, runAxe, axTree, summarizeTree, focusState, focusedAx,
-  outline, press, tabWalk, tabCycle, briefStep, trailSummary, liveLogInit, liveLog, liveSummary, reflow, motion,
+  outline, press, tabWalk, tabCycle, briefStep, trailSummary, liveLogInit, liveLog, liveSummary, liveRegionText, reflow, motion,
 } from './lib.mjs';
+import {
+  completionVerdict, mutationVerdict, folderContentsVerdict, classifyResidue, settingsVerdict,
+  sameAccessibilitySetting, requireList, isUuid,
+} from './guards.mjs';
 
 const date = new Date().toISOString().slice(0, 10);
 const out = new URL(`${process.env.PASS_MEDIA || `out/${date}`}/`, new URL('.', import.meta.url));
 const manifests = new URL(`${process.env.PASS_MANIFESTS || `../../politics/vpat-chat-videos/${date}`}/`, new URL('.', import.meta.url));
 const listPath = '/api/v1/chats/list?page=1&include_pinned=true&include_folders=true';
-const folderPrefix = 'bayleaf-vpat';
-const uuid = /^[0-9a-f-]{36}$/;
+const foldersPath = '/api/v1/folders/';
 
 let browser;
 let session;
 let api;
-const created = new Map(); // chat id -> marker
+// Everything this run is allowed to touch. Nothing else is ever written to.
+const run = {
+  id: crypto.randomUUID().slice(0, 8),
+  baselineOk: false,      // set only after the account was seen empty
+  halted: null,           // reason no further production activity may happen
+  chats: new Map(),       // chat id -> marker, for chats this run created
+  folders: new Map(),     // folder id -> name, for the one folder this run created
+  markers: new Set(),     // every marker issued, registered before its request is sent
+  pending: 0,             // creations sent whose replies have not come back
+  contexts: new Set(),    // open browser contexts, closed after every scene
+};
+const folderName = `bayleaf-vpat-${run.id}`;
+const owned = () => ({ chats: new Set(run.chats.keys()), folders: new Set(run.folders.keys()), folderName, pending: run.pending });
 const log = (...parts) => process.stdout.write(`${parts.map(part => typeof part === 'string' ? part : JSON.stringify(part)).join(' ')}\n`);
 
-async function open({ width = 1280, height = 720, scale = 1, reducedMotion = 'no-preference', video, signedIn = true, sidebar } = {}) {
+// `allow` is the scene's declaration of what it may send: models and toolkits.
+async function open({ width = 1280, height = 720, scale = 1, reducedMotion = 'no-preference', video, signedIn = true, sidebar,
+  allow = { models: ['basic'], toolIds: [] }, loseCreationReply = false } = {}) {
+  assert.ok(!run.halted, `run halted: ${run.halted}`);
   const context = await browser.newContext({
     viewport: { width, height },
     deviceScaleFactor: scale,
     reducedMotion,
     ...(video ? { recordVideo: { dir: new URL('video-tmp/', out).pathname, size: { width, height } } } : {}),
   });
+  run.contexts.add(context);
   await context.addInitScript(liveLogInit);
   if (signedIn) {
     await context.addInitScript(([target, token, sidebarState]) => {
@@ -48,34 +73,84 @@ async function open({ width = 1280, height = 720, scale = 1, reducedMotion = 'no
   }
   const page = await context.newPage();
   page.setDefaultTimeout(30000);
-  // Tag every chat this page creates, and learn its id from the creation reply.
+  // The marker is registered before any request carries it, so a chat whose
+  // creation reply is lost can still be found and removed by exact marker.
   const marker = `bayleaf-vpat-v1:${Date.now()}:${crypto.randomUUID()}`;
-  page.marker = marker;
+  run.markers.add(marker);
   page.chatIds = [];
   page.requestShapes = [];
-  await page.route(`${origin}/api/v1/chats/new`, route => route.request().method() === 'POST' ? route.abort() : route.continue());
+  page.blocked = []; // requests refused at the boundary; a scene must end with none it did not expect
+  const block = (route, what, reason) => { page.blocked.push({ what, reason }); return route.abort('blockedbyclient'); };
+
   await page.route(`${origin}/api/chat/completions`, async route => {
-    const body = JSON.parse(route.request().postData());
+    let body;
+    try { body = JSON.parse(route.request().postData()); } catch { return block(route, 'completion', 'unparseable body'); }
+    const verdict = completionVerdict(body, allow, owned());
+    if (!verdict.ok) return block(route, `completion model=${body?.model} tool_ids=${JSON.stringify(body?.tool_ids ?? [])}`, verdict.reason);
     body.chat_variables = { ...body.chat_variables, bayleaf_probe: marker };
     page.requestShapes.push({ model: body.model, chat_id: body.chat_id ? String(body.chat_id).split(':')[0].replace(/^[0-9a-f-]{36}$/, '<uuid>') : null,
       tool_ids: body.tool_ids, stream: body.stream });
-    const response = await route.fetch({ postData: JSON.stringify(body) });
-    const data = await response.json().catch(() => null);
-    if (uuid.test(data?.chat_id) && !created.has(data.chat_id)) {
-      created.set(data.chat_id, marker);
-      page.chatIds.push(data.chat_id);
+    if (verdict.creates) run.pending++;
+    try {
+      const response = await route.fetch({ postData: JSON.stringify(body) });
+      // lostReplyCheck only: behave as if the reply never arrived.
+      if (loseCreationReply) return await route.abort('connectionreset');
+      const data = await response.json().catch(() => null);
+      if (isUuid(data?.chat_id)) {
+        if (!run.chats.has(data.chat_id)) run.chats.set(data.chat_id, marker);
+        if (!page.chatIds.includes(data.chat_id)) page.chatIds.push(data.chat_id);
+      }
+      await route.fulfill({ response });
+    } finally {
+      // Lost or malformed reply: the id is unknown here; recoverByMarker() finds it.
+      if (verdict.creates) run.pending--;
     }
-    await route.fulfill({ response });
+  });
+
+  // Every other write to the chat and folder API must name only what this run owns.
+  await page.route(url => url.origin === origin && /^\/api\/v1\/(chats|folders)(\/|$)/.test(url.pathname), async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    let body = null;
+    try { body = JSON.parse(request.postData() ?? 'null'); } catch { /* not JSON */ }
+    const what = `${request.method()} ${url.pathname.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, '<uuid>')}`;
+    let verdict = mutationVerdict({ method: request.method(), pathname: url.pathname, body }, owned());
+    if (!verdict.ok) {
+      // The interface can act on a new chat before its creation reply has been
+      // read here. Adopt the id only on proof: this account, this run's marker.
+      const id = url.pathname.split('/')[4];
+      if (isUuid(id) && !run.chats.has(id)) {
+        const record = await api(`/api/v1/chats/${id}`);
+        if (classifyResidue(record, session, run.markers) === 'ours') {
+          run.chats.set(id, record.data.variables.bayleaf_probe);
+          if (!page.chatIds.includes(id)) page.chatIds.push(id);
+          verdict = mutationVerdict({ method: request.method(), pathname: url.pathname, body }, owned());
+        }
+      }
+    }
+    if (!verdict.ok) return block(route, what, verdict.reason);
+    if (verdict.deletesFolder) {
+      const contents = folderContentsVerdict(await api(`/api/v1/chats/folder/${verdict.folderId}`), await api(foldersPath), new Set(run.chats.keys()));
+      if (!contents.ok) return block(route, what, contents.reason);
+    }
+    if (verdict.createsFolder) {
+      const response = await route.fetch();
+      const data = await response.json().catch(() => null);
+      if (isUuid(data?.id) && data.name === folderName) run.folders.set(data.id, data.name);
+      return route.fulfill({ response });
+    }
+    return route.continue();
   });
   return page;
 }
 
 async function close(page, videoName) {
   const video = page.video();
+  const blocked = page.blocked.filter(item => !item.expected);
   await page.context().close();
+  run.contexts.delete(page.context());
+  assert.deepEqual(blocked, [], 'the page attempted requests outside this run\'s footprint');
   if (video && videoName) {
-    const { rm } = await import('node:fs/promises');
-    const { execFileSync } = await import('node:child_process');
     const webm = await video.path();
     const target = new URL(`${videoName}.mp4`, out).pathname;
     execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', webm, '-c:v', 'libx264', '-crf', '24', '-preset', 'medium',
@@ -94,32 +169,79 @@ async function ready(page, model = 'basic') {
   await page.waitForTimeout(1200);
 }
 
+// Delete one chat this run created: owner and exact marker first, absence after.
 async function deleteChat(id) {
-  const marker = created.get(id);
+  const marker = run.chats.get(id);
+  assert.ok(marker, 'refusing to delete a chat this run did not create');
   const record = await api(`/api/v1/chats/${id}`);
-  if (record.status === 401) { created.delete(id); return 'already_absent'; }
+  if (record.status === 401) { run.chats.delete(id); return 'already_absent'; }
   assert.equal(record.status, 200);
   assert.equal(record.data.user_id, session.userId);
   assert.equal(record.data.variables?.bayleaf_probe, marker, 'refusing to delete a chat without this run\'s marker');
   const removed = await api(`/api/v1/chats/${id}`, { method: 'DELETE' });
   assert.equal(removed.status, 200);
   assert.equal((await api(`/api/v1/chats/${id}`)).status, 401);
-  created.delete(id);
+  run.chats.delete(id);
   return 'deleted_by_api';
 }
 
-async function cleanup() {
-  const results = {};
-  for (const id of [...created.keys()]) results[id.slice(0, 8)] = await deleteChat(id).catch(error => `FAILED ${error.message}`);
-  const folders = await api('/api/v1/folders/');
-  for (const folder of folders.data ?? []) {
-    if (!folder.name.startsWith(folderPrefix)) continue;
-    const removed = await api(`/api/v1/folders/${folder.id}`, { method: 'DELETE' });
-    results[`folder ${folder.name}`] = removed.status === 200 ? 'deleted_by_api' : `FAILED ${removed.status}`;
+// A chat can be saved although its creation reply never arrived. Find such
+// chats by this run's exact markers. Bounded: the account holds at most five
+// chats before the production probe stops, so more than that is not scanned.
+async function recoverByMarker() {
+  const listing = requireList(await api(listPath), 'chats');
+  assert.ok(listing.length <= 5, 'more chats than this harness will scan; stopping');
+  const adopted = [];
+  for (const row of listing) {
+    if (run.chats.has(row.id) || !isUuid(row.id)) continue;
+    const record = await api(`/api/v1/chats/${row.id}`);
+    if (classifyResidue(record, session, run.markers) === 'ours') {
+      run.chats.set(row.id, record.data.variables.bayleaf_probe);
+      adopted.push(row.id.slice(0, 8));
+    }
   }
-  const chats = await api(listPath);
-  const after = await api('/api/v1/folders/');
-  return { results, chatsRemaining: chats.data?.length, foldersRemaining: after.data?.length };
+  return adopted;
+}
+
+// Delete the folder this run created, never by name alone and never with
+// anything in it that is not this run's.
+async function deleteFolder(id) {
+  const name = run.folders.get(id);
+  const folders = requireList(await api(foldersPath), 'folders');
+  const folder = folders.find(item => item.id === id);
+  if (!folder) { run.folders.delete(id); return 'already_absent'; }
+  assert.equal(folder.name, name, 'folder name changed; refusing to delete');
+  assert.equal(folder.user_id, session.userId);
+  const contents = folderContentsVerdict(await api(`/api/v1/chats/folder/${id}`), { status: 200, data: folders }, new Set(run.chats.keys()));
+  assert.ok(contents.ok, contents.reason);
+  assert.ok(!folders.some(item => item.parent_id === id), 'folder has subfolders; refusing to delete');
+  const removed = await api(`${foldersPath}${id}`, { method: 'DELETE' });
+  assert.equal(removed.status, 200);
+  assert.ok(!requireList(await api(foldersPath), 'folders').some(item => item.id === id), 'folder still listed after deletion');
+  run.folders.delete(id);
+  return 'deleted_by_api';
+}
+
+// Remove this run's residue and say what else is in the account. Throws only
+// on an unreadable account; the caller halts on anything but a clean verdict.
+async function sweep() {
+  assert.ok(run.baselineOk, 'no cleanup without a verified empty baseline');
+  const results = {};
+  const adopted = await recoverByMarker();
+  if (adopted.length) results.recovered_by_marker = adopted;
+  // Folders first: their contents are this run's chats, verified inside deleteFolder.
+  for (const id of [...run.folders.keys()]) results[`folder ${run.folders.get(id)}`] = await deleteFolder(id).catch(error => `FAILED ${error.message}`);
+  for (const id of [...run.chats.keys()]) results[id.slice(0, 8)] = await deleteChat(id).catch(error => `FAILED ${error.message}`);
+  const residue = { ours: 0, productionProbe: 0, unknown: 0 };
+  for (const row of requireList(await api(listPath), 'chats')) {
+    const kind = classifyResidue(await api(`/api/v1/chats/${row.id}`), session, run.markers);
+    if (kind === 'ours') residue.ours++; else if (kind === 'production-probe') residue.productionProbe++; else residue.unknown++;
+  }
+  const foldersRemaining = requireList(await api(foldersPath), 'folders').length;
+  const failed = Object.values(results).some(value => String(value).startsWith('FAILED'));
+  // An in-flight production probe chat is not this run's residue and is left alone.
+  const clean = !failed && residue.ours === 0 && residue.unknown === 0 && foldersRemaining === 0 && run.chats.size === 0 && run.folders.size === 0;
+  return { results, chatsRemaining: residue.ours + residue.unknown, productionProbeChats: residue.productionProbe, foldersRemaining, clean };
 }
 
 async function snapshot(page) {
@@ -148,7 +270,23 @@ scenes.signin = async () => {
   result.tabTrail = walk.trail;
   result.tab = trailSummary(walk.trail);
   await page.screenshot({ path: new URL('2.4.7-signin-focus.png', out).pathname });
+  // Activate the skip link on this page too, and see where focus goes.
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForTimeout(800);
+  const toSkip = await tabWalk(page, { max: 6, until: step => /^Skip to/.test(step.axName ?? '') });
+  if (toSkip.reached) {
+    await page.screenshot({ path: new URL('2.4.1-skip-link-signin.png', out).pathname });
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(400);
+    const afterSkip = await here(page);
+    const next = await tabWalk(page, { max: 1 });
+    result.skipLink = { presses: toSkip.trail.length, hash: await page.evaluate(() => location.hash), focusAfter: briefStep(afterSkip), focusAfterTag: afterSkip.tag,
+      movedFocusOffTheLink: !/^Skip to/.test(nameOf(afterSkip)), nextTabStop: briefStep(next.trail[0]) };
+  } else {
+    result.skipLink = { reached: false };
+  }
   // Operate the one control by keyboard and record only where it leads.
+  await page.goto(`${origin}/auth`, { waitUntil: 'networkidle' });
   await page.evaluate(() => document.activeElement?.blur());
   const toButton = await tabWalk(page, { max: 6, until: step => /Continue with/.test(step.axName ?? '') });
   if (toButton.reached) {
@@ -218,6 +356,11 @@ scenes.landing = async () => {
   }
   return result;
 };
+
+// For reflow: the same structure with a code line too long for a narrow viewport.
+const widePrompt = 'Synthetic accessibility check. Do not use tools. Reply with exactly these parts in order: ' +
+  'a level-2 heading "Synthetic check"; a table with two columns and two rows; ' +
+  'a Python code block containing exactly one line that assigns a string of at least 150 characters to a variable; then two sentences about tide pools.';
 
 const structuredPrompt = 'Synthetic accessibility check. Do not use tools. Reply with exactly these parts in order: ' +
   'a level-2 heading "Synthetic check"; a bulleted list with two items; a table with two columns and two rows; ' +
@@ -294,13 +437,52 @@ scenes.conversation = async () => {
   const lap = await tabCycle(page);
   result.tabTrail = lap.trail.map(briefStep);
   result.tab = { cycleClosed: lap.closed, trapped: lap.trapped, stuck: lap.stuck, note: lap.note, ...trailSummary(lap.trail) };
-  result.finalAnswerChars = await page.evaluate(() => document.querySelector('[role="log"]')?.innerText.length);
+  // Two literal measurements of the transcript region, by the same definition
+  // of text (DOM textContent without style or script source): everything
+  // added to it during the stream, and what it holds at the end. Both include
+  // the user's message and the labels of the buttons rendered inside it.
+  const streamed = result.stream.live.filter(entry => /role=log/.test(entry.region)).sort((a, b) => b.additions - a.additions)[0];
+  const finalText = await liveRegionText(page, '[role="log"]');
+  result.transcriptRegion = { textContentCharsAddedDuringStream: streamed?.addedChars ?? null, textContentCharsAtEnd: finalText.at(-1) ?? null,
+    innerTextCharsAtEnd: await page.evaluate(() => [...document.querySelectorAll('[role="log"]')].at(-1)?.innerText.length ?? null),
+    rawMarkdownTableSeenAsAddition: result.stream.liveTimeline.some(line => /addition \d+ "\|/.test(line)) };
   result.video = await close(page, '4.1.3-streamed-answer');
   return result;
 };
 
 const here = async page => ({ ...(await focusState(page)), ...(await focusedAx(page)) });
 const nameOf = step => step.axName || step.ariaLabel || step.text || step.id || step.tag;
+
+// What every live region did in a window of time: a bounded log, so that
+// "nothing was written" is a statement about a recorded interval.
+async function liveWindow(page, since) {
+  const events = await liveLog(page, since);
+  return { liveWindowMs: Math.round(await page.evaluate(() => performance.now()) - since), liveEvents: events.length,
+    live: liveSummary(events).map(entry => ({ region: entry.region, additions: entry.additions, textChanges: entry.textChanges, samples: entry.samples })) };
+}
+
+// Does the focused element, or any of six ancestors, change computed outline,
+// shadow or border when focus leaves it? Leaves focus where it started.
+async function focusStyleChange(page) {
+  const read = () => page.evaluate(() => {
+    const element = window.__styleProbe ?? (window.__styleProbe = document.activeElement);
+    const styles = [];
+    for (let node = element, depth = 0; node && depth < 7; node = node.parentElement, depth++) {
+      const css = getComputedStyle(node);
+      styles.push([css.outlineStyle, css.outlineWidth, css.outlineColor, css.boxShadow, css.borderColor].join('|'));
+    }
+    return { styles, focused: document.activeElement === element, outline: styles[0].split('|').slice(0, 2).join(' ') };
+  });
+  await page.evaluate(() => { window.__styleProbe = null; });
+  const focused = await read();
+  await press(page, 'Tab');
+  const blurred = await read();
+  await press(page, 'Shift+Tab');
+  const back = await read();
+  await page.evaluate(() => { window.__styleProbe = null; });
+  return { measured: focused.focused && !blurred.focused && back.focused, ownOutline: focused.outline,
+    anyComputedStyleDifference: focused.styles.some((style, index) => style !== blurred.styles[index]) };
+}
 
 // Reach a control by Tab alone (either direction), never by script focus.
 async function reach(page, pattern, { key = 'Tab', max = 160 } = {}) {
@@ -362,6 +544,7 @@ scenes.picker = async () => {
   await press(page, 'Enter');
   await page.waitForTimeout(500);
   result.searchField = briefStep(await here(page));
+  result.searchFieldFocusStyle = await focusStyleChange(page);
   await page.keyboard.type('help', { delay: 40 });
   await page.waitForTimeout(600);
   result.filtered = popupOutline(await axTree(page));
@@ -394,7 +577,9 @@ async function arrowTo(page, pattern, max = 12) {
 }
 
 scenes.toolkits = async () => {
-  const page = await open({ video: true });
+  // Web Context is the only toolkit this scene may send. Code Sandbox is
+  // switched on and off again in the menu and must never reach a request.
+  const page = await open({ video: true, allow: { models: ['basic'], toolIds: ['web_context_toolkit'] } });
   await ready(page);
   const result = { reach: await reach(page, /^More$/) };
   result.menu = await probePopup(page, { shot: '4.1.2-composer-menu', arrows: 5 });
@@ -408,21 +593,35 @@ scenes.toolkits = async () => {
   let tree = await axTree(page);
   result.toolsMenu = { outline: popupOutline(tree), focus: briefStep(await here(page)), rows: toolRows(tree), axe: await runAxe(page) };
   await page.screenshot({ path: new URL('4.1.2-tools-menu.png', out).pathname });
-  // Arrow keys do nothing in this view (recorded), Tab reaches the rows.
+  // Do arrow keys move through this view? Compare the focused element itself.
+  const beforeArrow = await here(page);
   await press(page, 'ArrowDown');
-  result.toolsMenu.arrowDownMovesFocus = (await here(page)).tag !== 'body';
+  const afterArrow = await here(page);
+  result.toolsMenu.arrowDown = { from: nameOf(beforeArrow), to: nameOf(afterArrow),
+    movedToAnotherItem: afterArrow.tag !== 'body' && nameOf(afterArrow) !== nameOf(beforeArrow) };
   // Toggle Web Context with Enter and Code Sandbox with Space; read state back.
   result.toggles = {};
-  for (const [label, key, direction] of [['Web Context', 'Enter', 'Tab'], ['Code Sandbox', 'Space', 'Shift+Tab'], ['Code Sandbox', 'Space', null]]) {
+  const searchReached = await tabWalk(page, { max: 6, until: step => /^Search tools$/.test(nameOf(step)) });
+  if (searchReached.reached) result.toolsMenu.searchFieldFocusStyle = await focusStyleChange(page);
+  for (const [label, key, direction, expected] of [['Web Context', 'Enter', 'Tab', 'true'], ['Code Sandbox', 'Space', 'Shift+Tab', 'true'], ['Code Sandbox', 'Space', null, 'false']]) {
     const at = direction ? await reach(page, new RegExp(label), { key: direction, max: 12 }) : null;
+    const since = await page.evaluate(() => performance.now());
     await press(page, key);
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(800);
     tree = await axTree(page);
+    const after = toolRows(tree).filter(row => row.name === label);
     result.toggles[`${label}${direction ? '' : ' (second press, back off)'}`] = { at, key, menuStillOpen: summarizeTree(tree).dialogs.length > 0,
-      after: toolRows(tree).filter(row => row.name === label), focusAfter: nameOf(await here(page)) };
+      after, focusAfter: nameOf(await here(page)), ...(await liveWindow(page, since)) };
+    // Each transition is required, not merely recorded.
+    assert.equal(after.length, 1, `${label} row not found after ${key}`);
+    assert.equal(String(after[0].checked), expected, `${label} is ${after[0].checked} after ${key}, expected ${expected}`);
     if (direction === 'Shift+Tab') await page.screenshot({ path: new URL('4.1.2-tools-menu-toggled.png', out).pathname });
   }
-  // Code Sandbox ends off: its tools are not invoked in this pass (see README).
+  // Before leaving the menu: exactly Web Context on. A request carrying anything
+  // else is also refused at the network boundary (see open()).
+  const finalRows = toolRows(await axTree(page));
+  assert.deepEqual(finalRows.filter(row => String(row.checked) === 'true').map(row => row.name), ['Web Context'], 'unexpected toolkits left enabled');
+  result.toolkitsEnabledBeforeSend = ['Web Context'];
   for (let index = 0; index < 3 && summarizeTree(await axTree(page)).dialogs.length; index++) await press(page, 'Escape');
   await page.waitForTimeout(400);
   result.afterClose = { focus: nameOf(await here(page)), composer: (await page.evaluate(streamSample)).composerButtons };
@@ -431,6 +630,7 @@ scenes.toolkits = async () => {
   await page.keyboard.type(webPrompt, { delay: 8 });
   result.stream = await sendAndWatch(page);
   result.request = page.requestShapes;
+  assert.deepEqual(page.requestShapes.map(shape => shape.tool_ids), [['web_context_toolkit']], 'the request did not carry exactly Web Context');
   tree = await axTree(page);
   result.outline = outline(tree);
   result.axeAfter = await runAxe(page);
@@ -492,25 +692,55 @@ async function probeDialog(page, { tabs = 10 } = {}) {
 
 const dialogOpen = page => page.evaluate(() => Boolean(document.querySelector('[role="dialog"], [role="alertdialog"]')));
 
+// Reach one specific element by Tab, identified by its DOM id, so that a row
+// belonging to anything else in the sidebar can never be the one acted on.
+async function reachId(page, id, { key = 'Tab', max = 200 } = {}) {
+  const walk = await tabWalk(page, { max, key, until: step => step.id === id });
+  assert.ok(walk.reached, `not reachable by ${key}: #${id.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/, '<uuid>')}`);
+  return { presses: walk.trail.length, ...briefStep(walk.trail.at(-1)) };
+}
+
+const dialogName = page => page.evaluate(() => document.querySelector('[role="dialog"], [role="alertdialog"]')?.getAttribute('aria-label') ?? null);
+const dialogText = page => page.evaluate(() => document.querySelector('[role="dialog"], [role="alertdialog"]')?.innerText.replace(/\s+/g, ' ').slice(0, 300) ?? null);
+
 // Delete the open chat through the interface with the keyboard, then confirm
-// its absence through the API. Recovery by API happens in cleanup().
+// its absence through the API. The chat must be this run's and must be the one
+// open in the page; the request itself is checked again at the network boundary.
 async function deleteByKeyboard(page, id) {
-  const record = { reach: await reach(page, /^Chat actions$/, { max: 200 }) };
-  await press(page, 'Enter');
-  await page.waitForTimeout(500);
-  record.menu = popupOutline(await axTree(page));
-  record.focusOnOpen = nameOf(await here(page));
-  record.pick = await pick(page, /^Delete$/);
-  await press(page, 'Enter');
+  assert.ok(run.chats.has(id), 'not a chat this run created');
+  assert.ok(new URL(page.url()).pathname.endsWith(`/c/${id}`), 'the chat to delete is not the one open in the page');
+  const openDeleteDialog = async () => {
+    const reached = await reachId(page, 'chat-context-menu-button');
+    await press(page, 'Enter');
+    await page.waitForTimeout(500);
+    const menu = popupOutline(await axTree(page));
+    const focusOnOpen = nameOf(await here(page));
+    const picked = await pick(page, /^Delete$/);
+    assert.notEqual(picked.reached, false, 'Delete not reachable in the chat menu');
+    await press(page, 'Enter');
+    await page.waitForTimeout(500);
+    assert.equal(await dialogName(page), 'Delete chat?', 'unexpected dialog');
+    return { reach: reached, menu, focusOnOpen, pick: picked };
+  };
+  const record = await openDeleteDialog();
   record.dialog = await probeDialog(page, { tabs: 6 });
+  // Escape must dismiss without deleting.
+  await press(page, 'Escape');
+  await page.waitForTimeout(600);
+  record.escape = { closesDialog: !await dialogOpen(page), chatStillExists: (await api(`/api/v1/chats/${id}`)).status === 200, focusAfter: nameOf(await here(page)) };
+  assert.ok(record.escape.closesDialog && record.escape.chatStillExists, 'Escape did not dismiss the delete dialog harmlessly');
+  await openDeleteDialog();
   const confirm = await tabWalk(page, { max: 6, until: step => /^Confirm$/.test(nameOf(step)) });
-  record.confirmReached = confirm.reached;
+  assert.ok(confirm.reached, 'Confirm not reachable in the delete dialog');
+  record.confirmReached = true;
   await press(page, 'Enter');
   await page.waitForTimeout(1500);
   record.focusAfterDelete = nameOf(await here(page));
   record.urlAfterDelete = new URL(page.url()).pathname.replace(/[0-9a-f-]{36}/, '<chat>');
-  record.absentByApi = (await api(`/api/v1/chats/${id}`)).status === 401;
-  if (record.absentByApi) created.delete(id);
+  const status = (await api(`/api/v1/chats/${id}`)).status;
+  record.absentByApi = status === 401;
+  assert.ok(record.absentByApi, `chat still present after keyboard deletion (status ${status})`);
+  run.chats.delete(id);
   return record;
 }
 
@@ -553,7 +783,8 @@ scenes.keyboardFlow = async () => {
 };
 
 scenes.help = async () => {
-  const page = await open();
+  // Help binds Web Context itself, so its requests carry that toolkit id.
+  const page = await open({ allow: { models: ['help'], toolIds: ['web_context_toolkit'] } });
   await ready(page, 'help');
   const result = { selected: await page.evaluate(() => document.querySelector('#model-selector-model-button')?.getAttribute('aria-label')), ...(await snapshot(page)) };
   await page.keyboard.type('Synthetic accessibility check. Do not use tools. In one sentence, what can you help with?', { delay: 5 });
@@ -568,8 +799,7 @@ scenes.help = async () => {
 scenes.folders = async () => {
   const page = await open({ sidebar: true, video: true });
   await ready(page);
-  const result = {};
-  const folderName = `${folderPrefix}-folder`;
+  const result = { folderName: folderName.replace(run.id, '<run>') };
   await page.keyboard.type(shortPrompt, { delay: 5 });
   await sendAndWatch(page);
   assert.equal(page.chatIds.length, 1);
@@ -582,55 +812,92 @@ scenes.folders = async () => {
   await page.waitForTimeout(500);
   result.createDialog.escapeCloses = !await dialogOpen(page);
   result.createDialog.focusAfterEscape = nameOf(await here(page));
-  if (await dialogOpen(page)) { await reach(page, /^Close$/, { max: 12 }); await press(page, 'Enter'); }
+  assert.ok(result.createDialog.escapeCloses, 'Create Folder dialog did not close on Escape');
   await reach(page, /^New Folder$/, { max: 200 });
   await press(page, 'Enter');
   await page.waitForTimeout(700);
+  result.createDialog.fieldFocusStyles = { 'Folder Name': await focusStyleChange(page) };
   await page.keyboard.type(folderName, { delay: 10 });
+  const beforeSave = await page.evaluate(() => performance.now());
   await press(page, 'Enter');
-  await page.waitForTimeout(1200);
-  result.afterCreate = { focus: nameOf(await here(page)), live: liveSummary(await liveLog(page)).filter(entry => !/role=log/.test(entry.region)).map(entry => ({ region: entry.region, samples: entry.samples })) };
-  // Move the chat into it without dragging.
-  result.reachChatMenu = await reach(page, /^Chat Menu$/, { max: 200 });
+  await page.waitForTimeout(1500);
+  assert.equal(run.folders.size, 1, 'the folder this run asked for was not created');
+  const folderId = [...run.folders.keys()][0];
+  result.afterCreate = { focus: nameOf(await here(page)), ...(await liveWindow(page, beforeSave)) };
+  // Move this run's chat into it without dragging. The row is found by the
+  // chat's own id, never by being the first "Chat Menu" in the sidebar.
+  result.reachChatMenu = await reachId(page, `sidebar-chat-menu-${chatId}`);
   await press(page, 'Enter');
   await page.waitForTimeout(500);
   result.chatMenu = { outline: popupOutline(await axTree(page)), focusOnOpen: nameOf(await here(page)) };
   await page.screenshot({ path: new URL('2.1.1-chat-menu.png', out).pathname });
   result.pickMove = await pick(page, /^Move/);
+  assert.notEqual(result.pickMove.reached, false, 'Move not reachable in the chat menu');
   await press(page, 'Enter');
   await page.waitForTimeout(500);
-  if (!/bayleaf-vpat/.test(popupOutline(await axTree(page)).join(' '))) { await press(page, 'ArrowRight'); await page.waitForTimeout(500); }
-  result.moveMenu = { outline: popupOutline(await axTree(page)), focus: nameOf(await here(page)) };
-  result.pickFolder = await pick(page, new RegExp(folderName));
+  if (!popupOutline(await axTree(page)).join(' ').includes(folderName)) { await press(page, 'ArrowRight'); await page.waitForTimeout(500); }
+  result.moveMenu = { outline: popupOutline(await axTree(page)).map(line => line.replace(run.id, '<run>')), focus: nameOf(await here(page)).replace(run.id, '<run>') };
+  result.pickFolder = await pick(page, new RegExp(`^${folderName}$`));
+  assert.notEqual(result.pickFolder.reached, false, 'this run\'s folder not reachable in the Move menu');
   await press(page, 'Enter');
   await page.waitForTimeout(1500);
   const moved = await api(`/api/v1/chats/${chatId}`);
-  const folderList = await api('/api/v1/folders/');
-  const folder = folderList.data?.find(item => item.name === folderName);
-  result.movedByKeyboard = Boolean(folder) && moved.data?.folder_id === folder.id;
+  assert.equal(moved.status, 200);
+  result.movedByKeyboard = moved.data.folder_id === folderId;
+  assert.ok(result.movedByKeyboard, 'the chat is not in this run\'s folder after the keyboard move');
   for (let index = 0; index < 3; index++) await press(page, 'Escape');
-  // Folder row: expand state, then its options menu, then delete it.
   const tree = await axTree(page);
-  result.sidebarOutline = outline(tree, { rootRole: 'navigation', max: 60 });
+  result.sidebarOutline = outline(tree, { rootRole: 'navigation', max: 60 }).map(line => line.replace(run.id, '<run>'));
   result.axe = await runAxe(page);
   await page.screenshot({ path: new URL('1.3.1-sidebar-folder.png', out).pathname });
-  result.reachFolderOptions = await reach(page, /^Folder options$/, { max: 200 });
-  await press(page, 'Enter');
-  await page.waitForTimeout(500);
-  result.folderMenu = { outline: popupOutline(await axTree(page)), focusOnOpen: nameOf(await here(page)) };
-  result.pickDelete = await pick(page, /^Delete$/);
-  await press(page, 'Enter');
+  // Folder options for this run's folder: found through the folder's own id.
+  const openFolderDelete = async () => {
+    await reachId(page, `folder-${folderId}-expand-button`);
+    const options = await tabWalk(page, { max: 3, until: step => /^Folder options$/.test(nameOf(step)) });
+    assert.ok(options.reached, 'Folder options not next to this run\'s folder');
+    const isOurs = await page.evaluate(id => {
+      for (let node = document.getElementById(`folder-${id}-expand-button`), depth = 0; node && depth < 6; node = node.parentElement, depth++) {
+        const buttons = node.querySelectorAll('button[aria-label="Folder options"]');
+        if (buttons.length) return buttons.length === 1 && buttons[0] === document.activeElement;
+      }
+      return false;
+    }, folderId);
+    assert.ok(isOurs, 'the focused Folder options button does not belong to this run\'s folder');
+    await press(page, 'Enter');
+    await page.waitForTimeout(500);
+    const menu = { outline: popupOutline(await axTree(page)), focusOnOpen: nameOf(await here(page)) };
+    const picked = await pick(page, /^Delete$/);
+    assert.notEqual(picked.reached, false, 'Delete not reachable in the folder menu');
+    await press(page, 'Enter');
+    await page.waitForTimeout(500);
+    assert.equal(await dialogName(page), 'Delete folder?', 'unexpected dialog');
+    assert.ok((await dialogText(page)).includes(`"${folderName}"`), 'the delete dialog names a different folder');
+    return { menu, picked };
+  };
+  const first = await openFolderDelete();
+  result.folderMenu = first.menu;
+  result.pickDelete = first.picked;
   result.deleteDialog = await probeDialog(page, { tabs: 8 });
   await page.screenshot({ path: new URL('2.1.2-delete-folder-dialog.png', out).pathname });
-  result.deleteDialog.text = await page.evaluate(() => document.querySelector('[role="dialog"], [role="alertdialog"]')?.innerText.replace(/\s+/g, ' ').slice(0, 300));
-  const confirm = await tabWalk(page, { max: 8, until: step => /^(Confirm|Delete)$/.test(nameOf(step)) });
-  result.deleteDialog.confirmReached = confirm.reached;
+  result.deleteDialog.text = (await dialogText(page)).replace(run.id, '<run>');
+  await press(page, 'Escape');
+  await page.waitForTimeout(600);
+  result.deleteDialog.escape = { closesDialog: !await dialogOpen(page),
+    folderStillExists: requireList(await api(foldersPath), 'folders').some(item => item.id === folderId), focusAfter: nameOf(await here(page)) };
+  assert.ok(result.deleteDialog.escape.closesDialog && result.deleteDialog.escape.folderStillExists, 'Escape did not dismiss the folder dialog harmlessly');
+  await openFolderDelete();
+  const confirm = await tabWalk(page, { max: 8, until: step => /^Confirm$/.test(nameOf(step)) });
+  assert.ok(confirm.reached, 'Confirm not reachable in the folder dialog');
+  result.deleteDialog.confirmReached = true;
+  // The dialog deletes the folder's contents by default; the request is let
+  // through only after the contents are verified to be this run's chat.
   await press(page, 'Enter');
   await page.waitForTimeout(1500);
-  const foldersAfter = await api('/api/v1/folders/');
-  result.folderDeletedByKeyboard = !foldersAfter.data?.some(item => item.name === folderName);
+  result.folderDeletedByKeyboard = !requireList(await api(foldersPath), 'folders').some(item => item.id === folderId);
+  assert.ok(result.folderDeletedByKeyboard, 'folder still present after keyboard deletion');
+  run.folders.delete(folderId);
   result.chatAfterFolderDelete = (await api(`/api/v1/chats/${chatId}`)).status;
-  if (result.chatAfterFolderDelete === 401) created.delete(chatId);
+  if (result.chatAfterFolderDelete === 401) run.chats.delete(chatId);
   result.focusAfterFolderDelete = nameOf(await here(page));
   result.video = await close(page, '2.1.1-folders-keyboard');
   return result;
@@ -714,7 +981,7 @@ scenes.reflow = async () => {
       entry.sidebar = { openSidebarReachable: false };
     }
     await reach(page, /^(How can I help|Send a Message)/, { max: 200 });
-    await page.keyboard.type(structuredPrompt, { delay: 3 });
+    await page.keyboard.type(widePrompt, { delay: 3 });
     await sendAndWatch(page);
     entry.conversation = { ...(await reflow(page)), axe: await runAxe(page),
       scrollers: await page.evaluate(() => [...document.querySelectorAll('[role="log"] *')].filter(el => el.scrollWidth > el.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(el).overflowX))
@@ -735,7 +1002,7 @@ scenes.reflow = async () => {
     if (options.width === 640) entry.conversation.textSpacingClipped = await page.evaluate(spacingProbe);
     entry.video = await close(page, options.width === 320 ? '1.4.10-reflow-320' : null);
     result[name] = entry;
-    for (const id of [...created.keys()]) await deleteChat(id);
+    for (const id of [...run.chats.keys()]) await deleteChat(id);
   }
   return result;
 };
@@ -762,7 +1029,8 @@ scenes.motion = async () => {
       frames++;
       for (const animation of sample.animations) running.set(animation, (running.get(animation) ?? 0) + 1);
       entry.scrollBehavior = sample.smoothScroll;
-      if (sample.done >= 1 || frames > 400) break;
+      if (sample.done >= 1) { entry.answerCompleted = true; break; }
+      assert.ok(frames <= 400, 'answer did not complete; nothing after it was measured');
       await page.waitForTimeout(150);
     }
     entry.samples = frames;
@@ -772,7 +1040,7 @@ scenes.motion = async () => {
     if (preference === 'reduce') await page.screenshot({ path: new URL('2.2.2-after-answer-reduced-motion.png', out).pathname });
     result[preference] = entry;
     await close(page);
-    for (const id of [...created.keys()]) await deleteChat(id);
+    for (const id of [...run.chats.keys()]) await deleteChat(id);
   }
   return result;
 };
@@ -782,14 +1050,25 @@ scenes.motion = async () => {
 // account, repeat the checks it is known to change, and always turn it back off.
 scenes.accessibilityMode = async () => {
   const settingsPath = '/api/v1/users/user/settings';
-  const before = (await api(settingsPath)).data ?? {};
-  const write = value => api(`${settingsPath}/update`, { method: 'POST', body: JSON.stringify({ ...before, ui: { ...(before.ui ?? {}), highContrastMode: value } }) });
-  const result = { settingBefore: before.ui?.highContrastMode ?? null };
+  // No write unless the current settings were read successfully and are well formed.
+  const read = settingsVerdict(await api(settingsPath));
+  assert.ok(read.ok, read.reason);
+  const before = read.settings;
+  // The settings API keeps a key once written (removing it was tried and the
+  // key came back), so a setting that starts out absent could not be put back
+  // exactly. Refuse rather than leave an account different from how it was found.
+  assert.ok(before.ui && Object.hasOwn(before.ui, 'highContrastMode'),
+    'Accessibility Mode has never been set on this account; this scene would leave an explicit value it cannot remove');
+  const write = settings => api(`${settingsPath}/update`, { method: 'POST', body: JSON.stringify(settings) });
+  const result = { settingBefore: before.ui && Object.hasOwn(before.ui, 'highContrastMode') ? before.ui.highContrastMode : 'absent' };
   try {
-    assert.equal((await write(true)).status, 200);
+    assert.equal((await write({ ...before, ui: { ...(before.ui ?? {}), highContrastMode: true } })).status, 200);
+    const active = settingsVerdict(await api(settingsPath));
+    assert.ok(active.ok, active.reason);
+    result.settingWhileOn = active.settings.ui?.highContrastMode;
+    assert.equal(result.settingWhileOn, true, 'Accessibility Mode did not turn on');
     const page = await open();
     await ready(page);
-    result.settingInPage = await page.evaluate(() => JSON.parse(localStorage.getItem('settings') ?? '{}').highContrastMode ?? null);
     result.viewportMeta = await page.evaluate(() => document.querySelector('meta[name="viewport"]')?.content);
     result.landing = await snapshot(page);
     await page.screenshot({ path: new URL('1.4.3-accessibility-mode-landing.png', out).pathname });
@@ -817,27 +1096,107 @@ scenes.accessibilityMode = async () => {
     if (folder.reached) { await press(page, 'Enter'); await page.waitForTimeout(700); result.folderDialogAxe = await runAxe(page); await press(page, 'Escape'); }
     await close(page);
   } finally {
-    const restored = await write(before.ui?.highContrastMode ?? false);
-    const after = (await api(settingsPath)).data ?? {};
-    result.restored = restored.status === 200 && (after.ui?.highContrastMode ?? false) === (before.ui?.highContrastMode ?? false);
+    // Put back exactly what was there, including the setting's absence, and
+    // believe it only after reading it back. A failure here outranks the scene's own.
+    const restored = await write(before).catch(error => ({ status: `threw ${error.message}` }));
+    const after = settingsVerdict(await api(settingsPath).catch(() => null));
+    result.restored = restored.status === 200 && after.ok && sameAccessibilitySetting(before, after.settings);
+    result.settingAfter = !after.ok ? 'unreadable' : after.settings.ui && Object.hasOwn(after.settings.ui, 'highContrastMode') ? after.settings.ui.highContrastMode : 'absent';
+    if (!result.restored) {
+      run.halted = 'Accessibility Mode was not verifiably restored on the synthetic account';
+      log({ accessibilityMode: 'RESTORE FAILED', writeStatus: restored.status, settingAfter: result.settingAfter });
+    }
   }
   assert.ok(result.restored, 'Accessibility Mode was not restored on the synthetic account');
   return result;
 };
 
-const selected = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(scenes);
+// Not part of a pass: a chat is saved, its creation reply is thrown away, and
+// the sweep has to find it by marker alone.
+scenes.lostReplyCheck = async () => {
+  const page = await open({ loseCreationReply: true });
+  await ready(page);
+  await page.keyboard.type(shortPrompt, { delay: 5 });
+  await press(page, 'Enter');
+  await page.waitForTimeout(8000);
+  const result = { idsLearnedFromReplies: page.chatIds.length, knownToRunBeforeSweep: run.chats.size,
+    chatsInAccountBeforeSweep: requireList(await api(listPath), 'chats').length };
+  assert.equal(result.idsLearnedFromReplies, 0);
+  assert.equal(result.chatsInAccountBeforeSweep, 1, 'the chat whose reply was dropped was not saved, so nothing was exercised');
+  for (const item of page.blocked) item.expected = true;
+  await close(page);
+  const swept = await sweep();
+  result.sweep = swept;
+  assert.equal(swept.results.recovered_by_marker?.length, 1, 'the orphaned chat was not found by its marker');
+  assert.ok(swept.clean, 'the orphaned chat was not removed');
+  return result;
+};
+
+// Not part of a pass: run on its own to watch the boundary refuse, live.
+// Every request below is aborted in the browser and never reaches Chat.
+scenes.guardCheck = async () => {
+  const page = await open();
+  await ready(page);
+  const result = { refused: {} };
+  const tryFetch = (method, path, body) => page.evaluate(async ([m, p, b]) => {
+    try {
+      const response = await fetch(p, { method: m, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.token}` }, body: b ? JSON.stringify(b) : undefined });
+      return `reached the server: ${response.status}`;
+    } catch (error) { return `blocked: ${error.name}`; }
+  }, [method, path, body]);
+  const stranger = '00000000-0000-4000-8000-000000000000';
+  result.refused.deleteForeignChat = await tryFetch('DELETE', `/api/v1/chats/${stranger}`);
+  result.refused.deleteAllChats = await tryFetch('DELETE', '/api/v1/chats/');
+  result.refused.deleteForeignFolder = await tryFetch('DELETE', `/api/v1/folders/${stranger}`);
+  result.refused.createFolderOtherName = await tryFetch('POST', '/api/v1/folders/', { name: 'bayleaf-vpat-folder' });
+  result.refused.moveForeignChat = await tryFetch('POST', `/api/v1/chats/${stranger}/folder`, { folder_id: null });
+  result.refused.completionWithCodeSandbox = await tryFetch('POST', '/api/chat/completions', { model: 'basic', tool_ids: ['lathe'], messages: [] });
+  result.refused.completionUndeclaredModel = await tryFetch('POST', '/api/chat/completions', { model: 'help', tool_ids: [], messages: [] });
+  result.refused.completionForeignChat = await tryFetch('POST', '/api/chat/completions', { model: 'basic', chat_id: stranger, messages: [] });
+  // The same through the interface: leave Code Sandbox on and try to send.
+  const toMenu = await tabWalk(page, { max: 200, until: step => step.id === 'input-menu-button' });
+  assert.ok(toMenu.reached);
+  await press(page, 'Enter');
+  await page.waitForTimeout(400);
+  await arrowTo(page, /^Tools/);
+  await press(page, 'Enter');
+  await page.waitForTimeout(600);
+  await reach(page, /Code Sandbox/, { max: 12 });
+  await press(page, 'Space');
+  await page.waitForTimeout(600);
+  result.codeSandboxCheckedInMenu = toolRows(await axTree(page)).find(row => row.name === 'Code Sandbox')?.checked;
+  for (let index = 0; index < 3 && summarizeTree(await axTree(page)).dialogs.length; index++) await press(page, 'Escape');
+  await reach(page, /^(How can I help|Send a Message)/, { max: 200 });
+  await page.keyboard.type(shortPrompt, { delay: 5 });
+  await press(page, 'Enter');
+  await page.waitForTimeout(4000);
+  result.blocked = page.blocked.map(item => `${item.what}: ${item.reason}`);
+  result.requestsForwarded = page.requestShapes.length;
+  result.chatsCreated = page.chatIds.length;
+  assert.ok(Object.values(result.refused).every(outcome => outcome.startsWith('blocked')), 'a request outside the footprint reached the server');
+  assert.equal(result.blocked.length, Object.keys(result.refused).length + 1, 'the interface send with Code Sandbox on was not refused exactly once');
+  assert.equal(result.requestsForwarded, 0);
+  assert.equal(result.chatsCreated, 0);
+  for (const item of page.blocked) item.expected = true;
+  await close(page);
+  return result;
+};
+
+const selected = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(scenes).filter(name => !['guardCheck', 'lostReplyCheck'].includes(name));
 let failed = false;
 try {
+  for (const name of selected) assert.ok(scenes[name], `unknown scene ${name}`);
   await mkdir(out, { recursive: true });
   await mkdir(manifests, { recursive: true });
   browser = await chromium.launch({ headless: true });
   session = await signIn();
   api = chatApi(session.token);
-  const baseline = await api(listPath);
-  assert.equal(baseline.status, 200);
-  assert.deepEqual(baseline.data, [], 'the synthetic account must start with no chats');
+  // Nothing is created, changed or cleaned unless the account is seen empty.
+  assert.deepEqual(requireList(await api(listPath), 'chats'), [], 'the synthetic account must start with no chats');
+  assert.deepEqual(requireList(await api(foldersPath), 'folders'), [], 'the synthetic account must start with no folders');
+  run.baselineOk = true;
   for (const name of selected) {
-    assert.ok(scenes[name], `unknown scene ${name}`);
+    if (run.halted) { failed = true; log({ scene: name, result: 'skipped', halted: run.halted }); continue; }
     const started = Date.now();
     try {
       const result = { scene: name, capturedAt: new Date().toISOString(), surface: origin, axe: axeVersion,
@@ -847,18 +1206,39 @@ try {
     } catch (error) {
       failed = true;
       log({ scene: name, result: 'failed', error: error.message.slice(0, 300) });
+    } finally {
+      // A failed scene must not leave a signed-in page running behind the next one.
+      for (const context of [...run.contexts]) { await context.close().catch(() => {}); run.contexts.delete(context); }
     }
-    // Never carry chats from one scene into the next.
-    const swept = await cleanup();
-    if (Object.keys(swept.results).length) log({ scene: name, cleanup: swept });
+    // Never carry chats from one scene into the next, and never continue past
+    // a sweep that failed or could not be completed.
+    try {
+      const swept = await sweep();
+      if (Object.keys(swept.results).length || !swept.clean || swept.productionProbeChats) log({ scene: name, cleanup: swept });
+      if (!swept.clean) run.halted = `cleanup after ${name} was not clean`;
+    } catch (error) {
+      run.halted = `cleanup after ${name} could not be completed: ${error.message.slice(0, 200)}`;
+    }
   }
+} catch (error) {
+  failed = true;
+  log({ result: 'not started or aborted', error: error.message.slice(0, 300) });
 } finally {
-  if (api) {
-    const final = await cleanup();
-    log({ final_cleanup: final });
-    if (final.chatsRemaining !== 0 || final.foldersRemaining !== 0) failed = true;
+  try {
+    for (const context of [...run.contexts]) await context.close().catch(() => {});
+    if (run.baselineOk) {
+      const final = await sweep();
+      log({ final_cleanup: final });
+      if (!final.clean) failed = true;
+    } else {
+      log({ final_cleanup: 'skipped: the empty baseline was never verified, so nothing was created and nothing is deleted' });
+    }
+  } catch (error) {
+    failed = true;
+    log({ final_cleanup: 'FAILED', error: error.message.slice(0, 300) });
+  } finally {
+    await browser?.close();
   }
-  await browser?.close();
 }
+if (run.halted) { failed = true; log({ halted: run.halted }); }
 process.exitCode = failed ? 1 : 0;
-

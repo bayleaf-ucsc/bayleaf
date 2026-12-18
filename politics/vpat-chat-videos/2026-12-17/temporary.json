@@ -1,6 +1,6 @@
 {
  "scene": "temporary",
- "capturedAt": "2026-12-17T18:22:28.931Z",
+ "capturedAt": "2026-12-17T21:11:49.263Z",
  "surface": "https://chat.bayleaf.dev",
  "axe": {
   "violations": [
@@ -60,7 +60,7 @@
   "role": "button",
   "id": "temporary-chat-button",
   "indicator": true,
-  "outline": "solid 2px oklab(0.623112 -0.0377774 -0.210274)",
+  "outline": "solid 2px oklab(0.623114 -0.0377768 -0.210271)",
   "inViewport": true,
   "size": "24x24"
  },
@@ -187,15 +187,11 @@
    },
    {
     "role": "button",
+    "name": "Give me a quick overview of Generative AI. Prompt"
+   },
+   {
+    "role": "button",
     "name": "Tell me a joke about UC Santa Cruz. Prompt"
-   },
-   {
-    "role": "button",
-    "name": "What am I allowed to do here? Prompt"
-   },
-   {
-    "role": "button",
-    "name": "How are my chats with you stored and used? Prompt"
    },
    {
     "role": "button",
@@ -203,7 +199,11 @@
    },
    {
     "role": "button",
-    "name": "Give me a quick overview of Generative AI. Prompt"
+    "name": "How are my chats with you stored and used? Prompt"
+   },
+   {
+    "role": "button",
+    "name": "What am I allowed to do here? Prompt"
    },
    {
     "role": "button",
@@ -235,7 +235,7 @@
   ]
  },
  "stream": {
-  "seconds": 1.8,
+  "seconds": 2.6,
   "states": [
    {
     "atMs": 36,
@@ -248,30 +248,12 @@
     ],
     "regions": [
      "div[role=null live=polite busy=null] chars=13",
-     "div[role=log live=polite busy=null] chars=139",
+     "div[role=log live=polite busy=null] chars=138",
      "div[role=null live=polite busy=null] chars=0",
      "div#svelte-announcer[role=null live=assertive busy=null] chars=0"
     ],
     "busy": 0,
     "done": 0
-   },
-   {
-    "atMs": 1807,
-    "focus": "chat-input",
-    "composerButtons": [
-     "More",
-     "Selected model: Basic",
-     "Model controls",
-     "Send message [disabled]"
-    ],
-    "regions": [
-     "div[role=null live=polite busy=null] chars=17",
-     "div[role=log live=polite busy=null] chars=702",
-     "div[role=null live=polite busy=null] chars=0",
-     "div#svelte-announcer[role=null live=assertive busy=null] chars=0"
-    ],
-    "busy": 0,
-    "done": 1
    }
   ],
   "midStream": {
@@ -338,34 +320,31 @@
     "removals": 0,
     "inserted": 1,
     "busyChanges": 0,
-    "firstMs": 32511,
-    "lastMs": 32511,
-    "samples": [
-     "Synthetic accessibility check. Do not use tools. Reply with the single word: rea"
-    ],
+    "firstMs": 11035,
+    "lastMs": 11035,
+    "samples": [],
     "spanMs": 0
    },
    {
     "region": "5:div[role=log live=polite atomic=false relevant=additions]",
     "additions": 21,
     "textAdditions": 9,
-    "addedChars": 695,
+    "addedChars": 690,
     "textChanges": 0,
     "removals": 8,
     "inserted": 1,
     "busyChanges": 0,
-    "firstMs": 32514,
-    "lastMs": 34112,
+    "firstMs": 11038,
+    "lastMs": 13437,
     "samples": [
-     "Synthetic accessibility check. Do not use tools. Reply with the single word: rea",
      "Basic",
      "Thinking...",
      "Thought for less than a second",
      "ready",
-     "cost: 0.000098286\nis_byok: false\nprompt_tokens_details: {\n  ",
+     "cost: 0.000328542\nis_byok: false\nprompt_tokens_details: {\n  ",
      "Ask Explain"
     ],
-    "spanMs": 1598
+    "spanMs": 2399
    },
    {
     "region": "2:div[role=- live=polite atomic=true relevant=-]",
@@ -376,29 +355,29 @@
     "removals": 0,
     "inserted": 0,
     "busyChanges": 0,
-    "firstMs": 32519,
-    "lastMs": 34112,
+    "firstMs": 11044,
+    "lastMs": 13437,
     "samples": [
      "Generating...",
      "Response complete"
     ],
-    "spanMs": 1593
+    "spanMs": 2393
    }
   ],
   "liveTimeline": [
-   "21ms r4 region-inserted  \"Synthetic accessibility check. Do not use tools. Reply with the single word: rea\"",
-   "24ms r5 region-inserted  \"Synthetic accessibility check. Do not use tools. Reply with the single word: rea\"",
+   "20ms r4 region-inserted  \"\"",
+   "23ms r5 region-inserted  \"\"",
    "29ms r5 addition 25 \"Basic\"",
    "29ms r2 text 13 \"Generating...\"",
-   "1583ms r5 addition 1 \"\"",
-   "1585ms r5 addition 14 \"Thinking...\"",
-   "1604ms r5 addition 32 \"Thought for less than a second\"",
-   "1605ms r5 addition 1 \"\"",
-   "1608ms r5 addition 6 \"ready\"",
-   "1622ms r5 addition 598 \"cost: 0.000098286\nis_byok: false\nprompt_tokens_details: {\n  \"",
-   "1622ms r2 text 17 \"Response complete\"",
-   "1622ms r5 addition 5 \"ready\"",
-   "1622ms r5 addition 13 \"Ask Explain\""
+   "2361ms r5 addition 1 \"\"",
+   "2366ms r5 addition 14 \"Thinking...\"",
+   "2401ms r5 addition 32 \"Thought for less than a second\"",
+   "2405ms r5 addition 1 \"\"",
+   "2409ms r5 addition 6 \"ready\"",
+   "2422ms r5 addition 593 \"cost: 0.000328542\nis_byok: false\nprompt_tokens_details: {\n  \"",
+   "2422ms r2 text 17 \"Response complete\"",
+   "2422ms r5 addition 5 \"ready\"",
+   "2422ms r5 addition 13 \"Ask Explain\""
   ],
   "liveEventCount": 33
  },

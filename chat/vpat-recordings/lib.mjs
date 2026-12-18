@@ -9,6 +9,7 @@
 import assert from 'node:assert/strict';
 import { readFile, stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
+import { bootstrapVerdict, identityVerdict } from './guards.mjs';
 
 export const origin = 'https://chat.bayleaf.dev';
 export const axeTags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
@@ -24,16 +25,20 @@ export async function signIn() {
   const path = process.env.BAYLEAF_PROBE_BOOTSTRAP || new URL('../probe/bootstrap.secrets.json', import.meta.url);
   assert.equal((await stat(path)).mode & 0o077, 0, 'bootstrap credentials must not be group/world accessible');
   const bootstrap = JSON.parse(await readFile(path, 'utf8'));
-  assert.equal(bootstrap.role, 'user');
+  // Refuse any account but the documented synthetic one, before any request.
+  const file = bootstrapVerdict(bootstrap);
+  assert.ok(file.ok, file.reason);
   const response = await fetch(`${origin}/api/v1/auths/signin`, {
     method: 'POST',
+    redirect: 'error',
+    signal: AbortSignal.timeout(20000),
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email: bootstrap.email, password: bootstrap.password }),
   });
   assert.equal(response.status, 200, 'signin');
   const identity = await response.json();
-  assert.equal(identity.role, 'user');
-  assert.equal(identity.id, bootstrap.id);
+  const who = identityVerdict(identity, bootstrap);
+  assert.ok(who.ok, who.reason);
   return { token: identity.token, userId: identity.id };
 }
 
@@ -297,7 +302,16 @@ export const liveLogInit = () => {
     relevant: region.getAttribute('aria-relevant') || undefined,
     busy: region.getAttribute('aria-busy') || undefined,
   });
-  window.__live = { events: [], regions: new Map(), started: performance.now() };
+  // The one definition of "text" used for both what was added and what is
+  // there at the end: DOM textContent, minus stylesheet and script source.
+  const rendered = node => {
+    if (node.nodeType === 3) return node.parentElement?.closest('style, script') ? '' : node.data;
+    if (node.nodeType !== 1 || node.matches('style, script')) return '';
+    let text = node.textContent;
+    for (const hidden of node.querySelectorAll('style, script')) text = text.replace(hidden.textContent, '');
+    return text;
+  };
+  window.__live = { events: [], regions: new Map(), started: performance.now(), rendered };
   const key = region => {
     if (!window.__live.regions.has(region)) window.__live.regions.set(region, window.__live.regions.size);
     return window.__live.regions.get(region);
@@ -316,14 +330,7 @@ export const liveLogInit = () => {
       }
       const region = host?.closest?.(selector);
       if (!region) continue;
-      // Text a reader could be offered: not stylesheet or script source.
-      const rendered = node => {
-        if (node.nodeType === 3) return node.parentElement?.closest('style, script') ? '' : node.data;
-        if (node.nodeType !== 1 || node.matches('style, script')) return '';
-        let text = node.textContent;
-        for (const hidden of node.querySelectorAll('style, script')) text = text.replace(hidden.textContent, '');
-        return text;
-      };
+      const rendered = window.__live.rendered;
       const text = record.type === 'characterData' ? rendered(record.target) : added.map(rendered).join(' ');
       window.__live.events.push({
         t: Math.round(performance.now()),
@@ -341,6 +348,12 @@ export const liveLogInit = () => {
   });
   if (document.documentElement) start(); else document.addEventListener('DOMContentLoaded', start);
 };
+
+// Final text of the live regions matching `selector`, measured the same way
+// as the additions (textContent without style or script), so the two compare.
+export async function liveRegionText(page, selector) {
+  return page.evaluate(target => [...document.querySelectorAll(target)].map(region => window.__live.rendered(region).length), selector);
+}
 
 export async function liveLog(page, sinceMs = 0) {
   return page.evaluate(since => window.__live.events.filter(event => event.t >= since), sinceMs);

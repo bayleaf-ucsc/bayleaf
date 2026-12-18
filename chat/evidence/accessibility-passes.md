@@ -71,20 +71,25 @@ created no saved chat (the list stayed empty and no chat id was returned).
 The account ended with zero chats and zero folders. Earlier development runs
 the same morning followed the same discipline and each ended at zero.
 
-**Headline measurements** (full detail in the per-scene manifests under
-[`../../politics/vpat-chat-videos/2026-12-17/`](../../politics/vpat-chat-videos/2026-12-17/)):
+**Headline measurements.** The committed manifests under
+[`../../politics/vpat-chat-videos/2026-12-17/`](../../politics/vpat-chat-videos/2026-12-17/)
+are from the day's second complete run (see "Review round" below), and the
+figures here are that run's. The first run's manifests were replaced; where a
+figure moved, the first run's value is in parentheses.
 
 | Measure | Result |
 |---|---|
-| axe-core, 19 page states | `meta-viewport` 19/19; `color-contrast` 15/19 (27 nodes); `aria-required-children` 9/19; `nested-interactive` 1 (2 nodes); `label-content-name-mismatch` 1; `list` 1. Nothing else. |
+| axe-core, 19 page states | `meta-viewport` 19/19; `color-contrast` 15/19, 28 nodes (27); `aria-required-children` 9/19; `nested-interactive` 1 (2 nodes); `label-content-name-mismatch` 1; `list` 1. Nothing else. |
 | Interactive controls without an accessible name | 0 |
-| Distinct controls reached by keyboard | 67; 62 with an outline or ring; 5 text inputs with only a caret |
+| Distinct controls reached by keyboard | 65 (67); 60 buttons, links, tabs, menu items and checkboxes with their own outline or ring (62); 5 text fields with `outline: none` on themselves, of which three measured ones change an ancestor's style on focus and the composer changes nothing |
 | Tab laps | Closed on sign-in (2 stops), opening screen (19 stops sidebar closed, 27 open), conversation (29 stops) |
 | `Tab` consumed | "Code Editor" in an answer; exit `Escape` then `Tab`; no `aria-describedby` |
-| Streamed answer, 7.6 s | status region: "Generating...", "Response complete"; log: 180 additions, 126 with text, 2,042 characters added, 4 text edits, 135 removals; final transcript 1,041 characters |
-| Toolkit toggles | `menuitemcheckbox`; `checked` false to true on `Enter` (Web Context) and `Space` (Code Sandbox), back to false on second `Space`; request carried `tool_ids: ["web_context_toolkit"]` |
-| Temporary Chat | no state attribute, no live text; request `chat_id` prefixed `temporary`; 0 chats persisted |
-| Reflow | no horizontal page scroll at 640x360 or 320x256 CSS px on sign-in, opening screen, conversation |
+| Streamed answer, 4.3 s (7.6 s) | status region text: "Generating...", "Response complete"; log region: 140 additions (180), 97 with text (126), 5 text edits, 124 removals; 1,993 `textContent` characters added during the stream, 1,502 `textContent` characters at the end, 973 as `innerText`. The first run's "2,042 against 1,041" compared `textContent` added with `innerText` at the end, which are different measures |
+| Toolkit toggles | no live-region change in the 0.95 s recorded after each; `menuitemcheckbox`; `checked` false to true on `Enter` (Web Context) and `Space` (Code Sandbox), back to false on second `Space`; request carried `tool_ids: ["web_context_toolkit"]` |
+| Temporary Chat | no state attribute, no live-region change in the recorded interval; request `chat_id` prefixed `temporary`; 0 chats persisted |
+| Reflow | no horizontal page scroll at 640x360 or 320x256 CSS px on sign-in, opening screen, conversation; a 150-character code line overflows only inside the editor's scroller |
+| Dialog `Escape` | Create Folder, Delete chat?, Delete folder? each closed without acting; chat and folder verified still present |
+| Skip link on sign-in | activated: focus to `#main-content`, next `Tab` "Continue with UCSC" |
 | Reduced motion | same animation names during streaming with and without `reduce`; none visible 6 s after completion |
 
 **Media (outside git).** Screenshots and videos were written to
@@ -197,7 +202,7 @@ each with defaults and with Accessibility Mode on. Chromium 149.0.7827.55.
 | Focus to body after Stop | yes | yes | yes | yes |
 | Grouped tool calls named "Toggle details" | yes | yes | yes | yes |
 | Non-tab button inside the tab strip `tablist` | yes | yes | yes | yes |
-| Streaming adds about 2.4x the reply's text as fragments | yes | yes | yes | yes |
+| Streaming adds the reply to its live region as fragments (92 text-bearing additions) | yes | yes | yes | yes |
 | Cursor pulse, spinner and token fade under reduced motion | yes | yes | yes | yes |
 | Tools view drops focus, ignores arrows | no | no | no | no |
 | Sign-in title is not a heading | no | no | no | no |
@@ -234,3 +239,108 @@ The four `repro.json` files and their screenshots are with the other media
 **Media copy.** The ignored `out/2026-12-17/` directory was copied to
 `/Users/adam/Documents/bayleaf-vpat-media/2026-12-17` (3.6 MB, compared
 identical) so it survives removal of the worktree.
+
+### Review round: guards, second production run, stock re-run (PR #215)
+
+An independent review of PR #215 (GPT-6.3 Astra, accepted by the operator as
+the gating review while CodeRabbit was rate limited) found that the harness's
+deletion boundary was a convention, not a mechanism, and that several report
+statements outran the manifests. No harm had occurred: every earlier run ended
+with an empty account, and no production probe chat was ever present. The
+defects were in what could have happened.
+
+**What changed in the harness.** See `chat/vpat-recordings/README.md` for the
+footprint as it now stands. In short: refusals moved into `guards.mjs` with
+unit tests, and `pass.mjs` aborts in the browser any request outside the run's
+own chats, its one uniquely named folder, and the scene's declared models and
+toolkits.
+
+**Failing paths exercised.**
+
+```text
+$ npm test          (guards.test.mjs, no network)
+tests 12, pass 12, fail 0
+
+$ BAYLEAF_PROBE_BOOTSTRAP=<file with another account's email> node pass.mjs signin
+{"result":"not started or aborted","error":"bootstrap is not the dedicated probe account"}
+{"final_cleanup":"skipped: the empty baseline was never verified, so nothing was created and nothing is deleted"}
+
+$ node pass.mjs guardCheck          (production, 21:03 UTC)
+{"scene":"guardCheck","result":"ok","seconds":18}
+{"final_cleanup":{"results":{},"chatsRemaining":0,"productionProbeChats":0,"foldersRemaining":0,"clean":true}}
+
+$ node pass.mjs lostReplyCheck      (production, 21:04 UTC)
+{"scene":"lostReplyCheck","result":"ok","seconds":16}
+```
+
+`guardCheck` issued, from the signed-in page, a delete of a chat id the run did
+not own, a delete of all chats, a delete of a foreign folder, a folder create
+under another name, a move of a foreign chat, and completions with Code
+Sandbox, with an undeclared model and into a foreign chat. All eight were
+aborted in the browser (`blocked: TypeError` in the page; none reached the
+server). It then switched Code Sandbox on in the Tools menu (`checked: true`)
+and pressed send: the completion was refused ("toolkit lathe must never be
+invoked by this harness"), zero requests were forwarded and no chat was
+created. `lostReplyCheck` let one chat be saved and discarded its creation
+reply: the run knew zero ids, the account held one chat, and the sweep reported
+`"recovered_by_marker":["767207fb"]` then `"767207fb":"deleted_by_api"`, clean.
+
+One guard was found by running: the interface posts to a new chat's `/view`
+before the harness has read the creation reply, so the id is not yet known.
+The boundary now adopts such an id only after reading the chat back and finding
+this account and this run's marker on it.
+
+**Second complete production run (21:07 to 21:13 UTC), verbatim:**
+
+```text
+{"scene":"signin","result":"ok","seconds":24}
+{"scene":"landing","result":"ok","seconds":34}
+{"scene":"conversation","result":"ok","seconds":19}
+{"scene":"conversation","cleanup":{"results":{"fe1e8950":"deleted_by_api"},"chatsRemaining":0,"productionProbeChats":0,"foldersRemaining":0,"clean":true}}
+{"scene":"picker","result":"ok","seconds":13}
+{"scene":"toolkits","result":"ok","seconds":40}
+{"scene":"toolkits","cleanup":{"results":{"779b33bb":"deleted_by_api"},"chatsRemaining":0,"productionProbeChats":0,"foldersRemaining":0,"clean":true}}
+{"scene":"keyboardFlow","result":"ok","seconds":32}
+{"scene":"help","result":"ok","seconds":11}
+{"scene":"help","cleanup":{"results":{"5c6577c2":"deleted_by_api"},"chatsRemaining":0,"productionProbeChats":0,"foldersRemaining":0,"clean":true}}
+{"scene":"folders","result":"ok","seconds":48}
+{"scene":"temporary","result":"ok","seconds":16}
+{"scene":"reflow","result":"ok","seconds":43}
+{"scene":"motion","result":"ok","seconds":41}
+{"scene":"accessibilityMode","result":"ok","seconds":16}
+{"final_cleanup":{"results":{},"chatsRemaining":0,"productionProbeChats":0,"foldersRemaining":0,"clean":true}}
+```
+
+All twelve committed manifests are from this run. After it, one precondition
+was added to `accessibilityMode` (refuse if the setting was never set); it does
+not change what that scene measures. The account was read again at 00:25 UTC on
+2026-12-18: 0 chats, 0 folders.
+
+**New evidence the review asked for.** Skip link activated on the sign-in
+page; `Escape` on both delete dialogs with the chat and folder verified still
+present; bounded live-region logs around toolkit toggles and folder creation;
+focus-style comparison on three more text fields (which overturned the first
+run's claim: only the composer shows no change); a long code line for reflow;
+the transcript measured by one definition of text.
+
+**A setting this work changed and could not put back.** The first
+`accessibilityMode` run (before the review) found Accessibility Mode absent
+from the probe account's settings and "restored" it as an explicit `false`.
+Removing the key afterward was tried: the settings API accepted the write and
+the key was still there. The account therefore now carries
+`ui.highContrastMode: false`, which behaves as the default does. The scene now
+refuses to run on an account where the setting is absent.
+
+**An unintended PR comment.** Stopping a queued wait for CodeRabbit let the
+rest of its command line run, which posted one extra `@coderabbitai review`
+comment on PR #215. Harmless, and a reminder to kill a process group, not its
+first process.
+
+**Stock re-run (00:31 to 00:39 UTC, 2026-12-18; all four runs exit 0).** With the instance on
+loopback only, a per-run password and container name, origin-scoped token
+injection, and a stricter arrow-key check that requires focus to land on a
+different item at each press. Results match the table above on all four runs.
+On v0.14.1 the Tools view arrow sequence was `Tools 1`, `Settings`,
+`Synthetic Clock`, `Tools 1`: focus moves and wraps, so "fixed upstream" holds
+on that evidence. On production v0.13.5 the same check recorded `body` to
+`body`.

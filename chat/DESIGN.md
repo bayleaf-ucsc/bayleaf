@@ -1346,15 +1346,23 @@ Design decisions (2026-12-17, issue #68):
   `../politics/vpat-chat-videos/<date>/`. Screenshots and video are written to
   an ignored directory until the operator decides whether and how to publish
   them (the September MP4 is tracked with Git LFS).
-- **The probe account is shared, so the harness yields to the probe.** It
-  requires an empty account, tags every chat it creates
-  (`bayleaf-vpat-v1:<ms>:<uuid>`, distinct from the probe's own marker so
-  neither deletes the other's), deletes by exact id with the absence verified,
-  and never holds more than three chats, below the five at which the probe's
-  cleanup refuses to scan.
-- **Code Sandbox tools are not invoked.** The same pseudo-user owns the sandbox
-  fixture the `/api/sandbox` monitors watch in standby. Its toggle is tested;
-  waking it for an accessibility pass is not worth a false public alarm.
+- **The probe account is shared, so the harness yields to the probe, and the
+  yielding is enforced.** The rules live as pure, tested functions in
+  `vpat-recordings/guards.mjs` and are applied where requests leave the headless
+  browser: only `probe@bayleaf.dev`; an empty account (no chats, no folders)
+  before anything happens; writes only to chats and the one folder this run
+  created; at most three live chats, below the five at which the probe's
+  cleanup refuses to scan; markers (`bayleaf-vpat-v1:<ms>:<uuid>`, distinct from
+  the probe's) registered before creation so a chat whose reply is lost can be
+  recovered by exact marker; a sweep that is not clean halts the run. An
+  in-flight production probe chat is recognized by its own marker and left
+  alone. This was a convention in the first version; an independent review of
+  PR #215 showed a keyboard flow could have moved and deleted a concurrent
+  probe chat, so it became a boundary.
+- **Code Sandbox tools are not invoked, by refusal rather than by care.** The
+  same pseudo-user owns the sandbox fixture the `/api/sandbox` monitors watch in
+  standby. Its toggle is tested; a completion carrying `lathe`, or any toolkit
+  or model a scene did not declare, is aborted before it leaves the browser.
 - **Upstream reports are reproduced off BayLeaf first.** `vpat-recordings/stock/`
   runs the same instruments against a disposable stock container with a
   scripted model, on the latest release and `dev`, with and without Open

@@ -15,10 +15,13 @@ import {
   liveLogInit, liveLog, liveSummary,
 } from '../lib.mjs';
 
-const origin = process.env.ORIGIN || 'http://localhost:3101';
+const origin = process.env.ORIGIN || 'http://127.0.0.1:3101';
+// Loopback only: this script signs in as an administrator of whatever it is pointed at.
+if (!['127.0.0.1', 'localhost', '[::1]'].includes(new URL(origin).hostname)) throw new Error('repro.mjs only runs against a loopback instance');
+if (!process.env.STOCK_ADMIN_PASSWORD) throw new Error('STOCK_ADMIN_PASSWORD is not set; start through run.sh, which invents one per run');
 const label = process.env.LABEL || 'stock';
 const out = new URL(`../out/stock-${label}${process.env.A11Y_MODE === '1' ? '-accessibility-mode' : ''}/`, import.meta.url);
-const account = { name: 'Synthetic Tester', email: 'tester@example.invalid', password: 'synthetic-local-only' };
+const account = { name: 'Synthetic Tester', email: 'tester@example.invalid', password: process.env.STOCK_ADMIN_PASSWORD };
 const structured = 'Synthetic accessibility check.';
 const results = {};
 const here = async page => ({ ...(await focusState(page)), ...(await focusedAx(page)) });
@@ -49,6 +52,8 @@ const tool = await api(token, '/api/v1/tools/create', {
   content: '"""\ntitle: Synthetic Clock\n"""\n\n\nclass Tools:\n    def synthetic_time(self) -> str:\n        """Return a fixed synthetic time."""\n        return "12:00"\n',
 });
 
+// The second run against the same instance finds the tool already there.
+if (tool.status !== 200 && (await api(token, '/api/v1/tools/id/synthetic_clock')).status !== 200) throw new Error(`the synthetic tool could not be created (status ${tool.status})`);
 const browser = await chromium.launch({ headless: true });
 let contrastState = null; // unknown until the first load, which also records the seen version
 // Upstream gates several accessibility behaviors on its Accessibility Mode
@@ -60,7 +65,8 @@ async function open({ signedIn = true, reducedMotion = 'no-preference', highCont
   await context.addInitScript(liveLogInit);
   // The stored version suppresses the "What's New" dialog, whose links would
   // otherwise take the first Enter of a walk off to GitHub.
-  if (signedIn) await context.addInitScript(([value, current]) => { localStorage.setItem('token', value); localStorage.setItem('version', current); }, [token, version.version]);
+  // Only this origin ever sees the token, wherever a stray link leads.
+  if (signedIn) await context.addInitScript(([target, value, current]) => { if (location.origin !== target) return; localStorage.setItem('token', value); localStorage.setItem('version', current); }, [origin, token, version.version]);
   const page = await context.newPage();
   page.setDefaultTimeout(20000);
   if (signedIn) {
@@ -133,9 +139,11 @@ await check('streaming-log', 'Streaming re-adds text to the log region', async (
   const answer = await page.evaluate(() => {
     const regions = [...document.querySelectorAll('main [aria-live]')].filter(el => el.innerText.includes('Tide pools'));
     const el = regions.at(-1);
-    return el ? { chars: el.innerText.length, attrs: Object.fromEntries([...el.attributes].filter(a => /aria|role/.test(a.name)).map(a => [a.name, a.value])), logRolePresent: Boolean(document.querySelector('[role="log"]')) } : null;
+    // Same definition of text as the additions: textContent without style or script.
+    return el ? { textContentChars: window.__live.rendered(el).length, innerTextChars: el.innerText.length, attrs: Object.fromEntries([...el.attributes].filter(a => /aria|role/.test(a.name)).map(a => [a.name, a.value])), logRolePresent: Boolean(document.querySelector('[role="log"]')) } : null;
   });
-  return { reproduces: Boolean(log && answer) && log.addedChars > answer.chars * 1.3, log, answer,
+  // "Reproduces" means only this: the reply reached its live region as many separate text-bearing additions.
+  return { reproduces: Boolean(log && answer) && log.textAdditions > 20, log, answer,
     status: summary.filter(entry => entry !== log && entry.samples.length).map(entry => ({ region: entry.region, samples: entry.samples })) };
 });
 
@@ -195,8 +203,11 @@ await check('tools-view-focus', 'Tools view of the composer menu drops focus and
   await press(page, 'Enter');
   await page.waitForTimeout(700);
   const afterEnter = await here(page);
-  await press(page, 'ArrowDown');
-  const afterArrow = await here(page);
+  // Arrows count as working only if focus lands on a different item each time.
+  const arrowStops = [nameOf(afterEnter)];
+  for (let index = 0; index < 3; index++) { await press(page, 'ArrowDown'); const step = await here(page); arrowStops.push(step.tag === 'body' ? 'body' : `${step.axRole}:${nameOf(step)}`); }
+  const arrowsMove = arrowStops.slice(1).every((stop, index) => stop !== 'body' && stop !== arrowStops[index] && !stop.endsWith(`:${arrowStops[index]}`)) && new Set(arrowStops.slice(1)).size > 1;
+  for (let index = 0; index < 3; index++) await press(page, 'ArrowUp');
   const tree = await axTree(page);
   const menu = outline(tree, { rootRole: 'menu', max: 20 });
   const axe = await runAxe(page);
@@ -208,7 +219,9 @@ await check('tools-view-focus', 'Tools view of the composer menu drops focus and
   let checked = null;
   if (toRow.reached) { await press(page, 'Enter'); await page.waitForTimeout(400); checked = (await axTree(page)).find(n => !n.ignored && /Synthetic Clock/.test(n.name) && n.role === 'menuitemcheckbox')?.checked; }
   for (let index = 0; index < 3; index++) await press(page, 'Escape');
-  return { reproduces: onTools && afterEnter.tag === 'body', menuItems: items, onTools, focusAfterEnter: nameOf(afterEnter), arrowDownMovesFocus: afterArrow.tag !== 'body', tabReaches: tabs, menu,
+  if (!onTools) throw new Error('the Tools item was not reached, so the Tools view was not tested');
+  if (String(checked) !== 'true') throw new Error('the synthetic tool could not be switched on by keyboard');
+  return { reproduces: afterEnter.tag === 'body' || !arrowsMove, menuItems: items, onTools, focusAfterEnter: nameOf(afterEnter), arrowDownStops: arrowStops, arrowsMoveBetweenItems: arrowsMove, tabReaches: tabs, menu,
     axe: axe.violations.filter(v => v.id === 'aria-required-children').map(v => v.nodes.map(n => `${n.target} :: ${n.detail}`)), toolChecked: checked };
 });
 
@@ -308,6 +321,9 @@ await check('reduced-motion', 'Streaming animations under prefers-reduced-motion
 });
 
 await browser.close();
+const errors = Object.entries(results).filter(([, value]) => value.reproduces === 'error').map(([id]) => id);
 const document_ = { label, accessibilityMode: baseline, origin, version, capturedAt: new Date().toISOString(), chromium: browser.version(), toolCreated: tool.status, results };
 await writeFile(new URL('repro.json', out), `${JSON.stringify(document_, null, 1)}\n`);
-process.stdout.write(`${JSON.stringify({ wrote: new URL('repro.json', out).pathname, version })}\n`);
+process.stdout.write(`${JSON.stringify({ wrote: new URL('repro.json', out).pathname, version, errors })}\n`);
+// A check that could not be carried out is a failed run, not a negative finding.
+if (errors.length) process.exitCode = 1;

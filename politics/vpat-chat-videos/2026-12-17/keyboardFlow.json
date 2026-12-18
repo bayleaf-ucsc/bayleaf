@@ -1,6 +1,6 @@
 {
  "scene": "keyboardFlow",
- "capturedAt": "2026-12-17T18:20:49.022Z",
+ "capturedAt": "2026-12-17T21:10:16.067Z",
  "surface": "https://chat.bayleaf.dev",
  "axe": "4.14.1",
  "chromium": "149.0.7827.55",
@@ -10,7 +10,7 @@
    "name": "Stop",
    "role": "button",
    "indicator": true,
-   "outline": "solid 2px oklab(0.620883 -0.0375765 -0.209156)",
+   "outline": "solid 2px oklab(0.620885 -0.0375768 -0.209157)",
    "inViewport": true,
    "size": "30x30"
   },
@@ -32,11 +32,14 @@
   ]
  },
  "disclosure": {
-  "present": false
+  "name": "Thought for less than a second",
+  "before": false,
+  "afterEnter": true,
+  "afterSpace": false
  },
  "delete": {
   "reach": {
-   "presses": 1,
+   "presses": 12,
    "name": "Chat actions",
    "role": "button",
    "id": "chat-context-menu-button",
@@ -113,16 +116,21 @@
       "wcag": [
        "wcag143"
       ],
-      "count": 2,
+      "count": 3,
       "nodes": [
        {
+        "target": ".gap-2.justify-between.w-full > div:nth-child(1)",
+        "html": "<div><!----><!---->Thought for less than a second<!----></div>",
+        "detail": "Element has insufficient color contrast of 2.77 (foreground color: #9b9b9b, background color: #ffffff, font size: 10.9pt (14.5px), font weight: normal). Expected contrast ratio of 4.5:1"
+       },
+       {
         "target": ".line-clamp-3",
-        "html": "<div class=\" text-sm text-base-500 flex-1 line-clamp-3 svelte-vhdo11\">This will delete <span class=\" font-normal svelte-vhdo11\">Tide Pools Prose</span>.</div>",
+        "html": "<div class=\" text-sm text-base-500 flex-1 line-clamp-3 svelte-vhdo11\">This will delete <span class=\" font-normal svelte-vhdo11\">Tide Pool Prose</span>.</div>",
         "detail": "Element has insufficient color contrast of 2.77 (foreground color: #9b9b9b, background color: #ffffff, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1"
        },
        {
         "target": ".font-normal.svelte-vhdo11",
-        "html": "<span class=\" font-normal svelte-vhdo11\">Tide Pools Prose</span>",
+        "html": "<span class=\" font-normal svelte-vhdo11\">Tide Pool Prose</span>",
         "detail": "Element has insufficient color contrast of 2.77 (foreground color: #9b9b9b, background color: #ffffff, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1"
        }
       ]
@@ -151,6 +159,11 @@
     "button:Cancel"
    ],
    "tabStopsOutsideDialog": 0
+  },
+  "escape": {
+   "closesDialog": true,
+   "chatStillExists": true,
+   "focusAfter": "Chat actions"
   },
   "confirmReached": true,
   "focusAfterDelete": "How can I help you today?",

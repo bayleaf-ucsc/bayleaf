@@ -1,7 +1,7 @@
 ---
 source-skill: bayleaf-ops-router
 description: Capture, inspect, retain, and document bounded accessibility evidence for BayLeaf web interfaces.
-status: practiced for Chat keyboard flows and one full headless pass; screen-reader protocol written but never run
+status: practiced for Chat keyboard flows and two full headless passes with one independent review; screen-reader protocol written but never run
 last-reviewed: 2026-12-17
 ---
 
@@ -64,8 +64,10 @@ Choose the harness by what the claim needs:
    ```
 
    Run it as a background command (about six minutes). One copy at a time.
-2. Require every scene to report `ok` and the last line to read
-   `"chatsRemaining":0,"foldersRemaining":0`. A failed scene is evidence too:
+2. Require every scene to report `ok` and the last line to end
+   `"foldersRemaining":0,"clean":true`. A `halted` line means a sweep was not
+   clean and later scenes were skipped: read it, check the account by hand,
+   and remove only what carries this run's marker. A failed scene is evidence too:
    find out why before re-running, and write the failed assumption down.
 3. Read the manifests in `politics/vpat-chat-videos/<date>/` against the
    previous pass. For each earlier claim decide: holds, changed, or not
@@ -111,9 +113,16 @@ guide and form first: the rules change.
 7. Record links and dispositions in `politics/vpat-chat-upstream-drafts.md`
    and the retest table in `chat/evidence/accessibility-passes.md`.
 
-When adding a scene: reach controls with real `Tab` presses (`reach`), tag and
-track chats through `open()`, keep prompts fixed and synthetic, stay at or
-below three chats, and delete inside the scene or let the sweep do it.
+When adding a scene: go through `open()` and declare the models and toolkits
+it may send (`allow`); reach controls with real `Tab` presses, and reach
+anything destructive by the target's own DOM id (`reachId`), never by being the
+first match; assert each state you depend on instead of recording it; keep
+prompts fixed and synthetic. A new kind of write needs a rule in `guards.mjs`
+and a test that shows the refusal, then one live run of `guardCheck`.
+
+Write down only what a manifest holds. "Announces nothing" is a claim about a
+screen reader; "no live region changed in the 0.95 s recorded" is a claim about
+the page. Compare counts only when both were taken by the same definition.
 
 ## Capture Procedure
 
@@ -160,7 +169,10 @@ below three chats, and delete inside the scene or let the sweep do it.
 5. Update the ACR's methodology, criterion row, and evidence links narrowly.
    State what the recording does not test, including CILogon and screen-reader
    behavior when applicable.
-6. **[HUMAN GATE]** A real screen-reader claim requires a separate run by a
+6. Participant notes and recordings from a screen-reader session are private:
+   never commit them. Only a de-identified summary the participant has seen
+   goes in `chat/evidence/`.
+7. **[HUMAN GATE]** A real screen-reader claim requires a separate run by a
    competent VoiceOver/NVDA user. Do not infer assistive-technology behavior from
    a headless DOM replay.
 

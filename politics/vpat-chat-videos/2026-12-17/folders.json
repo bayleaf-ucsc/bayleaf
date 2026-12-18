@@ -1,6 +1,6 @@
 {
  "scene": "folders",
- "capturedAt": "2026-12-17T18:31:48.698Z",
+ "capturedAt": "2026-12-17T21:11:00.612Z",
  "surface": "https://chat.bayleaf.dev",
  "axe": {
   "violations": [
@@ -110,6 +110,7 @@
   "passes": 26
  },
  "chromium": "149.0.7827.55",
+ "folderName": "bayleaf-vpat-<run>",
  "reachNewFolder": {
   "presses": 18,
   "name": "New Folder",
@@ -269,31 +270,20 @@
   ],
   "tabStopsOutsideDialog": 0,
   "escapeCloses": true,
-  "focusAfterEscape": "New Folder"
+  "focusAfterEscape": "New Folder",
+  "fieldFocusStyles": {
+   "Folder Name": {
+    "measured": true,
+    "ownOutline": "none 1px",
+    "anyComputedStyleDifference": true
+   }
+  }
  },
  "afterCreate": {
   "focus": "New Folder",
-  "live": [
-   {
-    "region": "0:div[role=- live=polite atomic=- relevant=-]",
-    "samples": []
-   },
-   {
-    "region": "1:div#svelte-announcer[role=- live=assertive atomic=true relevant=-]",
-    "samples": []
-   },
-   {
-    "region": "2:div[role=- live=polite atomic=true relevant=-]",
-    "samples": [
-     "Generating...",
-     "Response complete"
-    ]
-   },
-   {
-    "region": "3:div[role=status live=- atomic=- relevant=-]",
-    "samples": []
-   }
-  ]
+  "liveWindowMs": 1661,
+  "liveEvents": 0,
+  "live": []
  },
  "reachChatMenu": {
   "presses": 7,
@@ -301,7 +291,7 @@
   "role": "button",
   "id": "sidebar-chat-menu-<uuid>",
   "indicator": true,
-  "outline": "solid 2px oklab(0.62156 -0.0375726 -0.209134)",
+  "outline": "solid 2px oklab(0.621585 -0.0375772 -0.20916)",
   "inViewport": true,
   "size": "20x20"
  },
@@ -345,12 +335,12 @@
    "  menuitem \"Archive\"",
    "  menuitem \"Delete\""
   ],
-  "focus": "bayleaf-vpat-folder"
+  "focus": "bayleaf-vpat-<run>"
  },
  "pickFolder": {
   "by": "ArrowDown",
   "presses": 0,
-  "name": "bayleaf-vpat-folder",
+  "name": "bayleaf-vpat-def92b85",
   "role": "menuitem",
   "indicator": true,
   "outline": "solid 2px oklch(0.623 0.214 259.815)",
@@ -371,8 +361,8 @@
   "  button \"New Folder\"",
   "  list",
   "    listitem [level=1]",
-  "      button \"Expand bayleaf-vpat-folder\" [expanded=false]",
-  "      button \"bayleaf-vpat-folder\" [expanded=false hasPopup=dialog]",
+  "      button \"Expand bayleaf-vpat-<run>\" [expanded=false]",
+  "      button \"bayleaf-vpat-<run>\" [expanded=false hasPopup=dialog]",
   "      button \"Folder options\" [expanded=false hasPopup=menu]",
   "  heading \"Chats\" [level=2]",
   "    button \"Chats\" [expanded=true]",
@@ -380,15 +370,6 @@
   "  list",
   "  button \"Open User Profile Menu BayLeaf Probe\" [expanded=false hasPopup=menu]"
  ],
- "reachFolderOptions": {
-  "presses": 12,
-  "name": "Folder options",
-  "role": "button",
-  "indicator": true,
-  "outline": "solid 2px oklch(0.623 0.214 259.815)",
-  "inViewport": true,
-  "size": "20x20"
- },
  "folderMenu": {
   "outline": [
    "menu",
@@ -537,7 +518,7 @@
       },
       {
        "target": "#bits-c2 > .truncate.min-w-0",
-       "html": "<div class=\"min-w-0 truncate\">bayleaf-vpat-folder</div>",
+       "html": "<div class=\"min-w-0 truncate\">bayleaf-vpat-def92b85</div>",
        "detail": "Element's background color could not be determined because it is overlapped by another element"
       },
       {
@@ -556,7 +537,12 @@
    "checkbox:Delete all contents inside this folder"
   ],
   "tabStopsOutsideDialog": 0,
-  "text": "Delete folder? Are you sure you want to delete \"bayleaf-vpat-folder\"? Delete all contents inside this folder Cancel Confirm",
+  "text": "Delete folder? Are you sure you want to delete \"bayleaf-vpat-<run>\"? Delete all contents inside this folder Cancel Confirm",
+  "escape": {
+   "closesDialog": true,
+   "folderStillExists": true,
+   "focusAfter": "Folder options"
+  },
   "confirmReached": true
  },
  "folderDeletedByKeyboard": true,

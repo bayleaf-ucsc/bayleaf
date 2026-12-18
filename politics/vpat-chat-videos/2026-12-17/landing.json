@@ -1,6 +1,6 @@
 {
  "scene": "landing",
- "capturedAt": "2026-12-17T18:19:07.787Z",
+ "capturedAt": "2026-12-17T21:08:26.855Z",
  "surface": "https://chat.bayleaf.dev",
  "axe": "4.14.1",
  "chromium": "149.0.7827.55",
@@ -135,15 +135,11 @@
     },
     {
      "role": "button",
-     "name": "How are my chats with you stored and used? Prompt"
+     "name": "Which model are you? (Which LLM? Which inference provider?) Prompt"
     },
     {
      "role": "button",
-     "name": "What am I allowed to do here? Prompt"
-    },
-    {
-     "role": "button",
-     "name": "Tell me a joke about UC Santa Cruz. Prompt"
+     "name": "Give me a quick overview of Generative AI. Prompt"
     },
     {
      "role": "button",
@@ -151,11 +147,15 @@
     },
     {
      "role": "button",
-     "name": "Which model are you? (Which LLM? Which inference provider?) Prompt"
+     "name": "How are my chats with you stored and used? Prompt"
     },
     {
      "role": "button",
-     "name": "Give me a quick overview of Generative AI. Prompt"
+     "name": "Tell me a joke about UC Santa Cruz. Prompt"
+    },
+    {
+     "role": "button",
+     "name": "What am I allowed to do here? Prompt"
     },
     {
      "role": "button",
@@ -213,7 +213,7 @@
     "role": "button",
     "id": "sidebar-open-button",
     "indicator": true,
-    "outline": "solid 2px oklab(0.622663 -0.0377781 -0.210278)",
+    "outline": "solid 2px oklab(0.622716 -0.0377881 -0.210333)",
     "inViewport": true,
     "size": "34x34"
    },
@@ -221,7 +221,7 @@
     "name": "New Chat",
     "role": "link",
     "indicator": true,
-    "outline": "solid 2px oklab(0.62263 -0.037772 -0.210244)",
+    "outline": "solid 2px oklab(0.6214 -0.0375426 -0.208967)",
     "inViewport": true,
     "size": "32x32"
    },
@@ -229,7 +229,7 @@
     "name": "Search",
     "role": "button",
     "indicator": true,
-    "outline": "solid 2px oklab(0.621627 -0.0375849 -0.209203)",
+    "outline": "solid 2px oklab(0.619612 -0.0372094 -0.207113)",
     "inViewport": true,
     "size": "32x32"
    },
@@ -237,7 +237,7 @@
     "name": "User menu",
     "role": "button",
     "indicator": true,
-    "outline": "solid 2px oklab(0.621565 -0.0375735 -0.209139)",
+    "outline": "solid 2px oklab(0.622725 -0.0377897 -0.210343)",
     "inViewport": true,
     "size": "33x34"
    },
@@ -277,23 +277,15 @@
     "size": "16x30"
    },
    {
-    "name": "How are my chats with you stored and used? Prompt",
+    "name": "Which model are you? (Which LLM? Which inference provider?) Prompt",
     "role": "button",
     "indicator": true,
-    "outline": "solid 2px oklab(0.621492 -0.0375599 -0.209064)",
+    "outline": "solid 2px oklab(0.621547 -0.0375702 -0.209121)",
     "inViewport": true,
     "size": "632x48"
    },
    {
-    "name": "What am I allowed to do here? Prompt",
-    "role": "button",
-    "indicator": true,
-    "outline": "solid 2px oklab(0.621417 -0.0375459 -0.208986)",
-    "inViewport": true,
-    "size": "632x48"
-   },
-   {
-    "name": "Tell me a joke about UC Santa Cruz. Prompt",
+    "name": "Give me a quick overview of Generative AI. Prompt",
     "role": "button",
     "indicator": true,
     "outline": "solid 2px oklab(0.621565 -0.0375735 -0.209139)",
@@ -304,23 +296,31 @@
     "name": "Make me an awesome artifact with a 10-second countdown timer using HTML. It shou",
     "role": "button",
     "indicator": true,
-    "outline": "solid 2px oklab(0.621654 -0.03759 -0.209231)",
+    "outline": "solid 2px oklab(0.621565 -0.0375735 -0.209139)",
     "inViewport": true,
     "size": "632x48"
    },
    {
-    "name": "Which model are you? (Which LLM? Which inference provider?) Prompt",
-    "role": "button",
-    "indicator": true,
-    "outline": "solid 2px oklab(0.621583 -0.0375769 -0.209158)",
-    "inViewport": true,
-    "size": "632x48"
-   },
-   {
-    "name": "Give me a quick overview of Generative AI. Prompt",
+    "name": "How are my chats with you stored and used? Prompt",
     "role": "button",
     "indicator": true,
     "outline": "solid 2px oklab(0.621565 -0.0375735 -0.209139)",
+    "inViewport": true,
+    "size": "632x48"
+   },
+   {
+    "name": "Tell me a joke about UC Santa Cruz. Prompt",
+    "role": "button",
+    "indicator": true,
+    "outline": "solid 2px oklab(0.621706 -0.0375996 -0.209285)",
+    "inViewport": true,
+    "size": "632x48"
+   },
+   {
+    "name": "What am I allowed to do here? Prompt",
+    "role": "button",
+    "indicator": true,
+    "outline": "solid 2px oklab(0.621398 -0.0375424 -0.208966)",
     "inViewport": true,
     "size": "632x48"
    },
@@ -354,7 +354,7 @@
     "role": "button",
     "id": "temporary-chat-button",
     "indicator": true,
-    "outline": "solid 2px oklab(0.623105 -0.0377814 -0.210297)",
+    "outline": "solid 2px oklab(0.623122 -0.0377721 -0.210245)",
     "inViewport": true,
     "size": "24x24"
    }
@@ -620,10 +620,6 @@
     },
     {
      "role": "button",
-     "name": "Give me a quick overview of Generative AI. Prompt"
-    },
-    {
-     "role": "button",
      "name": "What am I allowed to do here? Prompt"
     },
     {
@@ -632,15 +628,19 @@
     },
     {
      "role": "button",
-     "name": "Make me an awesome artifact with a 10-second countdown timer using HTML. It should include a start/s"
-    },
-    {
-     "role": "button",
      "name": "Tell me a joke about UC Santa Cruz. Prompt"
     },
     {
      "role": "button",
+     "name": "Make me an awesome artifact with a 10-second countdown timer using HTML. It should include a start/s"
+    },
+    {
+     "role": "button",
      "name": "How are my chats with you stored and used? Prompt"
+    },
+    {
+     "role": "button",
+     "name": "Give me a quick overview of Generative AI. Prompt"
     },
     {
      "role": "button",
@@ -703,7 +703,7 @@
     "name": "New Chat",
     "role": "link",
     "indicator": true,
-    "outline": "solid 2px oklch(0.623 0.214 259.815)",
+    "outline": "solid 2px oklab(0.622778 -0.0377666 -0.210214)",
     "inViewport": true,
     "size": "34x34"
    },
@@ -719,7 +719,7 @@
     "name": "Notifications",
     "role": "button",
     "indicator": true,
-    "outline": "solid 2px oklab(0.622208 -0.0375758 -0.209152)",
+    "outline": "solid 2px oklab(0.622192 -0.0375703 -0.209121)",
     "inViewport": true,
     "size": "30x30"
    },
@@ -727,7 +727,7 @@
     "name": "Close Sidebar",
     "role": "button",
     "indicator": true,
-    "outline": "solid 2px oklab(0.622208 -0.0375758 -0.209152)",
+    "outline": "solid 2px oklab(0.622808 -0.0377765 -0.210269)",
     "inViewport": true,
     "size": "30x30"
    },
@@ -736,7 +736,7 @@
     "role": "link",
     "id": "sidebar-new-chat-button",
     "indicator": true,
-    "outline": "solid 2px oklab(0.621565 -0.0375735 -0.209139)",
+    "outline": "solid 2px oklab(0.622654 -0.0377764 -0.210268)",
     "inViewport": true,
     "size": "236x32"
    },
@@ -787,7 +787,7 @@
     "name": "Open User Profile Menu BayLeaf Probe",
     "role": "button",
     "indicator": true,
-    "outline": "solid 2px oklab(0.621601 -0.0375802 -0.209176)",
+    "outline": "solid 2px oklab(0.621565 -0.0375735 -0.209139)",
     "inViewport": true,
     "size": "236x34"
    },
@@ -796,7 +796,7 @@
     "role": "separator",
     "id": "sidebar-resizer",
     "indicator": true,
-    "outline": "solid 2px oklab(0.621565 -0.0375735 -0.209139)",
+    "outline": "solid 2px oklab(0.62267 -0.0377795 -0.210286)",
     "inViewport": true,
     "size": "1x720"
    },
@@ -831,23 +831,15 @@
     "name": "Model controls",
     "role": "button",
     "indicator": true,
-    "outline": "solid 2px oklab(0.623475 -0.0375727 -0.209134)",
+    "outline": "solid 2px oklab(0.623472 -0.0375745 -0.209145)",
     "inViewport": true,
     "size": "16x30"
-   },
-   {
-    "name": "Give me a quick overview of Generative AI. Prompt",
-    "role": "button",
-    "indicator": true,
-    "outline": "solid 2px oklab(0.621723 -0.0376028 -0.209302)",
-    "inViewport": true,
-    "size": "632x48"
    },
    {
     "name": "What am I allowed to do here? Prompt",
     "role": "button",
     "indicator": true,
-    "outline": "solid 2px oklab(0.621565 -0.0375735 -0.209139)",
+    "outline": "solid 2px oklab(0.621547 -0.0375702 -0.209121)",
     "inViewport": true,
     "size": "632x48"
    },
@@ -855,15 +847,7 @@
     "name": "Which model are you? (Which LLM? Which inference provider?) Prompt",
     "role": "button",
     "indicator": true,
-    "outline": "solid 2px oklab(0.622725 -0.0377897 -0.210343)",
-    "inViewport": true,
-    "size": "632x48"
-   },
-   {
-    "name": "Make me an awesome artifact with a 10-second countdown timer using HTML. It shou",
-    "role": "button",
-    "indicator": true,
-    "outline": "solid 2px oklab(0.621565 -0.0375735 -0.209139)",
+    "outline": "solid 2px oklab(0.622662 -0.0377779 -0.210277)",
     "inViewport": true,
     "size": "632x48"
    },
@@ -876,10 +860,26 @@
     "size": "632x48"
    },
    {
+    "name": "Make me an awesome artifact with a 10-second countdown timer using HTML. It shou",
+    "role": "button",
+    "indicator": true,
+    "outline": "solid 2px oklab(0.621547 -0.0375702 -0.209121)",
+    "inViewport": true,
+    "size": "632x48"
+   },
+   {
     "name": "How are my chats with you stored and used? Prompt",
     "role": "button",
     "indicator": true,
-    "outline": "solid 2px oklab(0.621706 -0.0375996 -0.209285)",
+    "outline": "solid 2px oklab(0.621688 -0.0375965 -0.209267)",
+    "inViewport": true,
+    "size": "632x48"
+   },
+   {
+    "name": "Give me a quick overview of Generative AI. Prompt",
+    "role": "button",
+    "indicator": true,
+    "outline": "solid 2px oklab(0.621565 -0.0375735 -0.209139)",
     "inViewport": true,
     "size": "632x48"
    },
@@ -913,7 +913,7 @@
     "role": "button",
     "id": "temporary-chat-button",
     "indicator": true,
-    "outline": "solid 2px oklab(0.623109 -0.0377795 -0.210286)",
+    "outline": "solid 2px oklab(0.623111 -0.0377781 -0.210278)",
     "inViewport": true,
     "size": "24x24"
    }

@@ -1,6 +1,6 @@
 {
  "scene": "toolkits",
- "capturedAt": "2026-12-17T18:20:15.679Z",
+ "capturedAt": "2026-12-17T21:09:34.815Z",
  "surface": "https://chat.bayleaf.dev",
  "axe": "4.14.1",
  "chromium": "149.0.7827.55",
@@ -277,12 +277,21 @@
    ],
    "passes": 29
   },
-  "arrowDownMovesFocus": false
+  "arrowDown": {
+   "from": "body",
+   "to": "body",
+   "movedToAnotherItem": false
+  },
+  "searchFieldFocusStyle": {
+   "measured": true,
+   "ownOutline": "none 1px",
+   "anyComputedStyleDifference": true
+  }
  },
  "toggles": {
   "Web Context": {
    "at": {
-    "presses": 7,
+    "presses": 5,
     "name": "Web Context",
     "role": "menuitemcheckbox",
     "indicator": true,
@@ -300,7 +309,10 @@
      "checked": "true"
     }
    ],
-   "focusAfter": "Web Context"
+   "focusAfter": "Web Context",
+   "liveWindowMs": 951,
+   "liveEvents": 0,
+   "live": []
   },
   "Code Sandbox": {
    "at": {
@@ -322,7 +334,10 @@
      "checked": "true"
     }
    ],
-   "focusAfter": "Code Sandbox"
+   "focusAfter": "Code Sandbox",
+   "liveWindowMs": 960,
+   "liveEvents": 0,
+   "live": []
   },
   "Code Sandbox (second press, back off)": {
    "at": null,
@@ -335,9 +350,15 @@
      "checked": "false"
     }
    ],
-   "focusAfter": "Code Sandbox"
+   "focusAfter": "Code Sandbox",
+   "liveWindowMs": 951,
+   "liveEvents": 0,
+   "live": []
   }
  },
+ "toolkitsEnabledBeforeSend": [
+  "Web Context"
+ ],
  "afterClose": {
   "focus": "How can I help you today?",
   "composer": [
@@ -348,10 +369,10 @@
   ]
  },
  "stream": {
-  "seconds": 4.8,
+  "seconds": 9.6,
   "states": [
    {
-    "atMs": 39,
+    "atMs": 44,
     "focus": "chat-input",
     "composerButtons": [
      "More",
@@ -361,7 +382,7 @@
     ],
     "regions": [
      "div[role=null live=polite busy=null] chars=13",
-     "div[role=log live=polite busy=null] chars=200",
+     "div[role=log live=polite busy=null] chars=199",
      "div[role=null live=polite busy=null] chars=0",
      "div#svelte-announcer[role=null live=assertive busy=null] chars=0"
     ],
@@ -432,13 +453,12 @@
     "removals": 0,
     "inserted": 1,
     "busyChanges": 0,
-    "firstMs": 17977,
-    "lastMs": 17982,
+    "firstMs": 20664,
+    "lastMs": 20670,
     "samples": [
-     "Synthetic accessibility check. Use the web search tool exactly once to look up “",
      "Basic"
     ],
-    "spanMs": 5
+    "spanMs": 6
    },
    {
     "region": "2:div[role=- live=polite atomic=true relevant=-]",
@@ -449,121 +469,121 @@
     "removals": 0,
     "inserted": 0,
     "busyChanges": 0,
-    "firstMs": 17982,
-    "lastMs": 22777,
+    "firstMs": 20670,
+    "lastMs": 30256,
     "samples": [
      "Generating...",
      "Response complete"
     ],
-    "spanMs": 4795
+    "spanMs": 9586
    },
    {
     "region": "5:div[role=log live=polite atomic=false relevant=additions]",
-    "additions": 105,
-    "textAdditions": 89,
-    "addedChars": 1713,
-    "textChanges": 5,
-    "removals": 95,
+    "additions": 101,
+    "textAdditions": 84,
+    "addedChars": 1752,
+    "textChanges": 6,
+    "removals": 100,
     "inserted": 1,
     "busyChanges": 0,
-    "firstMs": 18378,
-    "lastMs": 22777,
+    "firstMs": 21298,
+    "lastMs": 30256,
     "samples": [
-     "Synthetic accessibility check. Use the web search tool exactly once to look up “",
-     "Reading skill Reading skill",
-     "Read skill",
-     "Read skill, search",
-     "UC Santa Cruz",
-     "mascot",
-     "is",
-     "Sammy"
+     "Thinking...",
+     "Exploring search",
+     "Explored",
+     "Exploring",
+     "UC Santa Cruz's official mascot is Sammy the Banana Slug, a",
+     "bright",
+     "yellow",
+     "shell-less"
     ],
-    "spanMs": 4399
+    "spanMs": 8958
    }
   ],
   "liveTimeline": [
-   "27ms r4 region-inserted  \"Synthetic accessibility check. Use the web search tool exactly once to look up “\"",
-   "32ms r4 addition 25 \"Basic\"",
-   "32ms r2 text 13 \"Generating...\"",
-   "428ms r5 region-inserted  \"Synthetic accessibility check. Use the web search tool exactly once to look up “\"",
-   "2211ms r5 addition 1 \"\"",
-   "2216ms r5 addition 32 \"Reading skill Reading skill\"",
-   "2288ms r5 text 10 \"Read skill\"",
-   "2288ms r5 addition 1 \"\"",
-   "2288ms r5 text 10 \"Read skill\"",
-   "3053ms r5 addition 23 \"Read skill, search\"",
-   "4028ms r5 addition 1 \"\"",
-   "4030ms r5 addition 14 \"UC Santa Cruz\"",
-   "4046ms r5 addition 7 \"mascot\"",
-   "4046ms r5 addition 3 \"is\"",
-   "4046ms r5 addition 6 \"Sammy\"",
-   "4046ms r5 text 7 \"Cruz's\"",
-   "4120ms r5 addition 4 \"the\"",
-   "4120ms r5 addition 7 \"Banana\"",
-   "4120ms r5 addition 6 \"Slug,\"",
-   "4120ms r5 addition 7 \"chosen\"",
-   "4120ms r5 addition 13 \"unofficially\"",
-   "4120ms r5 addition 3 \"by\"",
-   "4120ms r5 addition 9 \"students\"",
-   "4120ms r5 addition 3 \"in\"",
-   "4120ms r5 addition 4 \"the\"",
-   "4120ms r5 addition 11 \"university\"",
-   "4204ms r5 addition 6 \"early\"",
-   "4204ms r5 addition 6 \"years\"",
-   "4204ms r5 addition 4 \"for\"",
-   "4204ms r5 addition 4 \"its\"",
-   "4204ms r5 addition 9 \"low-key,\"",
-   "4204ms r5 addition 15 \"noncompetitive\"",
-   "4204ms r5 addition 7 \"spirit\"",
-   "4204ms r5 text 13 \"university's\"",
-   "4304ms r5 addition 8 \"briefly\"",
-   "4304ms r5 addition 10 \"displaced\"",
-   "4304ms r5 addition 3 \"by\"",
-   "4304ms r5 addition 4 \"the\"",
-   "4304ms r5 addition 5 \"\"Sea\"",
-   "4304ms r5 addition 7 \"Lions\"\"",
-   "4304ms r5 addition 3 \"in\"",
-   "4304ms r5 addition 6 \"1980,\"",
-   "4304ms r5 text 8 \"spirit,\"",
-   "4337ms r5 addition 4 \"and\"",
-   "4337ms r5 addition 5 \"then\"",
-   "4337ms r5 addition 5 \"made\"",
-   "4337ms r5 addition 9 \"official\"",
-   "4337ms r5 addition 6 \"after\"",
-   "4337ms r5 addition 3 \"an\"",
-   "4337ms r5 addition 13 \"overwhelming\"",
-   "4337ms r5 addition 8 \"student\"",
-   "4337ms r5 addition 11 \"referendum\"",
-   "4337ms r5 addition 3 \"in\"",
-   "4387ms r5 addition 6 \"1986.\"",
-   "4387ms r5 addition 4 \"The\"",
-   "4387ms r5 addition 7 \"bright\"",
-   "4395ms r5 addition 7 \"yellow\"",
-   "4395ms r5 addition 5 \"slug\"",
-   "4395ms r5 addition 2 \"—\"",
-   "4395ms r5 addition 7 \"native\"",
-   "4395ms r5 addition 3 \"to\"",
-   "4395ms r5 addition 4 \"the\"",
-   "4395ms r5 addition 9 \"campus's\"",
-   "4395ms r5 addition 8 \"redwood\"",
-   "4395ms r5 addition 8 \"forests\"",
-   "4470ms r5 addition 2 \"—\"",
-   "4470ms r5 addition 7 \"became\"",
-   "4470ms r5 addition 2 \"a\"",
-   "4470ms r5 addition 11 \"celebrated\"",
-   "4470ms r5 addition 6 \"icon,\"",
-   "4470ms r5 addition 8 \"earning\"",
-   "4470ms r5 addition 7 \"praise\"",
-   "4470ms r5 addition 5 \"like\"",
-   "4545ms r5 addition 7 \"ESPN's\"",
-   "4545ms r5 addition 6 \"\"best\"",
-   "4545ms r5 addition 9 \"nickname\"",
-   "4545ms r5 addition 3 \"in\"",
-   "4545ms r5 addition 8 \"college\"",
-   "4545ms r5 addition 12 \"basketball\"\"",
-   "4545ms r5 addition 4 \"and\""
+   "30ms r4 region-inserted  \"\"",
+   "36ms r4 addition 25 \"Basic\"",
+   "36ms r2 text 13 \"Generating...\"",
+   "664ms r5 region-inserted  \"\"",
+   "5185ms r5 addition 1 \"\"",
+   "5186ms r5 addition 14 \"Thinking...\"",
+   "6281ms r5 addition 21 \"Exploring search\"",
+   "7465ms r5 text 8 \"Explored\"",
+   "8640ms r5 text 9 \"Exploring\"",
+   "8747ms r5 text 8 \"Explored\"",
+   "8752ms r5 addition 1 \"\"",
+   "8755ms r5 addition 60 \"UC Santa Cruz's official mascot is Sammy the Banana Slug, a\"",
+   "8855ms r5 addition 7 \"bright\"",
+   "8855ms r5 addition 7 \"yellow\"",
+   "8855ms r5 addition 11 \"shell-less\"",
+   "8855ms r5 addition 8 \"mollusk\"",
+   "8855ms r5 addition 7 \"native\"",
+   "8855ms r5 addition 3 \"to\"",
+   "8855ms r5 addition 4 \"the\"",
+   "8855ms r5 addition 9 \"campus's\"",
+   "8855ms r5 addition 8 \"redwood\"",
+   "8855ms r5 addition 8 \"forests\"",
+   "8855ms r5 addition 2 \"—\"",
+   "8855ms r5 addition 9 \"students\"",
+   "8904ms r5 addition 8 \"adopted\"",
+   "8904ms r5 addition 3 \"it\"",
+   "8904ms r5 addition 13 \"unofficially\"",
+   "8904ms r5 addition 3 \"in\"",
+   "8904ms r5 addition 4 \"the\"",
+   "8904ms r5 addition 13 \"university's\"",
+   "8904ms r5 addition 6 \"early\"",
+   "8904ms r5 addition 6 \"years\"",
+   "8904ms r5 addition 3 \"as\"",
+   "8904ms r5 addition 2 \"a\"",
+   "8963ms r5 addition 10 \"laid-back\"",
+   "8963ms r5 addition 8 \"counter\"",
+   "8971ms r5 addition 3 \"to\"",
+   "8971ms r5 addition 7 \"fierce\"",
+   "8971ms r5 addition 9 \"athletic\"",
+   "8971ms r5 addition 8 \"culture\"",
+   "8971ms r5 text 17 \"counterstatement\"",
+   "9045ms r5 addition 6 \"After\"",
+   "9045ms r5 addition 2 \"a\"",
+   "9045ms r5 addition 6 \"brief\"",
+   "9045ms r5 addition 9 \"official\"",
+   "9045ms r5 text 9 \"culture.\"",
+   "9055ms r5 addition 11 \"flirtation\"",
+   "9055ms r5 addition 5 \"with\"",
+   "9055ms r5 addition 4 \"the\"",
+   "9055ms r5 addition 4 \"Sea\"",
+   "9129ms r5 addition 6 \"Lions\"",
+   "9130ms r5 addition 8 \"(chosen\"",
+   "9138ms r5 addition 3 \"by\"",
+   "9138ms r5 addition 8 \"student\"",
+   "9138ms r5 addition 8 \"players\"",
+   "9138ms r5 addition 3 \"in\"",
+   "9138ms r5 addition 5 \"1980\"",
+   "9138ms r5 addition 5 \"when\"",
+   "9138ms r5 addition 3 \"UC\"",
+   "9280ms r5 addition 7 \"joined\"",
+   "9280ms r5 addition 5 \"NCAA\"",
+   "9280ms r5 text 5 \"UCSC\"",
+   "9288ms r5 addition 9 \"Division\"",
+   "9288ms r5 addition 6 \"III),\"",
+   "9288ms r5 addition 2 \"a\"",
+   "9288ms r5 addition 5 \"1986\"",
+   "9288ms r5 addition 8 \"student\"",
+   "9288ms r5 addition 5 \"vote\"",
+   "9288ms r5 addition 9 \"restored\"",
+   "9288ms r5 addition 4 \"the\"",
+   "9288ms r5 addition 5 \"Slug\"",
+   "9288ms r5 addition 3 \"as\"",
+   "9288ms r5 addition 4 \"the\"",
+   "9288ms r5 addition 9 \"official\"",
+   "9288ms r5 addition 8 \"mascot,\"",
+   "9288ms r5 addition 4 \"and\"",
+   "9288ms r5 addition 6 \"Sammy\"",
+   "9288ms r5 addition 4 \"has\"",
+   "9288ms r5 addition 6 \"since\"",
+   "9288ms r5 addition 7 \"earned\""
   ],
-  "liveEventCount": 210
+  "liveEventCount": 212
  },
  "request": [
   {
@@ -635,8 +655,8 @@
     "count": 1,
     "nodes": [
      {
-      "target": "span[title=\"Explored view_skill, search\"]",
-      "html": "<span class=\"text-base-400 dark:text-base-500 \" title=\"Explored view_skill, search\">Read skill, search</span>",
+      "target": ".line-clamp-1.flex-1 > .dark\\:text-base-500.text-base-400",
+      "html": "<span class=\"text-base-400 dark:text-base-500\">search</span>",
       "detail": "Element has insufficient color contrast of 2.07 (foreground color: #b4b4b4, background color: #ffffff, font size: 10.9pt (14.5px), font weight: normal). Expected contrast ratio of 4.5:1"
      }
     ]
@@ -677,7 +697,7 @@
  },
  "toolCallDisclosure": {
   "accessibleName": "Toggle details",
-  "visibleText": "Read skill, search",
+  "visibleText": "Explored search",
   "expandedAfterEnter": true,
   "outline": [
    "log [live=polite]",
@@ -688,8 +708,9 @@
    "    listitem [level=1]",
    "      heading \"Basic\" [level=3]",
    "      button \"Toggle details\" [expanded=true]",
-   "      button \"Read skill\" [expanded=false]",
+   "      button \"Thought\" [expanded=false]",
    "      button \"View Result from search\" [expanded=false]",
+   "      button \"Thought for less than a second\" [expanded=false]",
    "      button \"Edit\"",
    "      button \"Copy\"",
    "      button \"Info\"",
@@ -713,7 +734,7 @@
    "role": "button",
    "id": "sidebar-open-button",
    "indicator": true,
-   "outline": "solid 2px oklab(0.622618 -0.0377698 -0.210232)",
+   "outline": "solid 2px oklab(0.621558 -0.0375722 -0.209132)",
    "inViewport": true,
    "size": "34x34"
   },
@@ -721,7 +742,7 @@
    "name": "New Chat",
    "role": "link",
    "indicator": true,
-   "outline": "solid 2px oklab(0.62157 -0.0375743 -0.209144)",
+   "outline": "solid 2px oklab(0.621564 -0.0375733 -0.209138)",
    "inViewport": true,
    "size": "32x32"
   },
@@ -729,7 +750,7 @@
    "name": "Search",
    "role": "button",
    "indicator": true,
-   "outline": "solid 2px oklab(0.622656 -0.0377768 -0.210271)",
+   "outline": "solid 2px oklab(0.621547 -0.0375702 -0.209121)",
    "inViewport": true,
    "size": "32x32"
   },
@@ -737,7 +758,7 @@
    "name": "User menu",
    "role": "button",
    "indicator": true,
-   "outline": "solid 2px oklab(0.621583 -0.0375769 -0.209158)",
+   "outline": "solid 2px oklab(0.621688 -0.0375965 -0.209267)",
    "inViewport": true,
    "size": "33x34"
   },
@@ -745,7 +766,7 @@
    "name": "Edit",
    "role": "button",
    "indicator": true,
-   "outline": "solid 2px oklab(0.622852 -0.0377912 -0.210351 / 0.999672)",
+   "outline": "solid 2px oklab(0.62236 -0.0376266 -0.209435 / 0.998586)",
    "inViewport": true,
    "size": "28x28"
   },
@@ -753,7 +774,7 @@
    "name": "Copy",
    "role": "button",
    "indicator": true,
-   "outline": "solid 2px oklab(0.62238 -0.0376333 -0.209472 / 0.99863)",
+   "outline": "solid 2px oklab(0.622872 -0.0377979 -0.210388 / 0.999716)",
    "inViewport": true,
    "size": "28x28"
   },
@@ -761,12 +782,20 @@
    "name": "Toggle details",
    "role": "button",
    "indicator": true,
-   "outline": "solid 2px oklab(0.62309 -0.0377901 -0.210345)",
+   "outline": "solid 2px oklab(0.62347 -0.0375755 -0.20915)",
    "inViewport": true,
    "size": "860x26"
   },
   {
-   "name": "Read skill",
+   "name": "Thought",
+   "role": "button",
+   "indicator": true,
+   "outline": "solid 2px oklab(0.623112 -0.0377779 -0.210277)",
+   "inViewport": true,
+   "size": "76x26"
+  },
+  {
+   "name": "View Result from search",
    "role": "button",
    "indicator": true,
    "outline": "solid 2px oklab(0.623474 -0.0375735 -0.209139)",
@@ -774,18 +803,18 @@
    "size": "860x26"
   },
   {
-   "name": "View Result from search",
+   "name": "Thought for less than a second",
    "role": "button",
    "indicator": true,
-   "outline": "solid 2px oklab(0.623112 -0.0377779 -0.210277)",
+   "outline": "solid 2px oklab(0.623114 -0.0377764 -0.210268)",
    "inViewport": true,
-   "size": "860x26"
+   "size": "226x26"
   },
   {
    "name": "Edit",
    "role": "button",
    "indicator": true,
-   "outline": "solid 2px oklab(0.622383 -0.0376344 -0.209478 / 0.998638)",
+   "outline": "solid 2px oklab(0.622352 -0.0376238 -0.209419 / 0.998567)",
    "inViewport": true,
    "size": "28x28"
   },
@@ -793,7 +822,7 @@
    "name": "Copy",
    "role": "button",
    "indicator": true,
-   "outline": "solid 2px oklab(0.622366 -0.0376287 -0.209446 / 0.9986)",
+   "outline": "solid 2px oklab(0.622354 -0.0376246 -0.209424 / 0.998573)",
    "inViewport": true,
    "size": "28x28"
   },
@@ -802,7 +831,7 @@
    "role": "button",
    "id": "info-<uuid>",
    "indicator": true,
-   "outline": "solid 2px oklab(0.622365 -0.0376281 -0.209443 / 0.998596)",
+   "outline": "solid 2px oklab(0.622366 -0.0376288 -0.209447 / 0.9986)",
    "inViewport": true,
    "size": "28x28"
   },
@@ -810,7 +839,7 @@
    "name": "Fork chat",
    "role": "button",
    "indicator": true,
-   "outline": "solid 2px oklab(0.622369 -0.0376297 -0.209452 / 0.998606)",
+   "outline": "solid 2px oklab(0.622393 -0.0376378 -0.209497 / 0.99866)",
    "inViewport": true,
    "size": "28x28"
   },
@@ -819,7 +848,7 @@
    "role": "button",
    "id": "continue-response-button",
    "indicator": true,
-   "outline": "solid 2px oklab(0.622363 -0.0376277 -0.209441 / 0.998593)",
+   "outline": "solid 2px oklab(0.622851 -0.037791 -0.21035 / 0.99967)",
    "inViewport": true,
    "size": "28x28"
   },
@@ -827,7 +856,7 @@
    "name": "Regenerate",
    "role": "button",
    "indicator": true,
-   "outline": "solid 2px oklab(0.622365 -0.0376282 -0.209443 / 0.998596)",
+   "outline": "solid 2px oklab(0.622369 -0.0376296 -0.209451 / 0.998605)",
    "inViewport": true,
    "size": "28x28"
   },
@@ -862,7 +891,7 @@
    "name": "Model controls",
    "role": "button",
    "indicator": true,
-   "outline": "solid 2px oklab(0.623466 -0.0375775 -0.209161)",
+   "outline": "solid 2px oklab(0.623474 -0.0375731 -0.209137)",
    "inViewport": true,
    "size": "16x30"
   },
@@ -904,7 +933,7 @@
    "name": "Status",
    "role": "button",
    "indicator": true,
-   "outline": "solid 2px oklab(0.623472 -0.0375746 -0.209145)",
+   "outline": "solid 2px oklab(0.623474 -0.0375735 -0.209139)",
    "inViewport": true,
    "size": "24x24"
   }
@@ -912,7 +941,7 @@
  "tab": {
   "cycleClosed": true,
   "stuck": [],
-  "stops": 25,
+  "stops": 26,
   "bodyStops": 0,
   "withoutIndicator": [
    "Send a Message"

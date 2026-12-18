@@ -28,23 +28,52 @@ takes about six minutes and sends about a dozen short prompts.
 - **Screenshots and videos** go to `out/<date>/`, which git ignores, named by
   the WCAG criterion they illustrate. Publishing any of them is a separate
   decision.
-- **Identity:** the dedicated non-admin probe account only. The session token
-  lives in memory and in the headless browser's localStorage, nowhere else.
-- **Cleanup contract:** the run refuses to start unless the account has no
-  chats; every chat is tagged at creation (`bayleaf-vpat-v1:...`) and deleted
-  by exact id after its scene, owner and tag checked first, absence confirmed.
-  Folders it creates are named `bayleaf-vpat-*` and removed the same way. A
-  nonzero exit means a scene failed or something was left behind: read the
-  `final_cleanup` line.
+- **Footprint, enforced in code.** `guards.mjs` holds the rules as pure
+  functions and `guards.test.mjs` (`npm test`) exercises every refusal.
+  `pass.mjs` applies them where requests leave the browser, so a request
+  outside the footprint is aborted and never reaches Chat:
+  - *Identity.* Sign-in is refused unless both the bootstrap file and the
+    signed-in account are `probe@bayleaf.dev`, role `user`. The session token
+    lives in memory and in the headless browser's localStorage for that origin.
+  - *Empty start.* Nothing is created, changed or cleaned unless the account
+    is first seen with no chats and no folders.
+  - *Chats.* Every chat is tagged before its creation request is sent
+    (`bayleaf-vpat-v1:...`). Writes to the chat API pass only for chats this
+    run created. Never more than three at once.
+  - *Folders.* One folder per run, under a name unique to the run. Writes pass
+    only for that folder's id, and its deletion only after its contents are
+    verified to be this run's chats.
+  - *Models and toolkits.* Each scene declares what it may send. A completion
+    with any other model or toolkit is refused, and Code Sandbox (`lathe`)
+    always is.
+  - *Keyboard actions* that delete or move reach their target by the chat's or
+    folder's own DOM id, check the dialog they opened, and stop on any surprise.
+- **Cleanup.** After every scene: recover any chat whose creation reply was
+  lost (by exact marker), delete this run's folder and chats by id with owner
+  and marker checked and absence confirmed, then classify whatever remains. A
+  production probe chat in flight is left alone and reported. Anything else
+  left over, or any step that could not be completed, halts the run: later
+  scenes are skipped and the exit status is nonzero. Browser contexts are
+  closed after every scene, and the browser closes even if cleanup throws.
+- **Watching the guards refuse, live.** Two scenes are not part of a pass and
+  run only when named:
+
+  ```sh
+  node pass.mjs guardCheck       # eight out-of-footprint requests and a send with Code Sandbox on: all aborted in the browser
+  node pass.mjs lostReplyCheck   # one chat is saved, its reply discarded; the sweep must find and delete it by marker
+  ```
+
 - **Shared account:** the production browser probe uses this account and
-  aborts its own cleanup above five chats. Keep any new scene to three chats
-  at once, and do not run two copies together.
+  aborts its own cleanup above five chats. Do not run two copies together.
 - **Not invoked:** Code Sandbox tools (only its toggle), CILogon beyond the
   first redirect, anything in Settings or admin.
 
 The `accessibilityMode` scene turns Open WebUI's per-user Accessibility Mode
 on for the synthetic account, repeats the checks that setting is known to
-change, and turns it back off. It creates no chat.
+change, and puts the settings back as they were, believing the restore only
+after reading it back. It refuses to run if the settings cannot be read, or if
+the setting has never been set on the account (the settings API keeps a key
+once written, so absence could not be restored). It creates no chat.
 
 ### Reproducing on stock Open WebUI (`stock/`)
 
@@ -55,12 +84,18 @@ stock/run.sh v0.14.1     # latest release tag
 stock/run.sh dev         # upstream requires both
 ```
 
-`run.sh` starts a disposable container (no volume, port 3101) pointed at
+`run.sh` starts a disposable container (no volume, published on
+`127.0.0.1:3101` only, under a name unique to the run, with an administrator
+password invented for the run) pointed at
 `mock_llm.py`, a scripted OpenAI-compatible endpoint that streams fixed text,
 a long answer, or two tool calls, then runs `repro.mjs` twice: with default
 settings and with Accessibility Mode on. Results go to
 `out/stock-<tag>[-accessibility-mode]/repro.json`. No BayLeaf credential,
-account or inference is involved. Needs Docker.
+account or inference is involved. `repro.mjs` refuses any origin that is not
+loopback, gives its token only to that origin, and exits nonzero if a check
+could not be carried out. Only the container it started is removed. Needs
+Docker Desktop (the container reaches the loopback-only mock through
+`host.docker.internal`).
 
 `lib.mjs` holds the instruments. They measure and never judge: conformance
 levels are assigned by a person in `../../politics/VPAT-chat.md`. The

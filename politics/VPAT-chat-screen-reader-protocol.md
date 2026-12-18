@@ -16,6 +16,26 @@ The operator does not use a screen reader and should not run this alone.
 withdrawn. Settings, file upload, voice input, artifacts and the admin views
 stay out of scope.
 
+## What happens to what you tell us
+
+Read this before agreeing to take part.
+
+- **Your notes and any recording stay private.** They go to the operator by
+  email and are kept in his own storage. They are never put in the BayLeaf
+  repository, which is public, in any folder.
+- **What is published** is a short summary the operator writes from them: the
+  date, the screen reader and browser as product names and versions, and for
+  each task whether it could be finished and what was announced. No name, no
+  speech-rate or other personal settings, no description of you, and no
+  verbatim quotation long enough to identify you. You can ask to see the
+  summary before it is published and to have anything removed.
+- **Credit and recordings are separate, explicit choices.** Your name appears
+  only if you ask for it in writing. A recording is published only if you
+  agree to that in writing, having seen it. Agreeing to one is not agreeing to
+  the other, and saying nothing means no to both.
+- You can stop at any point and withdraw your notes before the summary is
+  published.
+
 ## Before starting (5 minutes)
 
 1. Use your normal screen reader, browser and settings. Write down: screen
@@ -87,10 +107,10 @@ answer. Does the incoming answer interrupt you?
 
 Proxy finding to test: a polite status region receives "Generating..." and then
 "Response complete". The transcript is a polite `log` that announces additions
-only; during a seven-second stream the page added 126 separate text fragments
-to it, about twice the final text, because the renderer rebuilds parts of the
-answer as it grows. Whether a screen reader speaks all, some or none of those
-fragments is exactly what is unknown.
+only; during a four-second stream the page added 97 separate text fragments
+to it, mostly single words, and re-rendered parts of the answer as it grew (the
+table first appeared as raw markdown). Whether a screen reader speaks all, some
+or none of those fragments is exactly what is unknown.
 
 ### T4. Stop a long answer (3 min): 2.1.1, 2.2.2, 2.4.3
 
@@ -150,7 +170,7 @@ sentences.`
 Proxy finding to test: activating Tools drops focus to the page body; arrows do
 nothing there; Tab reaches the rows, which are `menuitemcheckbox` with a correct
 checked state. The tool-call line is a button named "Toggle details" whose
-visible text ("Read skill, search") is not in its name.
+visible text (for example "Explored search") is not in its name.
 
 ### T8. Temporary Chat (3 min): 4.1.2
 
@@ -159,8 +179,8 @@ Start a New Chat. Activate "Temporary Chat".
 - Is the change announced? Activate it again: can you tell on from off?
 - Is there any other cue that the chat will not be saved?
 
-Proxy finding to test: the button's name and state do not change and nothing is
-sent to a live region; the words "Temporary Chat" appear as plain text above
+Proxy finding to test: the button's name and state do not change and no live
+region changed in the second after it was pressed; the words "Temporary Chat" appear as plain text above
 the model name.
 
 ### T9. Folders and deleting (5 min): 2.1.1, 2.1.2, 3.3.4
@@ -176,7 +196,8 @@ chats from "Chat actions".
   default, announced before you confirm?
 - After each dialog closes, where is focus?
 
-Proxy finding to test: dialogs are named, modal and keep Tab inside; focus
+Proxy finding to test: dialogs are named, modal and keep Tab inside; in the
+folder dialog focus starts on the checkbox, in the chat dialog on Cancel; focus
 returns to "New Folder" after creation and to the message field after deletion.
 
 ## After the session (5 minutes)
@@ -186,9 +207,10 @@ returns to "New Folder" after creation and to the message field after deletion.
    for coursework without sighted help?** Yes, with workarounds, or no, and the
    single worst obstacle.
 3. Send the results sheet (and recording, if any) to
-   [amsmith@ucsc.edu](mailto:amsmith@ucsc.edu). Say whether your name may be
-   credited in the report, and whether the recording may be published or only
-   consulted. The default is neither.
+   [amsmith@ucsc.edu](mailto:amsmith@ucsc.edu), privately. If you want to be
+   credited by name, or are willing to have the recording published, say so in
+   that message; otherwise neither happens (see "What happens to what you tell
+   us").
 
 ## How results enter the report
 
@@ -199,8 +221,10 @@ returns to "New Folder" after creation and to the message field after deletion.
   A row moves to Supports only if the task passed here **and** the headless
   evidence agrees; a failure here downgrades the row even where automation
   passed.
-- Raw notes go in a dated file under `chat/evidence/`; recordings stay out of
-  the repository unless the participant agrees to publication.
+- Raw notes and recordings stay in the operator's private storage and are
+  never committed. What goes in a dated file under `chat/evidence/` is the
+  de-identified summary described above, after the participant has had the
+  chance to read it.
 - This protocol is itself untested. Fix any step that the session contradicts,
   in this file, before recording the results.
 
@@ -229,5 +253,5 @@ T9   |
 
 Usable for coursework without sighted help? (yes / with workarounds / no):
 Worst obstacle:
-May we credit you? May the recording be published?
+(Optional, only if you want either) Credit me by name as:            I agree to the recording being published: yes / no
 ```
