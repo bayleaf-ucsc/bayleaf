@@ -713,7 +713,9 @@ export class Room extends DurableObject {
     if (path === "/redact" && req.method === "POST") {
       if (!need("manage")) return fail(403, "scope", { need: "manage" });
       if (this.codec === "yjs") return fail(409, "redact_unavailable_for_codec");
-      const { seq } = envelope(await req.json().catch(() => null)) ?? {};
+      // An integer; a string of digits is still taken, as it always was (it used to match by SQLite's coercion).
+      const given = (envelope(await req.json().catch(() => null)) ?? {}).seq;
+      const seq = typeof given === "string" && /^\d{1,15}$/.test(given) ? Number(given) : given;
       if (!(cred = this.current(cred.id))) return this.stale();
       const row = Number.isInteger(seq) ? this.sql.exec("SELECT data FROM entries WHERE seq = ?", seq).toArray()[0] : null;
       if (!row) return fail(404, "no_such_entry");
@@ -912,7 +914,10 @@ export class Room extends DurableObject {
       return ws.send(JSON.stringify({ type: "error", idem: msg.idem, status: 403, error: "scope", need: scope }));
     }
     if (msg.type === "append") {
-      if (typeof msg.idem !== "string" || !msg.idem) return ws.send(JSON.stringify({ type: "error", status: 400, error: "idem_required" }));
+      // A nonempty string. A nonzero number is still taken, as it always was (the
+      // guide never said which); anything else could not be a key and used to throw.
+      if (!msg.idem || (typeof msg.idem !== "string" && !(typeof msg.idem === "number" && Number.isFinite(msg.idem))))
+        return ws.send(JSON.stringify({ type: "error", status: 400, error: "idem_required" }));
       const r = this.append(cred, msg.idem, msg.data);
       ws.send(JSON.stringify(r.error ? { type: "error", idem: msg.idem, status: r.status, error: r.error,
         ...(r.retry_after ? { retry_after: r.retry_after } : {}) } : { type: "ack", idem: msg.idem, seq: r.seq }));

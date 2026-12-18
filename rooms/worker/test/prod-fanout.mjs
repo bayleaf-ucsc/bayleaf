@@ -38,6 +38,7 @@ import https from "node:https";
 import * as Y from "yjs";
 import { BayLeafRoomProvider } from "../client/y-bayleaf.js";
 import { Pacer } from "./presence-pacer.mjs";
+import { analyze } from "./append-stalls.mjs";
 
 const LOCAL = process.env.ROOMS_LOCAL === "1";
 const BASE = process.env.ROOMS_BASE ?? (LOCAL ? "http://localhost:8791" : "https://bayleaf-rooms.dev");
@@ -57,6 +58,8 @@ let seedState = SEED ?? 0;
 const rnd = SEED === null ? Math.random : () => { let z = (seedState += 0x6D2B79F5); z = Math.imul(z ^ (z >>> 15), z | 1); z ^= z + Math.imul(z ^ (z >>> 7), z | 61); return ((z ^ (z >>> 14)) >>> 0) / 4294967296; };
 const loop = monitorEventLoopDelay({ resolution: 5 }); loop.enable();
 const lag = (phase) => { console.log(`  client event-loop lag during ${phase}: p50=${(loop.percentile(50) / 1e6).toFixed(1)} p99=${(loop.percentile(99) / 1e6).toFixed(1)} max=${(loop.max / 1e6).toFixed(1)} ms`); loop.reset(); };
+// Event-loop samples that ran late, with their times: the evidence the appends gate needs to call a stall this process's own.
+const lagAt = []; { let tick = Date.now(); setInterval(() => { const now = Date.now(), late = now - tick - 20; if (late > 20) lagAt.push([now, late]); tick = now; }, 20); }
 const TRACE = process.env.TRACE, attempts = [];      // [socket, number, resend 0|1, Date.now(), bufferedAmount]
 const PAUSE = process.env.PRES_RESEND !== "cadence";
 const GAP = Number(process.env.PRES_MS ?? 200);      // once refused, a socket's sends stay at least this far apart
@@ -163,28 +166,23 @@ try {
   if (PHASES.some((p) => ["ramp", "appends", "presence"].includes(p))) {
     id = await room();
     [w] = await creds(id, { role: "write", label: "fanout-w" });
-    // Appends carry the writer's send time (t) and come back stamped by the room (ts),
-    // so each delivery splits in two legs: writer to room (ts - t) and room to socket
-    // (received - ts). The clocks differ by a constant, removed by taking each leg's
-    // fastest sample as zero. `ts` is taken when the room accepts the append, before it
-    // writes the entry and broadcasts it, so the second leg includes that work: it is
-    // not a departure time. A witness process (WITNESS sockets, default 10 when appends
-    // run in a full room) listens from outside this process and writes one entry a
-    // second. A stall is called client side only on positive evidence from the witness;
-    // without it, or without a complete witness record, it is unplaced.
-    const entryLat = [], perSocket = new Map(), up = new Map(), sentAt = new Map(), probeSeen = [], downAll = [], downMax = new Map(), downSock = new Map();
+    // Appends carry the writer's send time (t) and come back stamped by the room (ts).
+    // Every delivery on every socket is kept, with the acks and their times, for the
+    // appends gate (append-stalls.mjs), which also takes the record of a witness process
+    // (WITNESS sockets, default 10 when appends run in a full room): a few listeners
+    // and a writer at 1/s outside this process, judged by the same gate.
+    const entryLat = [], perSocket = new Map(), obs = [], ackTimes = [], sentAt = new Map();
     const onEntry = (f, c) => {
       const d = f.entry?.data; if (f.type !== "entry" || !d?.t) return;
-      const now = Date.now(), ts = Date.parse(f.entry.ts);
-      if (d.w) { if (c === full?.[0]) probeSeen.push([d.t, ts - d.t]); return; }
-      entryLat.push(now - d.t); perSocket.set(c, (perSocket.get(c) ?? 0) + 1);
-      up.set(d.k, ts - d.t); sentAt.set(d.k, d.t); downAll.push(now - ts);
-      downMax.set(d.k, Math.max(downMax.get(d.k) ?? -Infinity, now - ts)); downSock.set(c, Math.max(downSock.get(c) ?? -Infinity, now - ts));
+      const now = Date.now();
+      obs.push([d.w ? 1 : 0, d.w ?? d.k, d.t, Date.parse(f.entry.ts), now, c.slot]);
+      if (!d.w) { entryLat.push(now - d.t); perSocket.set(c, (perSocket.get(c) ?? 0) + 1); }
     };
     const W = PHASES.includes("appends") ? Math.max(0, Math.min(Number(process.env.WITNESS ?? 10), FILL - 1)) : 0;
     let t = Date.now();
     // Every socket parses entries (they're the subject); presence sampling happens later by count only.
     full = await fill(id, w.secret, FILL - W, { onFrame: onEntry });
+    full.forEach((c, i) => (c.slot = i));
     let witness = null, witnessOut = "", witnessReady = 0;
     const witnessLine = (after) => { const lines = witnessOut.slice(after).split("\n").filter((l) => l.trim().startsWith("{")); try { return JSON.parse(lines[lines.length - 1]); } catch { return null; } };
     if (W) {
@@ -208,21 +206,24 @@ try {
     if (PHASES.includes("appends")) {
       // The witness writes one entry a second, so this writer takes the rest of the room's rate.
       const writer = full[0], acks = { ack: 0 }, SECONDS = 20, rate = RATE - (W ? 1 : 0), STALL = 1000;
-      writer.ws.addEventListener("message", (m) => { const f = JSON.parse(m.data); if (f.type === "ack") acks.ack++; });
+      writer.ws.addEventListener("message", (m) => { const f = JSON.parse(m.data); if (f.type === "ack") { acks.ack++; ackTimes.push([Number(f.idem.slice(1)), sentAt.get(f.idem), Date.now()]); } });
       const sent = rate * SECONDS; t = Date.now();
       witness?.stdin.write("go\n");
-      // SELFTEST_WITNESS=dead kills the witness as the appends start: its record must then count for nothing.
+      // SELFTEST_WITNESS=dead kills the witness as the appends start: the gate must then not pass.
       if (process.env.SELFTEST_WITNESS === "dead") witness?.kill();
       for (let k = 0; k < sent; k++) {
+        sentAt.set(`f${k}`, Date.now());
         writer.ws.send(JSON.stringify({ type: "append", idem: `f${k}`, data: { t: Date.now(), k } }));
-        // SELFTEST_STALL=ms freezes this process once, halfway: a stall known to be the client's, to check the placing below.
+        // SELFTEST_STALL=ms freezes this process once, halfway: a stall known to be the client's, to check the gate's one exemption.
         if (process.env.SELFTEST_STALL && k === sent >> 1) { const until = Date.now() + Number(process.env.SELFTEST_STALL); while (Date.now() < until); }
         await sleep(Math.max(0, t + ((k + 1) * 1000) / rate - Date.now()));
       }
-      // Drain: every socket here has every acked entry, or 30 s; then the witness is given a moment and asked for its record.
+      // The witness stops writing first, so nothing of its is in flight when its record is taken.
+      // Then the drain: every socket here has every acked entry, or 30 s; then the witness's record.
+      witness?.stdin.write("quiet\n");
       await until(() => acks.ack >= sent && full.every((c) => (perSocket.get(c) ?? 0) >= acks.ack), 30_000);
       let rec = null;
-      if (witness) { await sleep(1500); const from = witnessOut.length; witness.stdin.write("stop\n"); await until(() => witnessLine(from)?.seen, 8000); rec = witnessLine(from); }
+      if (witness) { await sleep(2000); const from = witnessOut.length; witness.stdin.write("stop\n"); await until(() => witnessLine(from)?.obs, 8000); rec = witnessLine(from); }
       const counts = full.filter((c) => c.ready).map((c) => perSocket.get(c) ?? 0);
       const errs = full.reduce((e, c) => { for (const [k, v] of Object.entries(c.errors)) e[k] = (e[k] ?? 0) + v; return e; }, {});
       const closedA = full.filter((c) => c.closed != null).length;
@@ -230,49 +231,9 @@ try {
       console.log(`  delivery, send to receive, this process ${summary(entryLat)}`);
       console.log(`  per socket: min ${Math.min(...counts)} max ${Math.max(...counts)} of ${acks.ack} acked; ${counts.filter((n) => n < acks.ack).length} sockets short; ${closedA} of ${full.length} sockets closed`);
       console.log(`  entry deliveries ${entryLat.length} (${Math.round(entryLat.length / SECONDS)}/s in total)`);
-      // The witness's record, checked before it is used: all its sockets ready and open, every
-      // acked entry on every one of them, and its own writer's entries acked and seen here.
-      const least = (xs) => xs.reduce((m, x) => (x < m ? x : m), Infinity);      // Math.min(...xs) overflows the stack at this size
-      const wMain = rec?.seen?.filter((r) => r[0] === 0) ?? [], wPer = Array.from({ length: W }, () => 0), wDown = new Map(), wCount = new Map();
-      const wDownMin = least(wMain.map((r) => r[4] - r[3]));
-      for (const r of wMain) { wPer[r[5]]++; wDown.set(r[1], Math.max(wDown.get(r[1]) ?? -Infinity, r[4] - r[3] - wDownMin)); wCount.set(r[1], (wCount.get(r[1]) ?? 0) + 1); }
-      const faults = [];
-      if (W) {
-        if (!rec) faults.push("its record was not collected");
-        else {
-          if (witnessReady !== W || rec.ready !== W) faults.push(`${rec.ready}/${W} of its sockets became ready`);
-          if (rec.closes.length) faults.push(`${rec.closes.length} of its sockets closed`);
-          if (wPer.some((n) => n < acks.ack)) faults.push(`${wPer.filter((n) => n < acks.ack).length} of its sockets are short of the ${acks.ack} acked entries (fewest ${Math.min(...wPer)})`);
-          if (!rec.probes || rec.acks < rec.probes || probeSeen.length < rec.probes) faults.push(`its writer sent ${rec.probes} entries, ${rec.acks} acked, ${probeSeen.length} seen here`);
-          if (rec.errors.length) faults.push(`its sockets got errors ${JSON.stringify([...new Set(rec.errors)])}`);
-        }
-        console.log(`  witness: ${rec ? `${rec.ready}/${W} sockets ready, ${rec.closes.length} closed, entries per socket min ${Math.min(...wPer)} max ${Math.max(...wPer)} of ${acks.ack}; its writer sent ${rec.probes}, ${rec.acks} acked, ${probeSeen.length} seen here` : "no record"}${faults.length ? `; INCOMPLETE: ${faults.join("; ")}` : "; complete"}`);
-      }
-      const usable = W > 0 && faults.length === 0;
-      // Each leg, as extra time over that leg's fastest sample.
-      const ups = [...up.values()], upMin = least(ups), downMin = least(downAll), probeMin = least(probeSeen.map((r) => r[1]));
-      console.log(`  writer to room, extra over the fastest: this process ${summary(ups.map((x) => x - upMin))}${probeSeen.length ? `; the witness's writer ${summary(probeSeen.map((r) => r[1] - probeMin))}` : ""}`);
-      console.log(`  room to socket, extra over the fastest (the room's own write and broadcast included): this process ${summary(downAll.map((x) => x - downMin))}${wMain.length ? `; the witness process ${summary(wMain.map((r) => r[4] - r[3] - wDownMin))}` : ""}`);
-      // Every stalled entry, by leg, with where the evidence puts it.
-      const stalls = [];
-      for (const [k, v] of up) if (v - upMin > STALL) {
-        // Positive evidence: an entry the witness's writer sent while this one was stuck, which reached the room on time.
-        const during = probeSeen.filter(([pt]) => pt >= sentAt.get(k) && pt <= sentAt.get(k) + (v - upMin));
-        stalls.push([k, "writer to room", v - upMin, !usable ? "unplaced (no complete witness)" : !during.length ? "unplaced (the witness's writer sent nothing during it)"
-          : during.every(([, d]) => d - probeMin <= STALL) ? "client side (the witness's writer reached the room on time during it)" : "both writers (network path or room; not placed between them)"]);
-      }
-      for (const [k, v] of downMax) if (v - downMin > STALL) stalls.push([k, "room to socket, this process", v - downMin, !usable ? "unplaced (no complete witness)"
-        : wCount.get(k) !== W ? "unplaced (the witness did not see this entry on all its sockets)" : wDown.get(k) <= STALL ? `client side (all ${W} witness sockets had it on time)` : "both processes (network path or room; not placed between them)"]);
-      for (const [k, v] of wDown) if (v > STALL && !((downMax.get(k) ?? -Infinity) - downMin > STALL)) stalls.push([k, "room to socket, witness only", v, "the witness process or its connection; this process had it on time"]);
-      const slowSocks = [...downSock.values()].filter((v) => v - downMin > STALL).length;
-      if (!stalls.length) console.log(`  stalls: none over ${STALL} ms in either leg (${up.size} entries on ${full.length} sockets here${usable ? ` and ${W} in the witness` : "; NO COMPLETE WITNESS, so this covers this process only"})`);
-      else {
-        const by = stalls.reduce((m, [, , , where]) => (m[where] = (m[where] ?? 0) + 1, m), {});
-        console.log(`  stalls: ${stalls.length} over ${STALL} ms (${slowSocks} sockets here affected); ${Object.entries(by).map(([where, n]) => `${n} ${where}`).join("; ")}`);
-        for (const [k, leg, ms, where] of stalls.sort((a, b) => b[2] - a[2]).slice(0, 12)) console.log(`    entry ${k}: ${leg}, ${Math.round(ms)} ms extra: ${where}`);
-        if (stalls.length > 12) console.log(`    and ${stalls.length - 12} more`);
-        console.log(`  stalls placed: ${stalls.every(([, , , where]) => where.startsWith("client side") || where.startsWith("the witness process")) ? "all client side" : "NOT all client side"}`);
-      }
+      // The gate: nothing over 1 s late on either leg or in any ack, either writer, both processes;
+      // a stall is excused only by that process's own event-loop lag during it.
+      for (const line of analyze({ STALL: 1000, W, acked: acks.ack, main: { sockets: full.length, closed: closedA, obs, acks: ackTimes, lag: lagAt }, witness: rec?.obs ? rec : null }).lines) console.log(`  ${line}`);
       lag("appends");
     }
     witness?.kill();

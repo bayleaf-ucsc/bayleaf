@@ -276,34 +276,59 @@ interval without drift. The contract suite against a running Worker passes all
 phases with the same cases on real sockets.
 
 **Malformed bodies and messages.** Found in review, reproduced against the
-deployed build (`6a6166b`) on local workerd, and fixed here. On a socket, `null`
-threw inside the room's message handler (an uncaught error in the log, no reply;
-the sender's socket stayed open, the other socket kept receiving presence,
-appends went on), and an array was silently ignored. Over HTTP, `POST /log`
-with a body of `5` or `"x"`, and `POST /tickets` or `POST /redact` with a body
-of `null`, each returned 500 from an uncaught error; the room answered normally
-afterwards. All are reachable by any link holder in the deployed Worker; what
-they do there was not tested. Now a message must be an object with a string
-`type` (else 400 `json`), an append's `idem` a nonempty string (else 400
-`idem_required`), and a non-object HTTP body is treated as missing: `/log` 400
-`data_required`, `/tickets` a default ticket, `/redact` 404 `no_such_entry`,
-as is a `seq` that is not an integer. Contract checks cover each.
+deployed build (`6a6166b`) on local workerd, and fixed here. Who can reach each
+differs:
 
-**The appends witness.** `prod-fanout.mjs appends` splits each delivery at the
-room's own timestamp into writer-to-room and room-to-socket, and runs a second
-process (10 listeners and a writer at 1/s, given its tickets on stdin) to place
-a stall. The room stamps an entry when it accepts it, before it writes and
-broadcasts, so the second leg includes that work and is not a departure time.
-The witness's record is used only if complete (all its sockets ready and open,
-every acked entry on every one, its own entries acked and seen), and a stall is
-called client side only on positive evidence: every witness socket had that
-entry on time, or the witness's writer reached the room on time while this
-writer was stuck. Anything else is "unplaced" or "both", and "both" means two
-processes on one machine, which does not separate the network path from the
-room. Checked locally: with no stall, "none ... and 10 in the witness"; with the
-main process frozen for 2.5 s on purpose, "entry 490: room to socket, this
-process, 2503 ms extra: client side (all 10 witness sockets had it on time)";
-the same freeze with the witness killed, "unplaced (no complete witness)" and
-"NOT all client side"; and with no stall and no witness the line says it
-"covers this process only". One deliberate client stall placed correctly does
-not show the converse, and a writer at 1/s can miss a short writer stall.
+- *On a socket (any link holder, since every credential may open one):* the
+  message `null` threw inside the room's message handler: an uncaught error in
+  the log and no reply, with the sender's socket still open, the other socket
+  still receiving presence, and appends going on. An array, and an object
+  without a string `type`, were silently ignored.
+- *`POST /log` (a key with the `append` scope):* a body of `5` or `"x"`
+  returned 500; `null` and `[1]` already returned 400.
+- *`POST /tickets` (any key):* a body of `null` returned 500; `5` and `[]`
+  already minted a ticket.
+- *`POST /redact` (a key with the `manage` scope, JSON rooms):* a body of
+  `null` returned 500; `5`, `[]` and a `seq` that was an object already
+  returned 404.
+
+In each case the room answered normally afterwards. What these do in production
+was not tested. Now a socket message must be an object with a string `type`
+(else 400 `json`), and a non-object HTTP body is treated as missing: `/log` 400
+`data_required`, `/tickets` a default ticket, `/redact` 404 `no_such_entry`.
+
+Two inputs the guide never ruled out keep working, so no hand-written app
+breaks on this deploy. A socket append's `idem` was only ever shown as a UUID
+string and never said to be one; a nonzero number was accepted before and still
+is (it still dedupes), while an object, array, boolean, empty string, null or
+zero is 400 `idem_required` instead of reaching a query. A `seq` given as a
+string of digits matched by SQLite's coercion before and still redacts; other
+non-integers are 404. The guide and the reference now state the types: `idem` a
+string, `seq` an integer. Contract checks cover each case.
+
+**The appends gate.** `prod-fanout.mjs appends` keeps every delivery on every
+socket, with the acks, and judges them in `test/append-stalls.mjs`: nothing may
+reach the room, reach a socket or be acknowledged more than 1,000 ms late, for
+the main writer's entries and for those of a second process (10 listeners and a
+writer at 1/s, given its tickets on stdin), on the sockets of both. Each leg is
+measured as extra time over the fastest sample; the room stamps an entry when it
+accepts it, before it writes and broadcasts, so "room to socket" includes that
+work and is not a departure time. The record must be complete by distinct entry
+ids on every socket, and the second process stops writing before the drain.
+Every stall is listed by writer, entry and leg. One thing excuses a stall: the
+stalled process's own event loop was held up during it for at least as long,
+from that process's own samples. What the other process saw is printed as
+information only, because an entry on time elsewhere shows the delay was not
+common to every recipient, not where it happened.
+
+The gate was checked on synthetic records (`test/append-stalls-test.mjs`, 15
+cases, in `npm test`), among them the three from review: a complete witness
+whose writer's entry reached the room 2,100 ms late ("NOT PASSED, 2 stalls
+unplaced": the entry and its ack); a duplicate standing in for a missing entry
+on one witness socket ("NOT PASSED, the record is incomplete"); an incomplete
+witness with a delay only it saw (not passed, the stall listed as unplaced).
+And on local workerd with real sockets: no stall, "PASSED, no stall"; the main
+process frozen 2.5 s on purpose, four stalls each "client side (the event loop
+of this process was held up 2500 ms during it)" and "PASSED, every stall shown
+to be this client's"; the same freeze with the witness killed, and no stall
+with the witness killed or absent, "NOT PASSED, the record is incomplete".

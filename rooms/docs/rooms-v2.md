@@ -99,7 +99,7 @@ All requests: `Authorization: Bearer rk_...`.
   complete `wss://` URL with a single-use 60-second ticket. Never put `rk_` in a
   URL. `presence` is optional and `"batch"` is its only value (see below); another
   value is 400 `presence_option`.
-- `POST /{room}/redact` `{"seq": n}` (manage) → the entry keeps `seq`, `ts`, `cred`;
+- `POST /{room}/redact` `{"seq": n}` (manage; `n` is an integer) → the entry keeps `seq`, `ts`, `cred`;
   `data` becomes `null` with `redacted: true`. Readers see the tombstone.
   Only for self-contained entries: if your entries depend on each other (CRDT
   updates), redacting one corrupts the state for everyone. Use a yjs room for
@@ -108,7 +108,10 @@ All requests: `Authorization: Bearer rk_...`.
 ### Live WebSocket
 
 The server replays every entry after `after`, then sends `ready`, then streams.
-Every accepted append, including your own, arrives as an `entry` frame.
+Every accepted append, including your own, arrives as an `entry` frame. A
+message is a JSON object with a string `type` (anything else gets `error` 400
+`json`); an append's `idem` is a nonempty string, a UUID for instance (a nonzero
+number is still accepted, for apps written before this was stated).
 
 ```js
 const { url } = await (await fetch(`${BASE}/${room}/tickets`, { method: "POST",

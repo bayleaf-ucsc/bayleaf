@@ -310,7 +310,7 @@ All requests send Authorization: Bearer rk_.... Base: https://bayleaf-rooms.dev.
 - GET /{room}/export returns JSON lines of every retained entry.
 - POST /{room}/tickets {"after": <seq>, "presence": "batch"} returns {url}: a
   complete wss:// URL with a single-use 60-second ticket. Never put rk_ in a URL.
-- POST /{room}/redact {"seq": n} (manage; JSON rooms only): data becomes null with
+- POST /{room}/redact {"seq": n} (n an integer; manage; JSON rooms only): data becomes null with
   redacted: true; seq, ts and cred stay. Only for self-contained entries.
 - JSON logs are never compacted; they grow until the room size cap. For co-editing,
   use a yjs room, which compacts automatically.
@@ -318,7 +318,10 @@ All requests send Authorization: Bearer rk_.... Base: https://bayleaf-rooms.dev.
 ### Live WebSocket
 
 The server replays every entry after \`after\`, sends ready, then streams. Every
-accepted append, including your own, arrives as an entry frame.
+accepted append, including your own, arrives as an entry frame. A message
+is a JSON object with a string type (anything else gets error 400 json); an
+append's idem is a nonempty string such as a UUID (a nonzero number is still
+accepted, for apps written before this was stated).
 
 \`\`\`js
 const BASE = "https://bayleaf-rooms.dev", auth = { Authorization: "Bearer " + key };

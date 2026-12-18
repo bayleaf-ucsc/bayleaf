@@ -244,38 +244,35 @@ Run 4, appends with the witness, the deck on batches, co-editing, a quiet room:
 
 - [ ] Gate, workload: `ramp: 190/190 sockets ready in this process, 10/10 in a
       witness process`; `appends: 980 over 20 s (49/s from this process, 1/s
-      from the witness)`; `witness: ... complete`. An `INCOMPLETE` witness
-      voids the appends part; repeat it once.
+      from the witness)`; the `witness:` line ends `complete: every socket of
+      both processes has all 980 + ` the witness writer's entries.
 - [ ] Gate, asks (passing workloads): `980 acked`; `0 sockets short; 0 of 190
-      sockets closed`; the witness line shows `entries per socket min 980`; the
-      deck reads "projector holds every phone's last tap of this phase: yes" in
-      both phases with `150/150 phones` and the burst `by 150 of 150 phones`;
-      co-editing `converged: true`.
-- [ ] Gate, tolerance, appends stalls, settled by exactly one of these
-      dispositions (the lead agent's decision under Adam's delegation,
-      2026-12-17). One second is the threshold because the stalls in question
-      were 3 to 30 s and the p99 on 2026-11-12 was 138 ms (that day's maximum
-      was not recorded, so it is a choice, not a fact about November):
-  - **None.** The line reads `stalls: none over 1000 ms in either leg (... and
-    10 in the witness)`. Passes.
-  - **Client side, shown.** Stalls are listed and the last line reads `stalls
-    placed: all client side`. A stall counts as client side only on positive
-    evidence: every witness socket had that entry on time, or the witness's
-    writer reached the room on time while this writer was stuck. Passes.
-  - **Unplaced, or "both processes" / "both writers".** This rerun cannot
-    close the issue on its own. "Both" means two processes on one machine saw
-    it, which leaves the machine's network path and the room, and does not
-    place it in the room. Repeat the appends against isolated deployments of
-    the build before batching and the deployed build, as in
-    `evidence/presence-settling.md`, with the witness, interleaved. Then:
-    stalls confirmed in the room on both builds are a separate defect with its
-    own issue and do not hold #165; stalls only on the new build hold it;
-    stalls still unresolved hold it; stalls on both builds that remain an
-    ambiguous network-or-room signal are recorded as such, get their own issue
-    as unexplained, and do not by themselves show a regression, so they do not
-    hold #165 provided the two builds do not differ.
-- [ ] Record: the append delivery percentiles, both legs, and the `quiet`
-      figures (the day's baseline from this client).
+      sockets closed`; the deck reads "projector holds every phone's last tap
+      of this phase: yes" in both phases with `150/150 phones` and the burst
+      `by 150 of 150 phones`; co-editing `converged: true`.
+- [ ] Gate, tolerance, appends: the line `appends gate: PASSED`. The harness
+      prints it only when the record is complete and no entry reached the room,
+      reached a socket, or was acknowledged more than 1,000 ms late, for the
+      main writer's entries and the witness writer's alike, on the sockets of
+      both processes; or when every such stall is one the stalled process's
+      own event loop accounts for (its lag during the stall at least the
+      stall's size, printed beside it). What the other process saw is printed
+      as information and decides nothing: an entry on time elsewhere shows the
+      delay was not common to all recipients, not where it happened. One second
+      is the threshold because the stalls in question were 3 to 30 s and the
+      p99 on 2026-11-12 was 138 ms (that day's maximum was not recorded, so the
+      threshold is a choice, not a fact about November).
+- [ ] If the line reads `appends gate: NOT PASSED`, run 4 does not pass. An
+      incomplete record is repeated once. Unplaced stalls go to the isolated
+      comparison: the appends, with the witness, interleaved against isolated
+      deployments of the build before batching and the deployed build, as in
+      `evidence/presence-settling.md`. The operator's rule for what that
+      comparison shows (the lead agent's decision under Adam's delegation,
+      2026-12-17): demonstrated client stalls pass; confirmed room-side stalls
+      on both builds get a separate issue and do not block; new-only or
+      unresolved stalls block.
+- [ ] Record: the append delivery percentiles, both legs, the acks, every
+      stall line, and the `quiet` figures (the day's baseline from this client).
 
 Run 5, the legacy deck, seeded so the taps are the ones checked locally:
 

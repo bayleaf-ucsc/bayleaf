@@ -199,9 +199,13 @@ refused), so a rate that does not divide 1,000 runs a hair off (6/s is one per
 batches 200 × 10 = 2,000, which together are the frame budget; legacy presence
 only adds its one change per tick on top (at most 2,000 more, in a room where
 legacy sockets replace batch ones). The bucket lets one burst of 6,000 frames
-through on top of the rate, so the worst second is 18,000 frames of budgeted
-traffic (entries, batches, legacy presence). Error replies, acks and `ready`
-replays are outside the budget and come on top. Inbound, 200 × 5 = 1,000 presence messages/s,
+through on top of the rate, so 18,000 frames in a second is the frame bucket's
+nominal allowance for budgeted traffic (entries, batches, legacy presence). It
+is not an enforced ceiling. Entries are never held back: a broadcast spends the
+budget after it has sent and the budget stops at zero, so entries alone can
+exceed it (the append bucket allows 50 at once and 49 more in the next 980 ms,
+19,800 entry frames to 200 listeners), and only legacy presence waits. Error
+replies, acks and `ready` replays are outside the budget and come on top. Inbound, 200 × 5 = 1,000 presence messages/s,
 which production was sent for ten seconds on 2026-12-17 without shedding; the
 reruns in `QUALIFICATION.md` are the acceptance tests, and `MAX_PRESENCE_PER_SECOND`,
 `PRESENCE_TICK_MS`, `PRESENCE_TICK_BYTES` and `FANOUT_TICK_FRAMES` are env vars
