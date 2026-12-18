@@ -713,11 +713,12 @@ export class Room extends DurableObject {
     if (path === "/redact" && req.method === "POST") {
       if (!need("manage")) return fail(403, "scope", { need: "manage" });
       if (this.codec === "yjs") return fail(409, "redact_unavailable_for_codec");
-      // An integer, or (as before) a string of plain digits, leading zeros allowed. Other
-      // strings SQLite used to coerce ("1.0", "1e0") are refused on purpose. The reply
-      // echoes `seq` as it was sent.
+      // An integer, or (as before) a string of plain digits, any number of leading zeros.
+      // No length cap: the deployed build matched and echoed such a string at any length,
+      // and the cost is linear in a body the caller already sent. Other strings SQLite
+      // used to coerce ("1.0", "1e0") are refused on purpose. The reply echoes `seq` as sent.
       const given = (envelope(await req.json().catch(() => null)) ?? {}).seq;
-      const seq = typeof given === "string" && /^\d{1,32}$/.test(given) ? Number(given) : given;
+      const seq = typeof given === "string" && /^\d+$/.test(given) ? Number(given) : given;
       if (!(cred = this.current(cred.id))) return this.stale();
       const row = Number.isSafeInteger(seq) ? this.sql.exec("SELECT data FROM entries WHERE seq = ?", seq).toArray()[0] : null;
       if (!row) return fail(404, "no_such_entry");

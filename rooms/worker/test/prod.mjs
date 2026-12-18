@@ -19,14 +19,20 @@ const check = (ok, msg) => { console.log(`${ok ? "ok  " : "FAIL"} ${msg}`); if (
 async function until(pred, ms = 10_000) { const t = Date.now(); while (Date.now() - t < ms) { if (await pred()) return true; await sleep(50); } return false; }
 const acct = (name) => `acct-${name}-${Math.random().toString(36).slice(2, 12)}`;   // OWNER shape: 16-128 [A-Za-z0-9-]
 
-const owner = (who, path, method = "GET", body) => fetch(`${BASE}/owner${path}`, {
-  method, headers: { Authorization: `Bearer ${TOKEN}`, "X-Dev-Owner": who, "Content-Type": "application/json" },
-  body: body && JSON.stringify(body) }).then(async (r) => {
-    const text = await r.text();
-    try { return { status: r.status, body: JSON.parse(text) }; }
-    // The owner shim always answers JSON; anything else is wrangler dev's own page. Name it.
-    catch { console.log(`NONJSON ${method} ${path} -> ${r.status} ${JSON.stringify(text.slice(0, 800))}`); return { status: r.status, body: null }; }
-  });
+// The owner shim always answers JSON. Anything else comes from wrangler dev itself and is
+// named. One such answer is retried once: miniflare's entry worker returning 500 "Network
+// connection lost" (its own text, from entry.worker.js), which it does now and then on the
+// request after one whose body the Worker did not read. Nothing of ours produces it.
+async function owner(who, path, method = "GET", body, again = true) {
+  const r = await fetch(`${BASE}/owner${path}`, { method, headers: { Authorization: `Bearer ${TOKEN}`, "X-Dev-Owner": who, "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
+  const text = await r.text();
+  try { return { status: r.status, body: JSON.parse(text) }; }
+  catch {
+    console.log(`NONJSON ${method} ${path} -> ${r.status} ${JSON.stringify(text.slice(0, 300))}${again && r.status === 500 && text.startsWith("Error: Network connection lost") ? " (wrangler dev's proxy; retrying once)" : ""}`);
+    if (again && r.status === 500 && text.startsWith("Error: Network connection lost")) { await sleep(300); return owner(who, path, method, body, false); }
+    return { status: r.status, body: null };
+  }
+}
 const part = (room, key, path = "", method = "GET", body, headers = {}) => fetch(`${BASE}/${room}${path}`, {
   method, headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...headers },
   body: body && JSON.stringify(body) });
@@ -394,6 +400,10 @@ if (phase === "main") {
     const asNumber = await redact(JSON.stringify({ seq: seven })), asDigits = await redact(JSON.stringify({ seq: String(seven) })), padded = await redact(JSON.stringify({ seq: String(seven).padStart(16, "0") }));
     check(asNumber.status === 200 && asNumber.body.seq === seven && asDigits.status === 200 && asDigits.body.seq === String(seven) && padded.status === 200 && padded.body.seq === String(seven).padStart(16, "0"),
       "a seq given as an integer, as digits or as zero-padded digits redacts, and the reply echoes it as sent");
+    const long33 = String(seven).padStart(33, "0"), long5k = String(seven).padStart(5000, "0"), r33 = await redact(JSON.stringify({ seq: long33 })), r5k = await redact(JSON.stringify({ seq: long5k }));
+    check(r33.status === 200 && r33.body.seq === long33 && r5k.status === 200 && r5k.body.seq === long5k, "a seq padded to 33 digits, and to 5,000, still redacts and is echoed exactly (no length cap, as before)");
+    const huge = await redact(JSON.stringify({ seq: "9".repeat(40) }));
+    check(huge.status === 404, "a digit string too large to be an entry number is 404, not an error");
     check(b1.ws.readyState === 1 && (await part(b.id, b.key)).status === 200, "the room still answers after all of that");
     // A new socket starts with a full bucket (a partly empty one never refills at exactly 5/s).
     const fresh = await sock(b.id, b.key, "batch");

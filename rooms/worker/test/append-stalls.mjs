@@ -25,11 +25,17 @@
 //   { STALL, W, span,                span: ms over which the main writer sent
 //     main:    { sockets, closed, sent, acks, obs, lag },
 //     witness: null | { sockets, ready, closes, errors, sent, acks, obs, lag } }
-//   sent: [[id, at], ...]            acks: [[id, sentAt, ackedAt], ...]   (that process's writer)
+//   sent: [[id, at], ...]            acks: [[id, ackedAt], ...]   (that process's writer; the
+//                                    round trip is ackedAt less that id's own sent time)
 //   obs:  [[writer 0 main | 1 witness, id, t, ts, received, socket], ...]
 //   lag:  [[at, lateMs], ...]        event-loop samples that ran late: blocked from at - lateMs to at
-// Output: { verdict, lines, stalls, faults }
-//   verdict: "passed" | "stalled" | "identity" | "harness"   (harness: no usable witness record)
+// Output: { verdict, lines, stalls, faults, repeatable }
+//   verdict: "passed" | "identity" | "stalled" | "harness"
+// Precedence. An identity failure that the record establishes, or any stall, is the
+// verdict whatever else is wrong: neither can be repeated away. "harness" (no witness
+// record) is the verdict, and `repeatable` is true, only when that is the sole failure.
+// With no witness record the witness writer's acks are unknown, not empty: its entries
+// seen here are not judged for identity, and are still judged for time.
 const least = (xs) => xs.reduce((m, x) => (x < m ? x : m), Infinity);
 const pct = (xs, p) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : NaN; };
 const summary = (xs) => `n=${xs.length} p50=${Math.round(pct(xs, 0.5))} p95=${Math.round(pct(xs, 0.95))} p99=${Math.round(pct(xs, 0.99))} max=${Math.round(pct(xs, 1))} ms`;
@@ -42,15 +48,17 @@ export function analyze({ STALL = 1000, W, span, main, witness }) {
   else if (!witness) harness.push("the witness's record was not collected");
 
   // --- identity: one finite, timed ack per sent id, for each writer
-  const acked = [new Set(), new Set()];
+  const acked = [new Set(), new Set()], trips = [[], []];      // trips: [id, sentAt, ackedAt] of acks that count
   for (const wr of [0, 1]) {
     const p = procs[wr]; if (!p) continue;
     const sent = new Map(p.sent), seen = new Map();
     if (sent.size !== p.sent.length) faults.push(`${NAME[wr]}: ${p.sent.length - sent.size} ids were sent twice`);
-    for (const [id, sentAt, ackedAt] of p.acks) {
+    if ([...sent.values()].some((at) => !fin(at))) faults.push(`${NAME[wr]}: a send has no valid time`);
+    for (const [id, ackedAt] of p.acks) {
       if (!sent.has(id)) { faults.push(`${NAME[wr]}: an ack for id ${id}, which it did not send`); continue; }
+      const sentAt = sent.get(id);                       // the round trip is measured from the send itself, never from a time the ack carries
       if (!fin(sentAt) || !fin(ackedAt) || ackedAt < sentAt) { faults.push(`${NAME[wr]}: the ack for id ${id} has no valid time`); continue; }
-      seen.set(id, (seen.get(id) ?? 0) + 1);
+      seen.set(id, (seen.get(id) ?? 0) + 1); trips[wr].push([id, sentAt, ackedAt]);
     }
     const twice = [...seen].filter(([, n]) => n > 1).length, none = [...sent.keys()].filter((id) => !seen.has(id)).length;
     if (twice) faults.push(`${NAME[wr]}: ${twice} ids were acked more than once`);
@@ -68,6 +76,7 @@ export function analyze({ STALL = 1000, W, span, main, witness }) {
   for (const proc of [0, 1]) {
     const p = procs[proc]; if (!p) continue;
     for (const wr of [0, 1]) {
+      if (!procs[wr]) continue;                     // no record of that writer: its acked set is unknown, so nothing to compare against
       let missing = 0, extra = 0, twice = 0, bad = 0;
       for (let s = 0; s < p.sockets; s++) {
         const got = perSock[proc].get(s)?.[wr] ?? new Map(); let b = false;
@@ -86,7 +95,8 @@ export function analyze({ STALL = 1000, W, span, main, witness }) {
     if (witness.errors.length) faults.push(`witness sockets got errors ${JSON.stringify([...new Set(witness.errors)])}`);
     // The claimed cadence, from its own send times: about one a second for as long as the main writer sent.
     const at = witness.sent.map(([, a]) => a).sort((a, b) => a - b), gaps = at.slice(1).map((a, i) => a - at[i]), want = Math.floor(span / 1000) - 1;
-    if (at.length < want || gaps.some((g) => !(g >= 500 && g <= 1500))) faults.push(`the witness's writer did not keep 1/s: ${at.length} sends over ${Math.round(span / 1000)} s${gaps.length ? `, gaps ${Math.round(Math.min(...gaps))} to ${Math.round(Math.max(...gaps))} ms` : ""}`);
+    const covered = at.length ? at[at.length - 1] - at[0] : 0;          // from its first send to its last, against how long the main writer sent
+    if (at.length < want || covered < span - 2500 || gaps.some((g) => !(g >= 500 && g <= 1500))) faults.push(`the witness's writer did not keep 1/s for the ${Math.round(span / 1000)} s the main writer sent: ${at.length} sends spanning ${Math.round(covered / 1000)} s${gaps.length ? `, gaps ${Math.round(Math.min(...gaps))} to ${Math.round(Math.max(...gaps))} ms` : ""}`);
   }
   lines.push(`identity: main writer sent ${main.sent.length}, ${acked[0].size} acked once each${witness ? `; witness writer sent ${witness.sent.length}, ${acked[1].size} acked once each; ${witness.ready}/${W} witness sockets ready, ${witness.closes.length} closed` : ""}; ${harness.length || faults.length ? `NOT MET: ${[...harness, ...faults].join("; ")}` : `met: every socket of both processes holds exactly those ${acked[0].size} + ${acked[1].size} entries, each once`}`);
 
@@ -98,14 +108,14 @@ export function analyze({ STALL = 1000, W, span, main, witness }) {
   const downMin = [0, 1].map((proc) => least(good.filter((o) => o[6] === proc).map((o) => o[4] - o[3])));
   for (const wr of [0, 1]) { const xs = [...upOf.values()].filter((u) => u[0] === wr).map((u) => u[3] - upMin[wr]); if (xs.length) lines.push(`writer to room, extra over the fastest, ${NAME[wr]}: ${summary(xs)}`); }
   for (const proc of [0, 1]) { const xs = good.filter((o) => o[6] === proc).map((o) => o[4] - o[3] - downMin[proc]); if (xs.length) lines.push(`room to socket, extra over the fastest (the room's write and broadcast included), ${PROC[proc]}: ${summary(xs)}`); }
-  for (const proc of [0, 1]) { const xs = (procs[proc]?.acks ?? []).filter((a) => fin(a[1]) && fin(a[2])).map((a) => a[2] - a[1]); if (xs.length) lines.push(`ack round trip, ${NAME[proc]}: ${summary(xs)}`); }
+  for (const proc of [0, 1]) { const xs = trips[proc].map((a) => a[2] - a[1]); if (xs.length) lines.push(`ack round trip, ${NAME[proc]}: ${summary(xs)}`); }
 
   const stalls = [];
   for (const [wr, id, t, up] of upOf.values()) if (up - upMin[wr] > STALL) stalls.push({ writer: wr, id, leg: "writer to room", ms: up - upMin[wr], proc: wr, from: t, to: t + (up - upMin[wr]) });
   const down = new Map();                         // "writer id process" -> { ms, n, to }
   for (const [wr, id, , ts, recv, , proc] of good) { const x = recv - ts - downMin[proc]; if (x > STALL) { const k = `${wr} ${id} ${proc}`, d = down.get(k) ?? { wr, id, proc, ms: 0, n: 0, to: 0 }; d.n++; if (x > d.ms) d.ms = x, d.to = recv; down.set(k, d); } }
   for (const d of down.values()) stalls.push({ writer: d.wr, id: d.id, leg: `room to socket, ${d.n} sockets of ${PROC[d.proc]}`, ms: d.ms, proc: d.proc, from: d.to - d.ms, to: d.to, down: true });
-  for (const proc of [0, 1]) for (const [id, sentAt, ackedAt] of procs[proc]?.acks ?? []) if (fin(sentAt) && fin(ackedAt) && ackedAt - sentAt > STALL) stalls.push({ writer: proc, id, leg: "ack", ms: ackedAt - sentAt, proc, from: sentAt, to: ackedAt });
+  for (const proc of [0, 1]) for (const [id, sentAt, ackedAt] of trips[proc]) if (ackedAt - sentAt > STALL) stalls.push({ writer: proc, id, leg: "ack", ms: ackedAt - sentAt, proc, from: sentAt, to: ackedAt });
   stalls.sort((a, b) => a.from - b.from);
   for (const s of stalls) {
     // Information only. The longest stretch for which that process's event loop was blocked inside the stall's window.
@@ -115,8 +125,11 @@ export function analyze({ STALL = 1000, W, span, main, witness }) {
     if (s.down && procs[other]) { const late = down.get(`${s.writer} ${s.id} ${other}`)?.n ?? 0, had = [...perSock[other].values()].filter((sets) => sets[s.writer].has(s.id)).length; saw = `; ${PROC[other]} had it within ${STALL} ms on ${had - late} of ${n} sockets, later on ${late}`; }
     lines.push(`  stall: ${NAME[s.writer]} entry ${s.id}, ${s.leg}, ${Math.round(s.ms)} ms (for information: the event loop of ${PROC[s.proc]} was blocked for ${Math.round(blocked)} ms of it${saw})`);
   }
-  const verdict = harness.length ? "harness" : faults.length ? "identity" : stalls.length ? "stalled" : "passed";
+  // An established identity failure or a stall is the verdict whatever else is wrong; a missing
+  // witness record is the verdict only when it is the sole failure, and only then may the run be repeated.
+  const verdict = faults.length ? "identity" : stalls.length ? "stalled" : harness.length ? "harness" : "passed";
+  const said = [faults.length && "identity not met", stalls.length && `${stalls.length} stalls`, harness.length && `no witness record (${harness.join("; ")})`].filter(Boolean);
   lines.push(`stalls: ${stalls.length ? `${stalls.length} over ${STALL} ms` : `none over ${STALL} ms on either leg or in any ack`}`);
-  lines.push(`appends gate: ${{ passed: "PASSED", stalled: `NOT PASSED, ${stalls.length} stalls`, identity: "NOT PASSED, identity not met", harness: `NOT PASSED, no witness record (${harness.join("; ")})` }[verdict]}`);
-  return { verdict, lines, stalls, faults: [...harness, ...faults] };
+  lines.push(`appends gate: ${verdict === "passed" ? "PASSED" : `NOT PASSED, ${said.join("; ")}${verdict === "harness" ? " (the only failure: this run may be repeated once)" : " (not repeatable: record it as it is)"}`}`);
+  return { verdict, lines, stalls, faults: [...harness, ...faults], repeatable: verdict === "harness" };
 }

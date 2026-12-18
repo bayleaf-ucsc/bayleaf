@@ -303,13 +303,16 @@ SQLite's coercion:
 
 - *A socket append's `idem`.* Still accepted: a nonempty string, and a nonzero
   finite number (it still dedupes, and the ack still echoes it as sent). **Now
-  refused with 400 `idem_required`:** booleans, objects and arrays, which the
-  deployed build inserted and deduped as keys. That acceptance was a defect:
+  refused with 400 `idem_required`:** `true`, objects and arrays, which the
+  deployed build inserted and deduped as keys (`false` was already refused,
+  being empty to the old check). That acceptance was a defect:
   coercion can turn distinct values into one key, so two different appends
   could be taken for a retry of each other. Zero, the empty string and null
   were refused before and still are.
 - *`seq` on `/redact`.* Still accepted: an integer, and a string of plain
-  digits, leading zeros included (`"0000000000000001"`). **Now 404
+  digits with any number of leading zeros (`"0000000000000001"`; there is no
+  length cap, because the deployed build matched and echoed such a string at
+  any length: 33 digits, and 2,000,000, both returned 200 locally). **Now 404
   `no_such_entry`:** other strings that used to match by coercion, such as
   `"1.0"` and `"1e0"`. The reply echoes `seq` as it was sent, as before.
 
@@ -340,8 +343,19 @@ other process's view, then from event-loop lag), and each form was shown in
 review to pass records it should not. It no longer tries: a stall is a stall,
 and the operator's rule in QUALIFICATION.md says what follows one.
 
-The gate is checked on synthetic records (`test/append-stalls-test.mjs`, 27
-cases, in `npm test`): one clean record passes and 26 do not. Among the 26 are
+A missing witness record is the verdict, and the only case in which the run
+may be repeated, when it is the sole failure. An identity failure the record
+establishes, or any stall, is the verdict whatever else is missing, so a clean
+repeat cannot erase one. With no witness record the witness writer's acks are
+unknown rather than empty: its entries seen here are not judged for identity
+and still are for time. Round trips are measured from the writer's own record
+of each send, never from a time an ack carries, and the main writer is paced
+and timed on the monotonic clock.
+
+The gate is checked on synthetic records (`test/append-stalls-test.mjs`, 33
+cases, in `npm test`): one clean record passes and 32 do not. Among the 32 are
+a missing witness record together with a main ack 2,208 ms late, and together
+with a missing main ack (neither repeatable), and
 every reproduction from review: a complete witness whose writer's entry reached
 the room 2,100 ms late; a 1,500 ms stall with lag that ended before the send,
 and with lag overlapping it by 100 ms; a duplicate entry standing in for a
@@ -353,3 +367,15 @@ entries on 190 + 10 sockets); the main process frozen 2.5 s on purpose, four
 stalls listed, each with about 2,500 ms of blocked event loop beside it, and
 "NOT PASSED" (the freeze also made 74 appends go unacked); the witness killed,
 or `WITNESS=0`, "NOT PASSED, no witness record".
+
+**The suite's long-unexplained failure, captured.** While this change was being
+tested the contract suite failed several times at one room create in the
+low-limits phase, the same step as the single unexplained failure of
+2026-12-17 (`presence-batching.md`). The instrumentation added then printed it:
+status 500, body `Error: Network connection lost.` with a stack inside
+miniflare's `entry.worker.js`. That is the local dev server's own text, not a
+response of the Rooms Worker, on the request after one whose body the Worker did
+not read (a `/redact` refused for scope). It came in 4 of 6 consecutive runs
+and then in none of the next 4; how often it happens seems to depend on the
+machine's load, which was not controlled. The suite now retries that one answer
+once and says so. Whether production has an analogue was not tested.

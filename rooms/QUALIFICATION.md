@@ -199,7 +199,11 @@ Every run:
       void the run.
 - [ ] Gate, tolerance: client event-loop lag p99 at most 50 ms in every phase
       that prints it (half a tick; beyond that the client blurs what it
-      measures). A run over it is void and repeated once.
+      measures). A run over it is repeated once, but only if that is its sole
+      failure: a run that also shows a closed socket, a stall, an identity
+      failure, a refusal beyond its tolerance or any other gate not met is
+      recorded as it is and counts against closing. A repeat never erases a
+      failure.
 - [ ] Record: the maximum lag of each phase.
 
 Run 1, batches:
@@ -263,10 +267,13 @@ Run 4, appends with the witness, the deck on batches, co-editing, a quiet room:
   harness prints how long that process's event loop was blocked and what the
   other process saw. Both are information. Neither changes the verdict.
 - [ ] If the line reads `appends gate: NOT PASSED`, run 4 does not pass.
-  - `no witness record` (the witness process died or its record was not
-    collected, a harness failure): repeat run 4 once, and only for this.
-  - `identity not met`, or any stall: record the run as it is, with every
-    stall line. It is never repeated to get a better answer. The isolated
+  - The line ends `(the only failure: this run may be repeated once)`: the
+    witness process died or its record was not collected, and nothing else is
+    wrong with what this process recorded. Repeat run 4 once, and only for
+    this.
+  - The line ends `(not repeatable: record it as it is)`: an identity failure
+    or a stall, whether or not the witness record is also missing. Record the
+    run with every stall line. It is never repeated to get a better answer. The isolated
     comparison follows: the appends, with the witness, interleaved against
     isolated deployments of the build before batching and the deployed
     build, as in `evidence/presence-settling.md`. The operator's rule for what

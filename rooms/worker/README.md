@@ -49,7 +49,11 @@ on its own during phase main (`Error inside ProxyWorker`, `Network connection
 lost`), usually at the check "participant paths cannot reach owner operations",
 and the test then fails with `fetch failed` / `ECONNRESET`. `run.mjs` reports
 "wrangler dev was already exiting on its own"; rerun. Measured 2 of 10 runs before and 2 of
-10 after the presence relay (`../evidence/presence-batching.md`).
+10 after the presence relay (`../evidence/presence-batching.md`). A second form
+of the same thing: the dev server answers one request with 500 `Error: Network
+connection lost.` (miniflare's own text, from its entry worker), usually the
+room create in the low-limits phase that follows a refused `/redact`. The suite
+prints it as `NONJSON ...` and retries that one request once.
 
 `npm test` runs `test/spike.mjs` (the spike's checks), `spike.mjs verify` (state
 survives a restart) and `test/prod.mjs` (quota, foreign owners, retirement, kill

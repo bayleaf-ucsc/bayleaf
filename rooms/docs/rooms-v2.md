@@ -111,7 +111,7 @@ All requests: `Authorization: Bearer rk_...`.
 The server replays every entry after `after`, then sends `ready`, then streams.
 Every accepted append, including your own, arrives as an `entry` frame. A
 message is a JSON object with a string `type` (anything else gets `error` 400
-`json`); an append's `idem` is a nonempty string, a UUID for instance. A nonzero number
+`json`); an append's `idem` is a nonempty string, a UUID for instance. A nonzero finite number
 is still accepted, for apps written before the type was stated; a boolean,
 object or array is refused with 400 `idem_required` (earlier they were coerced
 into keys, which could make two different appends look like one retry): use a

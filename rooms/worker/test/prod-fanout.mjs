@@ -173,7 +173,7 @@ try {
     // for the appends gate (append-stalls.mjs), which also takes the record of a witness
     // process (WITNESS sockets, default 10 when appends run in a full room): a few
     // listeners and a writer at 1/s outside this process, judged by the same gate.
-    const entryLat = [], perSocket = new Map(), obs = [], ackTimes = [], sentIds = [], sentAt = new Map();
+    const entryLat = [], perSocket = new Map(), obs = [], ackTimes = [], sentIds = [];
     const onEntry = (f, c) => {
       const d = f.entry?.data; if (f.type !== "entry" || !d?.t) return;
       const now = mono();
@@ -208,21 +208,21 @@ try {
     if (PHASES.includes("appends")) {
       // The witness writes one entry a second, so this writer takes the rest of the room's rate.
       const writer = full[0], acks = { ack: 0 }, SECONDS = 20, rate = RATE - (W ? 1 : 0), STALL = 1000;
-      writer.ws.addEventListener("message", (m) => { const f = JSON.parse(m.data); if (f.type === "ack") { acks.ack++; ackTimes.push([Number(f.idem.slice(1)), sentAt.get(f.idem), mono()]); } });
-      const sent = rate * SECONDS; t = Date.now();
+      writer.ws.addEventListener("message", (m) => { const f = JSON.parse(m.data); if (f.type === "ack") { acks.ack++; ackTimes.push([Number(f.idem.slice(1)), mono()]); } });
+      const sent = rate * SECONDS, began = mono();       // paced and timed on the monotonic clock
       witness?.stdin.write("go\n");
       // SELFTEST_WITNESS=dead kills the witness as the appends start: the gate must then not pass.
       if (process.env.SELFTEST_WITNESS === "dead") witness?.kill();
       for (let k = 0; k < sent; k++) {
-        const at = mono(); sentAt.set(`f${k}`, at); sentIds.push([k, at]);
+        const at = mono(); sentIds.push([k, at]);
         writer.ws.send(JSON.stringify({ type: "append", idem: `f${k}`, data: { t: at, k } }));
         // SELFTEST_STALL=ms freezes this process once, halfway: a stall known to be the client's, which the gate must still not pass.
         if (process.env.SELFTEST_STALL && k === sent >> 1) { const until = Date.now() + Number(process.env.SELFTEST_STALL); while (Date.now() < until); }
-        await sleep(Math.max(0, t + ((k + 1) * 1000) / rate - Date.now()));
+        await sleep(Math.max(0, began + ((k + 1) * 1000) / rate - mono()));
       }
       // The witness stops writing first, so nothing of its is in flight when its record is taken.
       // Then the drain: every socket here has every acked entry, or 30 s; then the witness's record.
-      const span = Date.now() - t;
+      const span = mono() - began;
       witness?.stdin.write("quiet\n");
       await until(() => acks.ack >= sent && full.every((c) => (perSocket.get(c) ?? 0) >= acks.ack), 30_000);
       let rec = null;

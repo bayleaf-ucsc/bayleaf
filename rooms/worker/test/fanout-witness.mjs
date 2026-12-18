@@ -7,11 +7,11 @@
 //   stdin "quiet"   no more entries (what is in flight can then drain)
 //   stdin "stop"    prints one JSON line and exits:
 //     { sockets, ready, closes: [[socket, code]], errors,
-//       sent: [[id, at], ...],  acks: [[id, sentAt, ackedAt], ...],
+//       sent: [[id, at], ...],  acks: [[id, ackedAt], ...],
 //       obs:  [[writer 0 main | 1 this process, id, t sent, ts room, received, socket], ...],
 //       lag:  [[at, lateMs], ...] }
 const mono = () => performance.timeOrigin + performance.now();
-const obs = [], socks = [], closes = [], errors = [], acks = [], lag = [], sent = [], sentAt = new Map();
+const obs = [], socks = [], closes = [], errors = [], acks = [], lag = [], sent = [];
 let ready = 0, probe = null, probes = 0, said = false, buf = "";
 // Event-loop samples that ran late, printed beside a stall as information.
 let tick = mono(); setInterval(() => { const now = mono(), late = now - tick - 20; if (late > 20) lag.push([now, late]); tick = now; }, 20);
@@ -22,7 +22,7 @@ function start(urls) {
     ws.onmessage = (m) => {
       const f = JSON.parse(m.data), now = mono();
       if (f.type === "ready" && ++ready === urls.length) sayReady();
-      if (f.type === "ack") acks.push([Number(String(f.idem).slice(1)), sentAt.get(f.idem), now]);
+      if (f.type === "ack") acks.push([Number(String(f.idem).slice(1)), now]);
       if (f.type === "error") errors.push(f.error);
       if (f.type === "entry" && f.entry.data?.t) obs.push([f.entry.data.w ? 1 : 0, f.entry.data.w ?? f.entry.data.k, f.entry.data.t, Date.parse(f.entry.ts), now, i]);
     };
@@ -35,7 +35,7 @@ process.stdin.setEncoding("utf8").on("data", (d) => {
   for (let nl; (nl = buf.indexOf("\n")) >= 0; ) {
     const line = buf.slice(0, nl).trim(); buf = buf.slice(nl + 1);
     if (line.startsWith("[")) start(JSON.parse(line));
-    else if (line === "go") probe = setInterval(() => { if (socks[0]?.readyState === 1) { const idem = `w${++probes}`, t = mono(); sentAt.set(idem, t); sent.push([probes, t]); socks[0].send(JSON.stringify({ type: "append", idem, data: { t, w: probes } })); } }, 1000);
+    else if (line === "go") probe = setInterval(() => { if (socks[0]?.readyState === 1) { const idem = `w${++probes}`, t = mono(); sent.push([probes, t]); socks[0].send(JSON.stringify({ type: "append", idem, data: { t, w: probes } })); } }, 1000);
     else if (line === "quiet") clearInterval(probe);
     else if (line === "stop") {
       clearInterval(probe);
