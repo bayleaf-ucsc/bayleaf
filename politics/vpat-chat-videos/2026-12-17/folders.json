@@ -1,0 +1,552 @@
+{
+ "scene": "folders",
+ "capturedAt": "2026-12-18T01:02:03.339Z",
+ "surface": "https://chat.bayleaf.dev",
+ "axe": {
+  "violations": [
+   {
+    "id": "aria-required-children",
+    "impact": "critical",
+    "wcag": [
+     "wcag131"
+    ],
+    "count": 1,
+    "nodes": [
+     {
+      "target": ".panel-tab-strip",
+      "html": "<div role=\"tablist\" data-swipe-no-gesture=\"\" tabindex=\"-1\" class=\"panel-tab-strip flex items-center gap-0.5 min-w-0 overflow-x-auto svelte-arixcf\" aria-label=\"Tabs\">",
+      "detail": "Element has children which are not allowed: button[aria-haspopup]"
+     }
+    ]
+   },
+   {
+    "id": "color-contrast",
+    "impact": "serious",
+    "wcag": [
+     "wcag143"
+    ],
+    "count": 3,
+    "nodes": [
+     {
+      "target": "#sidebar-folders-button > span:nth-child(1)",
+      "html": "<span>Folders</span>",
+      "detail": "Element has insufficient color contrast of 1.95 (foreground color: #b4b4b4, background color: #f8f8f8, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1"
+     },
+     {
+      "target": "#sidebar-chats-button > span:nth-child(1)",
+      "html": "<span>Chats</span>",
+      "detail": "Element has insufficient color contrast of 1.95 (foreground color: #b4b4b4, background color: #f8f8f8, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1"
+     },
+     {
+      "target": ".gap-2.justify-between.w-full > div:nth-child(1)",
+      "html": "<div><!----><!---->Thought for less than a second<!----></div>",
+      "detail": "Element has insufficient color contrast of 2.77 (foreground color: #9b9b9b, background color: #ffffff, font size: 10.9pt (14.5px), font weight: normal). Expected contrast ratio of 4.5:1"
+     }
+    ]
+   },
+   {
+    "id": "list",
+    "impact": "serious",
+    "wcag": [
+     "wcag131"
+    ],
+    "count": 1,
+    "nodes": [
+     {
+      "target": "ol",
+      "html": "<ol tabindex=\"-1\" class=\"svelte-nbs0zk\" data-sonner-toaster=\"true\" data-theme=\"light\" data-rich-colors=\"false\" dir=\"ltr\" data-y-position=\"top\" data-x-position=\"right\" style=\"--front-toast-height: 46px",
+      "detail": "List element has direct children that are not allowed: [role=status]"
+     }
+    ]
+   },
+   {
+    "id": "meta-viewport",
+    "impact": "moderate",
+    "wcag": [
+     "wcag144"
+    ],
+    "count": 1,
+    "nodes": [
+     {
+      "target": "meta[name=\"viewport\"]",
+      "html": "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content\">",
+      "detail": "maximum-scale=1 on <meta> tag disables zooming on mobile devices"
+     }
+    ]
+   }
+  ],
+  "incomplete": [
+   {
+    "id": "aria-required-children",
+    "impact": "critical",
+    "wcag": [
+     "wcag131"
+    ],
+    "count": 1,
+    "nodes": [
+     {
+      "target": ".pt-1\\.5 > div[role=\"list\"]",
+      "html": "<div role=\"list\"></div>",
+      "detail": "Expecting ARIA child role to be added: listitem"
+     }
+    ]
+   },
+   {
+    "id": "color-contrast",
+    "impact": "serious",
+    "wcag": [
+     "wcag143"
+    ],
+    "count": 1,
+    "nodes": [
+     {
+      "target": ".py-1\\.5.rounded-xl.px-1\\.5 > .truncate.font-normal.self-center",
+      "html": "<div class=\" self-center font-normal truncate\">BayLeaf Probe</div>",
+      "detail": "Element's background color could not be determined because it is overlapped by another element"
+     }
+    ]
+   }
+  ],
+  "passes": 26
+ },
+ "chromium": "149.0.7827.55",
+ "folderName": "bayleaf-vpat-<run>",
+ "reachNewFolder": {
+  "presses": 18,
+  "name": "New Folder",
+  "role": "button",
+  "indicator": true,
+  "outline": "solid 2px oklch(0.623 0.214 259.815)",
+  "inViewport": true,
+  "size": "28x28"
+ },
+ "createDialog": {
+  "dialogs": [
+   {
+    "role": "dialog",
+    "name": "Create Folder"
+   }
+  ],
+  "outline": [
+   "dialog \"Create Folder\"",
+   "  button \"Close\"",
+   "  form",
+   "    LabelText",
+   "    button \"Change folder icon\" [expanded=false hasPopup=menu]",
+   "    textbox \"Folder Name\"",
+   "    LabelText",
+   "    textbox \"Description\"",
+   "    button \"Folder Background Image Upload\"",
+   "    separator",
+   "    button \"Advanced\" [expanded=false]",
+   "    button \"Save\""
+  ],
+  "ariaModal": "true",
+  "focusOnOpen": {
+   "name": "Folder Name",
+   "role": "textbox",
+   "id": "folder-name",
+   "indicator": false,
+   "outline": "none",
+   "inViewport": true,
+   "size": "602x20"
+  },
+  "focusInsideOnOpen": true,
+  "axe": {
+   "violations": [
+    {
+     "id": "aria-required-children",
+     "impact": "critical",
+     "wcag": [
+      "wcag131"
+     ],
+     "count": 1,
+     "nodes": [
+      {
+       "target": ".panel-tab-strip",
+       "html": "<div role=\"tablist\" data-swipe-no-gesture=\"\" tabindex=\"-1\" class=\"panel-tab-strip flex items-center gap-0.5 min-w-0 overflow-x-auto svelte-arixcf\" aria-label=\"Tabs\">",
+       "detail": "Element has children which are not allowed: button[aria-haspopup]"
+      }
+     ]
+    },
+    {
+     "id": "color-contrast",
+     "impact": "serious",
+     "wcag": [
+      "wcag143"
+     ],
+     "count": 4,
+     "nodes": [
+      {
+       "target": ".text-\\[0\\.90625rem\\].dark\\:hover\\:text-base-300.text-start > .gap-2.justify-between.w-full > div:nth-child(1)",
+       "html": "<div><!----><!---->Thought for less than a second<!----></div>",
+       "detail": "Element has insufficient color contrast of 2.77 (foreground color: #9b9b9b, background color: #ffffff, font size: 10.9pt (14.5px), font weight: normal). Expected contrast ratio of 4.5:1"
+      },
+      {
+       "target": "label[for=\"folder-name\"]",
+       "html": "<label for=\"folder-name\" class=\"block mb-1 text-xs text-base-500\">Folder Name</label>",
+       "detail": "Element has insufficient color contrast of 2.77 (foreground color: #9b9b9b, background color: #ffffff, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1"
+      },
+      {
+       "target": "label[for=\"folder-description\"]",
+       "html": "<label for=\"folder-description\" class=\"mb-1 block text-xs text-base-500\">Description</label>",
+       "detail": "Element has insufficient color contrast of 2.77 (foreground color: #9b9b9b, background color: #ffffff, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1"
+      },
+      {
+       "target": "#folder-background-image-label",
+       "html": "<div id=\"folder-background-image-label\" class=\"text-xs text-base-500\">Folder Background Image</div>",
+       "detail": "Element has insufficient color contrast of 2.77 (foreground color: #9b9b9b, background color: #ffffff, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1"
+      }
+     ]
+    },
+    {
+     "id": "meta-viewport",
+     "impact": "moderate",
+     "wcag": [
+      "wcag144"
+     ],
+     "count": 1,
+     "nodes": [
+      {
+       "target": "meta[name=\"viewport\"]",
+       "html": "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content\">",
+       "detail": "maximum-scale=1 on <meta> tag disables zooming on mobile devices"
+      }
+     ]
+    }
+   ],
+   "incomplete": [
+    {
+     "id": "color-contrast",
+     "impact": "serious",
+     "wcag": [
+      "wcag143"
+     ],
+     "count": 8,
+     "nodes": [
+      {
+       "target": "#sidebar-webui-name",
+       "html": "<div id=\"sidebar-webui-name\" class=\" self-center truncate font-normal text-base-700 dark:text-base-200\">BayLeaf (Open WebUI)</div>",
+       "detail": "Element's background color could not be determined because it is overlapped by another element"
+      },
+      {
+       "target": ".px-1.dark\\:text-base-300.text-base-700:nth-child(1) > .grow.space-x-2.outline-none > .translate-y-\\[0\\.5px\\].flex-1.self-center > .leading-5.text-\\[0\\.8125rem\\].self-center",
+       "html": "<div class=\" self-center text-[0.8125rem] leading-5\">New Chat</div>",
+       "detail": "Element's background color could not be determined because it is overlapped by another element"
+      },
+      {
+       "target": "#sidebar-search-button > .translate-y-\\[0\\.5px\\].flex-1.self-center > .leading-5.text-\\[0\\.8125rem\\].self-center",
+       "html": "<div class=\" self-center text-[0.8125rem] leading-5\">Search</div>",
+       "detail": "Element's background color could not be determined because it is overlapped by another element"
+      },
+      {
+       "target": "#sidebar-folders-button > span:nth-child(1)",
+       "html": "<span>Folders</span>",
+       "detail": "Element's background color could not be determined because it is overlapped by another element"
+      },
+      {
+       "target": "#sidebar-chats-button > span:nth-child(1)",
+       "html": "<span>Chats</span>",
+       "detail": "Element's background color could not be determined because it is overlapped by another element"
+      },
+      {
+       "target": ".pl-2\\.5",
+       "html": "<h3 class=\"w-full pl-2.5 text-xs text-base-500 dark:text-base-500 font-normal pb-1\">Today</h3>",
+       "detail": "Element's background color could not be determined because it is overlapped by another element"
+      }
+     ]
+    }
+   ],
+   "passes": 29
+  },
+  "tabStops": [
+   "textbox:Description (no indicator)",
+   "button:Folder Background Image Upload",
+   "button:Advanced",
+   "button:Save",
+   "button:Close",
+   "button:Change folder icon",
+   "textbox:Folder Name (no indicator)"
+  ],
+  "tabStopsOutsideDialog": 0,
+  "escapeCloses": true,
+  "focusAfterEscape": "New Folder",
+  "fieldFocusStyles": {
+   "Folder Name": {
+    "measured": true,
+    "ownOutline": "none 1px",
+    "anyComputedStyleDifference": true
+   }
+  }
+ },
+ "afterCreate": {
+  "focus": "New Folder",
+  "liveWindowMs": 1656,
+  "liveEvents": 0,
+  "live": []
+ },
+ "reachChatMenu": {
+  "presses": 7,
+  "name": "Chat Menu",
+  "role": "button",
+  "id": "sidebar-chat-menu-<uuid>",
+  "indicator": true,
+  "outline": "solid 2px oklab(0.6215 -0.0375614 -0.209072)",
+  "inViewport": true,
+  "size": "20x20"
+ },
+ "chatMenu": {
+  "outline": [
+   "menu",
+   "  menuitem \"Share\"",
+   "  menuitem \"Download\" [expanded=false hasPopup=menu]",
+   "  menuitem \"Rename\"",
+   "  menuitem \"Mark as unread\"",
+   "  separator",
+   "  menuitem \"Pin\"",
+   "  menuitem \"Clone\"",
+   "  menuitem \"Move\" [expanded=false hasPopup=menu]",
+   "  menuitem \"Archive\"",
+   "  menuitem \"Delete\""
+  ],
+  "focusOnOpen": "Share"
+ },
+ "pickMove": {
+  "by": "ArrowDown",
+  "presses": 6,
+  "name": "Move",
+  "role": "menuitem",
+  "indicator": true,
+  "outline": "solid 2px oklch(0.623 0.214 259.815)",
+  "inViewport": true,
+  "size": "194x27"
+ },
+ "moveMenu": {
+  "outline": [
+   "menu",
+   "  menuitem \"Share\"",
+   "  menuitem \"Download\" [expanded=false hasPopup=menu]",
+   "  menuitem \"Rename\"",
+   "  menuitem \"Mark as unread\"",
+   "  separator",
+   "  menuitem \"Pin\"",
+   "  menuitem \"Clone\"",
+   "  menuitem \"Move\" [expanded=true hasPopup=menu]",
+   "  menuitem \"Archive\"",
+   "  menuitem \"Delete\""
+  ],
+  "focus": "bayleaf-vpat-<run>"
+ },
+ "pickFolder": {
+  "by": "ArrowDown",
+  "presses": 0,
+  "name": "bayleaf-vpat-3413c70c",
+  "role": "menuitem",
+  "indicator": true,
+  "outline": "solid 2px oklch(0.623 0.214 259.815)",
+  "inViewport": true,
+  "size": "188x27"
+ },
+ "movedByKeyboard": true,
+ "sidebarOutline": [
+  "navigation \"Chat history\"",
+  "  link \"New Chat\"",
+  "  link \"BayLeaf (Open WebUI)\"",
+  "  button \"Notifications\" [pressed=false]",
+  "  button \"Close Sidebar\"",
+  "  link \"New Chat\"",
+  "  button \"Search\"",
+  "  heading \"Folders\" [level=2]",
+  "    button \"Folders\" [expanded=true]",
+  "  button \"New Folder\"",
+  "  list",
+  "    listitem [level=1]",
+  "      button \"Expand bayleaf-vpat-<run>\" [expanded=false]",
+  "      button \"bayleaf-vpat-<run>\" [expanded=false hasPopup=dialog]",
+  "      button \"Folder options\" [expanded=false hasPopup=menu]",
+  "  heading \"Chats\" [level=2]",
+  "    button \"Chats\" [expanded=true]",
+  "  button \"More\" [expanded=false hasPopup=menu]",
+  "  list",
+  "  button \"Open User Profile Menu BayLeaf Probe\" [expanded=false hasPopup=menu]"
+ ],
+ "folderMenu": {
+  "outline": [
+   "menu",
+   "  menuitem \"New Chat\"",
+   "  menuitem \"Create Folder\"",
+   "  separator",
+   "  menuitem \"Edit\"",
+   "  menuitem \"Export\"",
+   "  separator",
+   "  menuitem \"Mark all as read\"",
+   "  separator",
+   "  menuitem \"Delete\""
+  ],
+  "focusOnOpen": "New Chat"
+ },
+ "pickDelete": {
+  "by": "ArrowDown",
+  "presses": 5,
+  "name": "Delete",
+  "role": "menuitem",
+  "indicator": true,
+  "outline": "solid 2px oklch(0.623 0.214 259.815)",
+  "inViewport": true,
+  "size": "164x27"
+ },
+ "deleteDialog": {
+  "dialogs": [
+   {
+    "role": "dialog",
+    "name": "Delete folder?"
+   }
+  ],
+  "outline": [
+   "dialog \"Delete folder?\"",
+   "  checkbox \"Delete all contents inside this folder\" [checked=true]",
+   "  button \"Cancel\"",
+   "  button \"Confirm\""
+  ],
+  "ariaModal": "true",
+  "focusOnOpen": {
+   "name": "Delete all contents inside this folder",
+   "role": "checkbox",
+   "indicator": true,
+   "outline": "none",
+   "boxShadow": "oklch(0.623 0.214 259.815) 0px 0px 0px 2px",
+   "inViewport": true,
+   "size": "14x14"
+  },
+  "focusInsideOnOpen": true,
+  "axe": {
+   "violations": [
+    {
+     "id": "aria-required-children",
+     "impact": "critical",
+     "wcag": [
+      "wcag131"
+     ],
+     "count": 1,
+     "nodes": [
+      {
+       "target": ".panel-tab-strip",
+       "html": "<div role=\"tablist\" data-swipe-no-gesture=\"\" tabindex=\"-1\" class=\"panel-tab-strip flex items-center gap-0.5 min-w-0 overflow-x-auto svelte-arixcf\" aria-label=\"Tabs\">",
+       "detail": "Element has children which are not allowed: button[aria-haspopup]"
+      }
+     ]
+    },
+    {
+     "id": "color-contrast",
+     "impact": "serious",
+     "wcag": [
+      "wcag143"
+     ],
+     "count": 2,
+     "nodes": [
+      {
+       "target": ".gap-2.justify-between.w-full > div:nth-child(1)",
+       "html": "<div><!----><!---->Thought for less than a second<!----></div>",
+       "detail": "Element has insufficient color contrast of 2.77 (foreground color: #9b9b9b, background color: #ffffff, font size: 10.9pt (14.5px), font weight: normal). Expected contrast ratio of 4.5:1"
+      },
+      {
+       "target": ".gap-1\\.5.items-center.flex > .text-xs.text-base-500",
+       "html": "<div class=\"text-xs text-base-500\">Delete all contents inside this folder</div>",
+       "detail": "Element has insufficient color contrast of 2.77 (foreground color: #9b9b9b, background color: #ffffff, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1"
+      }
+     ]
+    },
+    {
+     "id": "meta-viewport",
+     "impact": "moderate",
+     "wcag": [
+      "wcag144"
+     ],
+     "count": 1,
+     "nodes": [
+      {
+       "target": "meta[name=\"viewport\"]",
+       "html": "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content\">",
+       "detail": "maximum-scale=1 on <meta> tag disables zooming on mobile devices"
+      }
+     ]
+    }
+   ],
+   "incomplete": [
+    {
+     "id": "aria-required-children",
+     "impact": "critical",
+     "wcag": [
+      "wcag131"
+     ],
+     "count": 1,
+     "nodes": [
+      {
+       "target": ".pt-1\\.5 > div[role=\"list\"]",
+       "html": "<div role=\"list\"></div>",
+       "detail": "Expecting ARIA child role to be added: listitem"
+      }
+     ]
+    },
+    {
+     "id": "color-contrast",
+     "impact": "serious",
+     "wcag": [
+      "wcag143"
+     ],
+     "count": 7,
+     "nodes": [
+      {
+       "target": "#sidebar-webui-name",
+       "html": "<div id=\"sidebar-webui-name\" class=\" self-center truncate font-normal text-base-700 dark:text-base-200\">BayLeaf (Open WebUI)</div>",
+       "detail": "Element's background color could not be determined because it is overlapped by another element"
+      },
+      {
+       "target": ".px-1.dark\\:text-base-300.text-base-700:nth-child(1) > .grow.space-x-2.outline-none > .translate-y-\\[0\\.5px\\].self-center.flex-1 > .leading-5.text-\\[0\\.8125rem\\].self-center",
+       "html": "<div class=\" self-center text-[0.8125rem] leading-5\">New Chat</div>",
+       "detail": "Element's background color could not be determined because it is overlapped by another element"
+      },
+      {
+       "target": "#sidebar-search-button > .translate-y-\\[0\\.5px\\].self-center.flex-1 > .leading-5.text-\\[0\\.8125rem\\].self-center",
+       "html": "<div class=\" self-center text-[0.8125rem] leading-5\">Search</div>",
+       "detail": "Element's background color could not be determined because it is overlapped by another element"
+      },
+      {
+       "target": "#sidebar-folders-button > span:nth-child(1)",
+       "html": "<span>Folders</span>",
+       "detail": "Element's background color could not be determined because it is overlapped by another element"
+      },
+      {
+       "target": "#bits-c2 > .truncate.min-w-0",
+       "html": "<div class=\"min-w-0 truncate\">bayleaf-vpat-3413c70c</div>",
+       "detail": "Element's background color could not be determined because it is overlapped by another element"
+      },
+      {
+       "target": "#sidebar-chats-button > span:nth-child(1)",
+       "html": "<span>Chats</span>",
+       "detail": "Element's background color could not be determined because it is overlapped by another element"
+      }
+     ]
+    }
+   ],
+   "passes": 28
+  },
+  "tabStops": [
+   "button:Cancel",
+   "button:Confirm",
+   "checkbox:Delete all contents inside this folder"
+  ],
+  "tabStopsOutsideDialog": 0,
+  "text": "Delete folder? Are you sure you want to delete \"bayleaf-vpat-<run>\"? Delete all contents inside this folder Cancel Confirm",
+  "escape": {
+   "closesDialog": true,
+   "folderStillExists": true,
+   "focusAfter": "Folder options"
+  },
+  "confirmReached": true
+ },
+ "folderDeletedByKeyboard": true,
+ "chatAfterFolderDelete": 401,
+ "focusAfterFolderDelete": "How can I help you today?",
+ "video": "2.1.1-folders-keyboard.mp4"
+}

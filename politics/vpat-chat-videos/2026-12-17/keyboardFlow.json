@@ -1,0 +1,174 @@
+{
+ "scene": "keyboardFlow",
+ "capturedAt": "2026-12-18T01:01:15.135Z",
+ "surface": "https://chat.bayleaf.dev",
+ "axe": "4.14.1",
+ "chromium": "149.0.7827.55",
+ "stop": {
+  "reach": {
+   "presses": 4,
+   "name": "Stop",
+   "role": "button",
+   "indicator": true,
+   "outline": "solid 2px oklab(0.620849 -0.0375723 -0.209133)",
+   "inViewport": true,
+   "size": "30x30"
+  },
+  "composerAfter": [
+   "More",
+   "Selected model: Basic",
+   "Model controls",
+   "Send message [disabled]"
+  ],
+  "focusAfter": "body",
+  "live": [
+   {
+    "region": "2:div[role=- live=polite atomic=true relevant=-]",
+    "samples": [
+     "Generating...",
+     "Response complete"
+    ]
+   }
+  ]
+ },
+ "disclosure": {
+  "name": "Thought for less than a second",
+  "before": false,
+  "afterEnter": true,
+  "afterSpace": false
+ },
+ "delete": {
+  "reach": {
+   "presses": 12,
+   "name": "Chat actions",
+   "role": "button",
+   "id": "chat-context-menu-button",
+   "indicator": true,
+   "outline": "solid 2px oklch(0.623 0.214 259.815)",
+   "inViewport": true,
+   "size": "16x16"
+  },
+  "menu": [
+   "menu",
+   "  menuitem \"Share\"",
+   "  menuitem \"Download\" [expanded=false hasPopup=menu]",
+   "  menuitem \"Rename\"",
+   "  menuitem \"Copy\"",
+   "  separator",
+   "  menuitem \"Archive\"",
+   "  menuitem \"Delete\"",
+   "  separator",
+   "  menuitem \"Tags\" [expanded=false hasPopup=menu]"
+  ],
+  "focusOnOpen": "Share",
+  "pick": {
+   "by": "ArrowDown",
+   "presses": 5,
+   "name": "Delete",
+   "role": "menuitem",
+   "indicator": true,
+   "outline": "solid 2px oklch(0.623 0.214 259.815)",
+   "inViewport": true,
+   "size": "194x27"
+  },
+  "dialog": {
+   "dialogs": [
+    {
+     "role": "dialog",
+     "name": "Delete chat?"
+    }
+   ],
+   "outline": [
+    "dialog \"Delete chat?\"",
+    "  button \"Cancel\"",
+    "  button \"Confirm\""
+   ],
+   "ariaModal": "true",
+   "focusOnOpen": {
+    "name": "Cancel",
+    "role": "button",
+    "indicator": true,
+    "outline": "solid 2px oklch(0.623 0.214 259.815)",
+    "inViewport": true,
+    "size": "232x28"
+   },
+   "focusInsideOnOpen": true,
+   "axe": {
+    "violations": [
+     {
+      "id": "aria-required-children",
+      "impact": "critical",
+      "wcag": [
+       "wcag131"
+      ],
+      "count": 1,
+      "nodes": [
+       {
+        "target": ".panel-tab-strip",
+        "html": "<div role=\"tablist\" data-swipe-no-gesture=\"\" tabindex=\"-1\" class=\"panel-tab-strip flex items-center gap-0.5 min-w-0 overflow-x-auto svelte-arixcf\" aria-label=\"Tabs\">",
+        "detail": "Element has children which are not allowed: button[aria-haspopup]"
+       }
+      ]
+     },
+     {
+      "id": "color-contrast",
+      "impact": "serious",
+      "wcag": [
+       "wcag143"
+      ],
+      "count": 3,
+      "nodes": [
+       {
+        "target": ".gap-2.justify-between.w-full > div:nth-child(1)",
+        "html": "<div><!----><!---->Thought for less than a second<!----></div>",
+        "detail": "Element has insufficient color contrast of 2.77 (foreground color: #9b9b9b, background color: #ffffff, font size: 10.9pt (14.5px), font weight: normal). Expected contrast ratio of 4.5:1"
+       },
+       {
+        "target": ".line-clamp-3",
+        "html": "<div class=\" text-sm text-base-500 flex-1 line-clamp-3 svelte-vhdo11\">This will delete <span class=\" font-normal svelte-vhdo11\">Tide Pool Overview</span>.</div>",
+        "detail": "Element has insufficient color contrast of 2.77 (foreground color: #9b9b9b, background color: #ffffff, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1"
+       },
+       {
+        "target": ".font-normal.svelte-vhdo11",
+        "html": "<span class=\" font-normal svelte-vhdo11\">Tide Pool Overview</span>",
+        "detail": "Element has insufficient color contrast of 2.77 (foreground color: #9b9b9b, background color: #ffffff, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1"
+       }
+      ]
+     },
+     {
+      "id": "meta-viewport",
+      "impact": "moderate",
+      "wcag": [
+       "wcag144"
+      ],
+      "count": 1,
+      "nodes": [
+       {
+        "target": "meta[name=\"viewport\"]",
+        "html": "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content\">",
+        "detail": "maximum-scale=1 on <meta> tag disables zooming on mobile devices"
+       }
+      ]
+     }
+    ],
+    "incomplete": [],
+    "passes": 25
+   },
+   "tabStops": [
+    "button:Confirm",
+    "button:Cancel"
+   ],
+   "tabStopsOutsideDialog": 0
+  },
+  "escape": {
+   "closesDialog": true,
+   "chatStillExists": true,
+   "focusAfter": "Chat actions"
+  },
+  "confirmReached": true,
+  "focusAfterDelete": "How can I help you today?",
+  "urlAfterDelete": "/",
+  "absentByApi": true
+ },
+ "video": "2.1.1-keyboard-stop-and-delete.mp4"
+}

@@ -1,0 +1,288 @@
+{
+ "scene": "accessibilityMode",
+ "capturedAt": "2026-12-18T01:04:33.640Z",
+ "surface": "https://chat.bayleaf.dev",
+ "axe": "4.14.1",
+ "chromium": "149.0.7827.55",
+ "settingBefore": false,
+ "settingWhileOn": true,
+ "viewportMeta": "width=device-width, initial-scale=1, maximum-scale=5, viewport-fit=cover, interactive-widget=resizes-content",
+ "landing": {
+  "axe": {
+   "violations": [],
+   "incomplete": [],
+   "passes": 27
+  },
+  "tree": {
+   "headings": [
+    {
+     "level": 2,
+     "name": "Basic"
+    },
+    {
+     "level": 3,
+     "name": "Suggested"
+    }
+   ],
+   "landmarks": [
+    {
+     "role": "navigation",
+     "name": "Chat history"
+    },
+    {
+     "role": "main",
+     "name": ""
+    },
+    {
+     "role": "navigation",
+     "name": ""
+    },
+    {
+     "role": "form",
+     "name": ""
+    }
+   ],
+   "live": [
+    {
+     "role": "generic",
+     "name": "",
+     "live": "polite"
+    },
+    {
+     "role": "generic",
+     "name": "",
+     "live": "assertive"
+    },
+    {
+     "role": "generic",
+     "name": "",
+     "live": "polite"
+    }
+   ],
+   "dialogs": [],
+   "controls": 20,
+   "unnamed": [],
+   "named": [
+    {
+     "role": "link",
+     "name": "Skip to main content"
+    },
+    {
+     "role": "button",
+     "name": "Open Sidebar"
+    },
+    {
+     "role": "link",
+     "name": "New Chat"
+    },
+    {
+     "role": "button",
+     "name": "Search"
+    },
+    {
+     "role": "button",
+     "name": "User menu",
+     "expanded": false,
+     "hasPopup": "menu"
+    },
+    {
+     "role": "button",
+     "name": "Split screen"
+    },
+    {
+     "role": "tab",
+     "name": "New Chat",
+     "selected": true
+    },
+    {
+     "role": "button",
+     "name": "New tab",
+     "expanded": false,
+     "hasPopup": "menu"
+    },
+    {
+     "role": "button",
+     "name": "Temporary Chat"
+    },
+    {
+     "role": "button",
+     "name": "Give me a quick overview of Generative AI. Prompt"
+    },
+    {
+     "role": "button",
+     "name": "How are my chats with you stored and used? Prompt"
+    },
+    {
+     "role": "button",
+     "name": "Which model are you? (Which LLM? Which inference provider?) Prompt"
+    },
+    {
+     "role": "button",
+     "name": "Make me an awesome artifact with a 10-second countdown timer using HTML. It should include a start/s"
+    },
+    {
+     "role": "button",
+     "name": "Tell me a joke about UC Santa Cruz. Prompt"
+    },
+    {
+     "role": "button",
+     "name": "What am I allowed to do here? Prompt"
+    },
+    {
+     "role": "button",
+     "name": "Selected model: Basic",
+     "expanded": false,
+     "hasPopup": "listbox"
+    },
+    {
+     "role": "button",
+     "name": "Send message",
+     "disabled": true
+    },
+    {
+     "role": "button",
+     "name": "More",
+     "expanded": false,
+     "hasPopup": "menu"
+    },
+    {
+     "role": "button",
+     "name": "Model controls",
+     "expanded": false,
+     "hasPopup": "menu"
+    },
+    {
+     "role": "textbox",
+     "name": "How can I help you today?"
+    }
+   ]
+  }
+ },
+ "composerFocusStyleChanges": true,
+ "pickerAxe": {
+  "violations": [
+   {
+    "id": "nested-interactive",
+    "impact": "serious",
+    "wcag": [
+     "wcag412"
+    ],
+    "count": 2,
+    "nodes": [
+     {
+      "target": "#model-option-0",
+      "html": "<button role=\"option\" id=\"model-option-0\" aria-selected=\"true\" aria-label=\"Select Basic model\" aria-describedby=\"model-description-0\" class=\"focus-ring group/ite...\" data-arrow-selected=\"true\" data-va",
+      "detail": "Element has focusable descendants. Move them outside of the element, or remove them."
+     },
+     {
+      "target": "#model-option-1",
+      "html": "<button role=\"option\" id=\"model-option-1\" aria-selected=\"false\" aria-label=\"Select Help model\" aria-describedby=\"model-description-1\" class=\"focus-ring group/ite...\" data-arrow-selected=\"false\" data-v",
+      "detail": "Element has focusable descendants. Move them outside of the element, or remove them."
+     }
+    ]
+   }
+  ],
+  "incomplete": [],
+  "passes": 30
+ },
+ "focusAfterPickerEscape": "Selected model: Basic",
+ "sidebarAxe": {
+  "violations": [],
+  "incomplete": [
+   {
+    "id": "aria-required-children",
+    "impact": "critical",
+    "wcag": [
+     "wcag131"
+    ],
+    "count": 1,
+    "nodes": [
+     {
+      "target": ".pt-1\\.5 > div[role=\"list\"]",
+      "html": "<div role=\"list\"></div>",
+      "detail": "Expecting ARIA child role to be added: listitem"
+     }
+    ]
+   },
+   {
+    "id": "color-contrast",
+    "impact": "serious",
+    "wcag": [
+     "wcag143"
+    ],
+    "count": 1,
+    "nodes": [
+     {
+      "target": ".rounded-xl.px-1\\.5[aria-haspopup=\"true\"] > .truncate.self-center.font-normal",
+      "html": "<div class=\" self-center font-normal truncate\">BayLeaf Probe</div>",
+      "detail": "Element's background color could not be determined because it is overlapped by another element"
+     }
+    ]
+   }
+  ],
+  "passes": 28
+ },
+ "folderDialogAxe": {
+  "violations": [],
+  "incomplete": [
+   {
+    "id": "aria-required-children",
+    "impact": "critical",
+    "wcag": [
+     "wcag131"
+    ],
+    "count": 1,
+    "nodes": [
+     {
+      "target": ".pt-1\\.5 > div[role=\"list\"]",
+      "html": "<div role=\"list\"></div>",
+      "detail": "Expecting ARIA child role to be added: listitem"
+     }
+    ]
+   },
+   {
+    "id": "color-contrast",
+    "impact": "serious",
+    "wcag": [
+     "wcag143"
+    ],
+    "count": 6,
+    "nodes": [
+     {
+      "target": "#sidebar-webui-name",
+      "html": "<div id=\"sidebar-webui-name\" class=\" self-center truncate font-normal text-base-700 dark:text-base-200\">BayLeaf (Open WebUI)</div>",
+      "detail": "Element's background color could not be determined because it is overlapped by another element"
+     },
+     {
+      "target": ".text-base-700.px-1.dark\\:text-base-300:nth-child(1) > .grow.space-x-2.outline-none > .translate-y-\\[0\\.5px\\].self-center.flex-1 > .leading-5.text-\\[0\\.8125rem\\].self-center",
+      "html": "<div class=\" self-center text-[0.8125rem] leading-5\">New Chat</div>",
+      "detail": "Element's background color could not be determined because it is overlapped by another element"
+     },
+     {
+      "target": "#sidebar-search-button > .translate-y-\\[0\\.5px\\].self-center.flex-1 > .leading-5.text-\\[0\\.8125rem\\].self-center",
+      "html": "<div class=\" self-center text-[0.8125rem] leading-5\">Search</div>",
+      "detail": "Element's background color could not be determined because it is overlapped by another element"
+     },
+     {
+      "target": "#sidebar-folders-button > span:nth-child(1)",
+      "html": "<span>Folders</span>",
+      "detail": "Element's background color could not be determined because it is overlapped by another element"
+     },
+     {
+      "target": "#sidebar-chats-button > span:nth-child(1)",
+      "html": "<span>Chats</span>",
+      "detail": "Element's background color could not be determined because it is overlapped by another element"
+     },
+     {
+      "target": ".rounded-xl.px-1\\.5.hover\\:bg-base-100 > .truncate.self-center.font-normal",
+      "html": "<div class=\" self-center font-normal truncate\">BayLeaf Probe</div>",
+      "detail": "Element's background color could not be determined because it is overlapped by another element"
+     }
+    ]
+   }
+  ],
+  "passes": 30
+ },
+ "restored": true,
+ "settingAfter": false
+}

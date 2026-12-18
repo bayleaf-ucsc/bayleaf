@@ -1,0 +1,990 @@
+{
+ "scene": "landing",
+ "capturedAt": "2026-12-18T00:59:23.617Z",
+ "surface": "https://chat.bayleaf.dev",
+ "axe": "4.14.1",
+ "chromium": "149.0.7827.55",
+ "sidebarClosed": {
+  "title": "BayLeaf (Open WebUI)",
+  "axe": {
+   "violations": [
+    {
+     "id": "color-contrast",
+     "impact": "serious",
+     "wcag": [
+      "wcag143"
+     ],
+     "count": 1,
+     "nodes": [
+      {
+       "target": ".line-clamp-2 > p",
+       "html": "<p>Available to the entire campus community.</p>",
+       "detail": "Element has insufficient color contrast of 2.77 (foreground color: #9b9b9b, background color: #ffffff, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1"
+      }
+     ]
+    },
+    {
+     "id": "meta-viewport",
+     "impact": "moderate",
+     "wcag": [
+      "wcag144"
+     ],
+     "count": 1,
+     "nodes": [
+      {
+       "target": "meta[name=\"viewport\"]",
+       "html": "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content\">",
+       "detail": "maximum-scale=1 on <meta> tag disables zooming on mobile devices"
+      }
+     ]
+    }
+   ],
+   "incomplete": [],
+   "passes": 26
+  },
+  "tree": {
+   "headings": [
+    {
+     "level": 2,
+     "name": "Basic"
+    },
+    {
+     "level": 3,
+     "name": "Suggested"
+    }
+   ],
+   "landmarks": [
+    {
+     "role": "navigation",
+     "name": "Chat history"
+    },
+    {
+     "role": "main",
+     "name": ""
+    },
+    {
+     "role": "navigation",
+     "name": ""
+    },
+    {
+     "role": "form",
+     "name": ""
+    }
+   ],
+   "live": [
+    {
+     "role": "generic",
+     "name": "",
+     "live": "polite"
+    },
+    {
+     "role": "generic",
+     "name": "",
+     "live": "assertive"
+    },
+    {
+     "role": "generic",
+     "name": "",
+     "live": "polite"
+    }
+   ],
+   "dialogs": [],
+   "controls": 20,
+   "unnamed": [],
+   "named": [
+    {
+     "role": "link",
+     "name": "Skip to main content"
+    },
+    {
+     "role": "button",
+     "name": "Open Sidebar"
+    },
+    {
+     "role": "link",
+     "name": "New Chat"
+    },
+    {
+     "role": "button",
+     "name": "Search"
+    },
+    {
+     "role": "button",
+     "name": "User menu",
+     "expanded": false,
+     "hasPopup": "menu"
+    },
+    {
+     "role": "button",
+     "name": "Split screen"
+    },
+    {
+     "role": "tab",
+     "name": "New Chat",
+     "selected": true
+    },
+    {
+     "role": "button",
+     "name": "New tab",
+     "expanded": false,
+     "hasPopup": "menu"
+    },
+    {
+     "role": "button",
+     "name": "Temporary Chat"
+    },
+    {
+     "role": "button",
+     "name": "Give me a quick overview of Generative AI. Prompt"
+    },
+    {
+     "role": "button",
+     "name": "Which model are you? (Which LLM? Which inference provider?) Prompt"
+    },
+    {
+     "role": "button",
+     "name": "Tell me a joke about UC Santa Cruz. Prompt"
+    },
+    {
+     "role": "button",
+     "name": "How are my chats with you stored and used? Prompt"
+    },
+    {
+     "role": "button",
+     "name": "What am I allowed to do here? Prompt"
+    },
+    {
+     "role": "button",
+     "name": "Make me an awesome artifact with a 10-second countdown timer using HTML. It should include a start/s"
+    },
+    {
+     "role": "button",
+     "name": "Selected model: Basic",
+     "expanded": false,
+     "hasPopup": "listbox"
+    },
+    {
+     "role": "button",
+     "name": "Send message",
+     "disabled": true
+    },
+    {
+     "role": "button",
+     "name": "More",
+     "expanded": false,
+     "hasPopup": "menu"
+    },
+    {
+     "role": "button",
+     "name": "Model controls",
+     "expanded": false,
+     "hasPopup": "menu"
+    },
+    {
+     "role": "textbox",
+     "name": "How can I help you today?"
+    }
+   ]
+  },
+  "focusOnLoad": {
+   "tag": "div",
+   "id": "chat-input",
+   "roleAttr": "textbox",
+   "ariaLabel": "How can I help you today?",
+   "outline": "none",
+   "inViewport": true,
+   "size": "722x25",
+   "indicator": false,
+   "axRole": "textbox",
+   "axName": "How can I help you today?"
+  },
+  "tabTrail": [
+   {
+    "name": "Skip to main content",
+    "role": "link",
+    "indicator": true,
+    "outline": "solid 2px oklch(0.623 0.214 259.815)",
+    "boxShadow": "rgba(0, 0, 0, 0.1) 0px 10px 15px -3px, rgba(0, 0, 0, 0.1) 0px 4px 6px -4px",
+    "inViewport": true,
+    "size": "168x36"
+   },
+   {
+    "name": "Open Sidebar",
+    "role": "button",
+    "id": "sidebar-open-button",
+    "indicator": true,
+    "outline": "solid 2px oklch(0.623 0.214 259.815)",
+    "inViewport": true,
+    "size": "34x34"
+   },
+   {
+    "name": "New Chat",
+    "role": "link",
+    "indicator": true,
+    "outline": "solid 2px oklab(0.621694 -0.0375975 -0.209273)",
+    "inViewport": true,
+    "size": "32x32"
+   },
+   {
+    "name": "Search",
+    "role": "button",
+    "indicator": true,
+    "outline": "solid 2px oklab(0.622779 -0.0377997 -0.210398)",
+    "inViewport": true,
+    "size": "32x32"
+   },
+   {
+    "name": "User menu",
+    "role": "button",
+    "indicator": true,
+    "outline": "solid 2px oklab(0.621261 -0.0375168 -0.208824)",
+    "inViewport": true,
+    "size": "33x34"
+   },
+   {
+    "name": "How can I help you today?",
+    "role": "textbox",
+    "id": "chat-input",
+    "indicator": false,
+    "outline": "none",
+    "inViewport": true,
+    "size": "722x25"
+   },
+   {
+    "name": "More",
+    "role": "button",
+    "id": "input-menu-button",
+    "indicator": true,
+    "outline": "solid 2px oklch(0.623 0.214 259.815)",
+    "inViewport": true,
+    "size": "30x30"
+   },
+   {
+    "name": "Selected model: Basic",
+    "role": "button",
+    "id": "model-selector-model-button",
+    "indicator": true,
+    "outline": "solid 2px oklch(0.623 0.214 259.815)",
+    "inViewport": true,
+    "size": "67x28"
+   },
+   {
+    "name": "Model controls",
+    "role": "button",
+    "indicator": true,
+    "outline": "solid 2px oklab(0.623472 -0.0375744 -0.209144)",
+    "inViewport": true,
+    "size": "16x30"
+   },
+   {
+    "name": "Give me a quick overview of Generative AI. Prompt",
+    "role": "button",
+    "indicator": true,
+    "outline": "solid 2px oklab(0.621139 -0.037494 -0.208697)",
+    "inViewport": true,
+    "size": "632x48"
+   },
+   {
+    "name": "Which model are you? (Which LLM? Which inference provider?) Prompt",
+    "role": "button",
+    "indicator": true,
+    "outline": "solid 2px oklab(0.622409 -0.0377307 -0.210014)",
+    "inViewport": true,
+    "size": "632x48"
+   },
+   {
+    "name": "Tell me a joke about UC Santa Cruz. Prompt",
+    "role": "button",
+    "indicator": true,
+    "outline": "solid 2px oklab(0.621511 -0.0375634 -0.209083)",
+    "inViewport": true,
+    "size": "632x48"
+   },
+   {
+    "name": "How are my chats with you stored and used? Prompt",
+    "role": "button",
+    "indicator": true,
+    "outline": "solid 2px oklab(0.622505 -0.0377486 -0.210114)",
+    "inViewport": true,
+    "size": "632x48"
+   },
+   {
+    "name": "What am I allowed to do here? Prompt",
+    "role": "button",
+    "indicator": true,
+    "outline": "solid 2px oklab(0.621654 -0.03759 -0.209231)",
+    "inViewport": true,
+    "size": "632x48"
+   },
+   {
+    "name": "Make me an awesome artifact with a 10-second countdown timer using HTML. It shou",
+    "role": "button",
+    "indicator": true,
+    "outline": "solid 2px oklab(0.621773 -0.0376122 -0.209354)",
+    "inViewport": true,
+    "size": "632x48"
+   },
+   {
+    "name": "Split screen",
+    "role": "button",
+    "indicator": true,
+    "outline": "solid 2px oklch(0.623 0.214 259.815)",
+    "inViewport": true,
+    "size": "28x28"
+   },
+   {
+    "name": "New Chat",
+    "role": "tab",
+    "id": "chat-panel-main-chat",
+    "indicator": true,
+    "outline": "solid 2px oklch(0.623 0.214 259.815)",
+    "inViewport": true,
+    "size": "83x28"
+   },
+   {
+    "name": "New tab",
+    "role": "button",
+    "indicator": true,
+    "outline": "solid 2px oklch(0.623 0.214 259.815)",
+    "inViewport": true,
+    "size": "28x28"
+   },
+   {
+    "name": "Temporary Chat",
+    "role": "button",
+    "id": "temporary-chat-button",
+    "indicator": true,
+    "outline": "solid 2px oklab(0.623113 -0.0377769 -0.210271)",
+    "inViewport": true,
+    "size": "24x24"
+   }
+  ],
+  "tab": {
+   "cycleClosed": true,
+   "leavesDocument": true,
+   "stops": 19,
+   "bodyStops": 0,
+   "withoutIndicator": [
+    "How can I help you today?"
+   ],
+   "unnamed": [],
+   "ariaHiddenFocus": [],
+   "offscreen": []
+  },
+  "skipLink": {
+   "afterSkip": {
+    "tag": "div",
+    "id": "main-content",
+    "outline": "solid 2px oklch(0.623 0.214 259.815)",
+    "inViewport": false,
+    "size": "1x1",
+    "indicator": true,
+    "axRole": "generic",
+    "axName": "",
+    "hash": "#main-content"
+   },
+   "nextTabStop": {
+    "name": "How can I help you today?",
+    "role": "textbox",
+    "id": "chat-input",
+    "indicator": false,
+    "outline": "none",
+    "inViewport": true,
+    "size": "722x25"
+   }
+  },
+  "composer": {
+   "tag": "div",
+   "role": "textbox",
+   "ariaLabel": "How can I help you today?",
+   "multiline": "true",
+   "contenteditable": "true"
+  },
+  "composerCaret": {
+   "controlShotsIdentical": true,
+   "shotsWithCaretAllowed": 10,
+   "shotsDifferingFromCaretHidden": 7,
+   "caretPainted": true,
+   "focused": "chat-input"
+  },
+  "composerFocusStyle": {
+   "ancestorsCompared": 7,
+   "anyComputedStyleDifference": false,
+   "caretColor": "oklch(0.373 0.034 259.733)"
+  },
+  "motion": {
+   "prefersReduced": false,
+   "visibleElementsWithTransition": 25,
+   "visibleAnimations": {
+    "svelte-6tnq1o-fadeInUp 0.2s x1 on button 632x48 in button[]": 4
+   },
+   "reducedMotionMediaRules": 6
+  }
+ },
+ "sidebarOpen": {
+  "title": "BayLeaf (Open WebUI)",
+  "axe": {
+   "violations": [
+    {
+     "id": "color-contrast",
+     "impact": "serious",
+     "wcag": [
+      "wcag143"
+     ],
+     "count": 3,
+     "nodes": [
+      {
+       "target": "#sidebar-folders-button > span:nth-child(1)",
+       "html": "<span>Folders</span>",
+       "detail": "Element has insufficient color contrast of 1.95 (foreground color: #b4b4b4, background color: #f8f8f8, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1"
+      },
+      {
+       "target": "#sidebar-chats-button > span:nth-child(1)",
+       "html": "<span>Chats</span>",
+       "detail": "Element has insufficient color contrast of 1.95 (foreground color: #b4b4b4, background color: #f8f8f8, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1"
+      },
+      {
+       "target": ".line-clamp-2 > p",
+       "html": "<p>Available to the entire campus community.</p>",
+       "detail": "Element has insufficient color contrast of 2.77 (foreground color: #9b9b9b, background color: #ffffff, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1"
+      }
+     ]
+    },
+    {
+     "id": "meta-viewport",
+     "impact": "moderate",
+     "wcag": [
+      "wcag144"
+     ],
+     "count": 1,
+     "nodes": [
+      {
+       "target": "meta[name=\"viewport\"]",
+       "html": "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content\">",
+       "detail": "maximum-scale=1 on <meta> tag disables zooming on mobile devices"
+      }
+     ]
+    }
+   ],
+   "incomplete": [
+    {
+     "id": "aria-required-children",
+     "impact": "critical",
+     "wcag": [
+      "wcag131"
+     ],
+     "count": 1,
+     "nodes": [
+      {
+       "target": ".pt-1\\.5 > div[role=\"list\"]",
+       "html": "<div role=\"list\"></div>",
+       "detail": "Expecting ARIA child role to be added: listitem"
+      }
+     ]
+    },
+    {
+     "id": "color-contrast",
+     "impact": "serious",
+     "wcag": [
+      "wcag143"
+     ],
+     "count": 1,
+     "nodes": [
+      {
+       "target": ".rounded-xl.px-1\\.5[aria-haspopup=\"true\"] > .truncate.self-center.font-normal",
+       "html": "<div class=\" self-center font-normal truncate\">BayLeaf Probe</div>",
+       "detail": "Element's background color could not be determined because it is overlapped by another element"
+      }
+     ]
+    }
+   ],
+   "passes": 26
+  },
+  "tree": {
+   "headings": [
+    {
+     "level": 2,
+     "name": "Basic"
+    },
+    {
+     "level": 3,
+     "name": "Suggested"
+    },
+    {
+     "level": 2,
+     "name": "Folders"
+    },
+    {
+     "level": 2,
+     "name": "Chats"
+    }
+   ],
+   "landmarks": [
+    {
+     "role": "navigation",
+     "name": "Chat history"
+    },
+    {
+     "role": "main",
+     "name": ""
+    },
+    {
+     "role": "navigation",
+     "name": ""
+    },
+    {
+     "role": "form",
+     "name": ""
+    }
+   ],
+   "live": [
+    {
+     "role": "generic",
+     "name": "",
+     "live": "polite"
+    },
+    {
+     "role": "generic",
+     "name": "",
+     "live": "assertive"
+    },
+    {
+     "role": "generic",
+     "name": "",
+     "live": "polite"
+    }
+   ],
+   "dialogs": [],
+   "controls": 27,
+   "unnamed": [],
+   "named": [
+    {
+     "role": "link",
+     "name": "Skip to main content"
+    },
+    {
+     "role": "link",
+     "name": "New Chat"
+    },
+    {
+     "role": "link",
+     "name": "BayLeaf (Open WebUI)"
+    },
+    {
+     "role": "link",
+     "name": "New Chat"
+    },
+    {
+     "role": "button",
+     "name": "Search"
+    },
+    {
+     "role": "button",
+     "name": "Notifications"
+    },
+    {
+     "role": "button",
+     "name": "Close Sidebar"
+    },
+    {
+     "role": "button",
+     "name": "Open User Profile Menu BayLeaf Probe",
+     "expanded": false,
+     "hasPopup": "menu"
+    },
+    {
+     "role": "button",
+     "name": "Split screen"
+    },
+    {
+     "role": "tab",
+     "name": "New Chat",
+     "selected": true
+    },
+    {
+     "role": "button",
+     "name": "New tab",
+     "expanded": false,
+     "hasPopup": "menu"
+    },
+    {
+     "role": "button",
+     "name": "Temporary Chat"
+    },
+    {
+     "role": "button",
+     "name": "New Folder"
+    },
+    {
+     "role": "button",
+     "name": "Folders",
+     "expanded": false
+    },
+    {
+     "role": "button",
+     "name": "Chats",
+     "expanded": true
+    },
+    {
+     "role": "button",
+     "name": "Make me an awesome artifact with a 10-second countdown timer using HTML. It should include a start/s"
+    },
+    {
+     "role": "button",
+     "name": "Which model are you? (Which LLM? Which inference provider?) Prompt"
+    },
+    {
+     "role": "button",
+     "name": "What am I allowed to do here? Prompt"
+    },
+    {
+     "role": "button",
+     "name": "Tell me a joke about UC Santa Cruz. Prompt"
+    },
+    {
+     "role": "button",
+     "name": "How are my chats with you stored and used? Prompt"
+    },
+    {
+     "role": "button",
+     "name": "Give me a quick overview of Generative AI. Prompt"
+    },
+    {
+     "role": "button",
+     "name": "More",
+     "expanded": false,
+     "hasPopup": "menu"
+    },
+    {
+     "role": "button",
+     "name": "Selected model: Basic",
+     "expanded": false,
+     "hasPopup": "listbox"
+    },
+    {
+     "role": "button",
+     "name": "Send message",
+     "disabled": true
+    },
+    {
+     "role": "button",
+     "name": "More",
+     "expanded": false,
+     "hasPopup": "menu"
+    },
+    {
+     "role": "button",
+     "name": "Model controls",
+     "expanded": false,
+     "hasPopup": "menu"
+    },
+    {
+     "role": "textbox",
+     "name": "How can I help you today?"
+    }
+   ]
+  },
+  "focusOnLoad": {
+   "tag": "div",
+   "id": "chat-input",
+   "roleAttr": "textbox",
+   "ariaLabel": "How can I help you today?",
+   "outline": "none",
+   "inViewport": true,
+   "size": "722x25",
+   "indicator": false,
+   "axRole": "textbox",
+   "axName": "How can I help you today?"
+  },
+  "tabTrail": [
+   {
+    "name": "Skip to main content",
+    "role": "link",
+    "indicator": true,
+    "outline": "solid 2px oklch(0.623 0.214 259.815)",
+    "boxShadow": "rgba(0, 0, 0, 0.1) 0px 10px 15px -3px, rgba(0, 0, 0, 0.1) 0px 4px 6px -4px",
+    "inViewport": true,
+    "size": "168x36"
+   },
+   {
+    "name": "New Chat",
+    "role": "link",
+    "indicator": true,
+    "outline": "solid 2px oklab(0.622809 -0.0377769 -0.210271)",
+    "inViewport": true,
+    "size": "34x34"
+   },
+   {
+    "name": "BayLeaf (Open WebUI)",
+    "role": "link",
+    "indicator": true,
+    "outline": "solid 2px oklch(0.623 0.214 259.815)",
+    "inViewport": true,
+    "size": "129x34"
+   },
+   {
+    "name": "Notifications",
+    "role": "button",
+    "indicator": true,
+    "outline": "solid 2px oklab(0.622812 -0.037778 -0.210278)",
+    "inViewport": true,
+    "size": "30x30"
+   },
+   {
+    "name": "Close Sidebar",
+    "role": "button",
+    "indicator": true,
+    "outline": "solid 2px oklab(0.622217 -0.0375788 -0.209168)",
+    "inViewport": true,
+    "size": "30x30"
+   },
+   {
+    "name": "New Chat",
+    "role": "link",
+    "id": "sidebar-new-chat-button",
+    "indicator": true,
+    "outline": "solid 2px oklab(0.622525 -0.0377524 -0.210135)",
+    "inViewport": true,
+    "size": "236x32"
+   },
+   {
+    "name": "Search",
+    "role": "button",
+    "id": "sidebar-search-button",
+    "indicator": true,
+    "outline": "solid 2px oklab(0.622694 -0.037784 -0.210311)",
+    "inViewport": true,
+    "size": "236x32"
+   },
+   {
+    "name": "Folders",
+    "role": "button",
+    "id": "sidebar-folders-button",
+    "indicator": true,
+    "outline": "solid 2px oklch(0.623 0.214 259.815)",
+    "inViewport": true,
+    "size": "196x24"
+   },
+   {
+    "name": "New Folder",
+    "role": "button",
+    "indicator": true,
+    "outline": "solid 2px oklch(0.623 0.214 259.815)",
+    "inViewport": true,
+    "size": "28x28"
+   },
+   {
+    "name": "Chats",
+    "role": "button",
+    "id": "sidebar-chats-button",
+    "indicator": true,
+    "outline": "solid 2px oklch(0.623 0.214 259.815)",
+    "inViewport": true,
+    "size": "196x24"
+   },
+   {
+    "name": "More",
+    "role": "button",
+    "indicator": true,
+    "outline": "solid 2px oklch(0.623 0.214 259.815)",
+    "inViewport": true,
+    "size": "28x28"
+   },
+   {
+    "name": "Open User Profile Menu BayLeaf Probe",
+    "role": "button",
+    "indicator": true,
+    "outline": "solid 2px oklab(0.621601 -0.0375802 -0.209176)",
+    "inViewport": true,
+    "size": "236x34"
+   },
+   {
+    "name": "Resize panel",
+    "role": "separator",
+    "id": "sidebar-resizer",
+    "indicator": true,
+    "outline": "solid 2px oklab(0.621281 -0.0375206 -0.208844)",
+    "inViewport": true,
+    "size": "1x720"
+   },
+   {
+    "name": "How can I help you today?",
+    "role": "textbox",
+    "id": "chat-input",
+    "indicator": false,
+    "outline": "none",
+    "inViewport": true,
+    "size": "722x25"
+   },
+   {
+    "name": "More",
+    "role": "button",
+    "id": "input-menu-button",
+    "indicator": true,
+    "outline": "solid 2px oklch(0.623 0.214 259.815)",
+    "inViewport": true,
+    "size": "30x30"
+   },
+   {
+    "name": "Selected model: Basic",
+    "role": "button",
+    "id": "model-selector-model-button",
+    "indicator": true,
+    "outline": "solid 2px oklch(0.623 0.214 259.815)",
+    "inViewport": true,
+    "size": "67x28"
+   },
+   {
+    "name": "Model controls",
+    "role": "button",
+    "indicator": true,
+    "outline": "solid 2px oklab(0.623471 -0.037575 -0.209148)",
+    "inViewport": true,
+    "size": "16x30"
+   },
+   {
+    "name": "Make me an awesome artifact with a 10-second countdown timer using HTML. It shou",
+    "role": "button",
+    "indicator": true,
+    "outline": "solid 2px oklab(0.622662 -0.0377779 -0.210277)",
+    "inViewport": true,
+    "size": "632x48"
+   },
+   {
+    "name": "Which model are you? (Which LLM? Which inference provider?) Prompt",
+    "role": "button",
+    "indicator": true,
+    "outline": "solid 2px oklab(0.621637 -0.0375868 -0.209213)",
+    "inViewport": true,
+    "size": "632x48"
+   },
+   {
+    "name": "What am I allowed to do here? Prompt",
+    "role": "button",
+    "indicator": true,
+    "outline": "solid 2px oklab(0.621511 -0.0375634 -0.209083)",
+    "inViewport": true,
+    "size": "632x48"
+   },
+   {
+    "name": "Tell me a joke about UC Santa Cruz. Prompt",
+    "role": "button",
+    "indicator": true,
+    "outline": "solid 2px oklab(0.621688 -0.0375965 -0.209267)",
+    "inViewport": true,
+    "size": "632x48"
+   },
+   {
+    "name": "How are my chats with you stored and used? Prompt",
+    "role": "button",
+    "indicator": true,
+    "outline": "solid 2px oklab(0.621547 -0.0375702 -0.209121)",
+    "inViewport": true,
+    "size": "632x48"
+   },
+   {
+    "name": "Give me a quick overview of Generative AI. Prompt",
+    "role": "button",
+    "indicator": true,
+    "outline": "solid 2px oklab(0.622505 -0.0377486 -0.210114)",
+    "inViewport": true,
+    "size": "632x48"
+   },
+   {
+    "name": "Split screen",
+    "role": "button",
+    "indicator": true,
+    "outline": "solid 2px oklch(0.623 0.214 259.815)",
+    "inViewport": true,
+    "size": "28x28"
+   },
+   {
+    "name": "New Chat",
+    "role": "tab",
+    "id": "chat-panel-main-chat",
+    "indicator": true,
+    "outline": "solid 2px oklch(0.623 0.214 259.815)",
+    "inViewport": true,
+    "size": "83x28"
+   },
+   {
+    "name": "New tab",
+    "role": "button",
+    "indicator": true,
+    "outline": "solid 2px oklch(0.623 0.214 259.815)",
+    "inViewport": true,
+    "size": "28x28"
+   },
+   {
+    "name": "Temporary Chat",
+    "role": "button",
+    "id": "temporary-chat-button",
+    "indicator": true,
+    "outline": "solid 2px oklab(0.623165 -0.0377475 -0.210108)",
+    "inViewport": true,
+    "size": "24x24"
+   }
+  ],
+  "tab": {
+   "cycleClosed": true,
+   "leavesDocument": true,
+   "stops": 27,
+   "bodyStops": 0,
+   "withoutIndicator": [
+    "How can I help you today?"
+   ],
+   "unnamed": [],
+   "ariaHiddenFocus": [],
+   "offscreen": []
+  },
+  "skipLink": {
+   "afterSkip": {
+    "tag": "div",
+    "id": "main-content",
+    "outline": "solid 2px oklch(0.623 0.214 259.815)",
+    "inViewport": false,
+    "size": "1x1",
+    "indicator": true,
+    "axRole": "generic",
+    "axName": "",
+    "hash": "#main-content"
+   },
+   "nextTabStop": {
+    "name": "How can I help you today?",
+    "role": "textbox",
+    "id": "chat-input",
+    "indicator": false,
+    "outline": "none",
+    "inViewport": true,
+    "size": "722x25"
+   }
+  },
+  "composer": {
+   "tag": "div",
+   "role": "textbox",
+   "ariaLabel": "How can I help you today?",
+   "multiline": "true",
+   "contenteditable": "true"
+  },
+  "composerCaret": {
+   "controlShotsIdentical": true,
+   "shotsWithCaretAllowed": 10,
+   "shotsDifferingFromCaretHidden": 5,
+   "caretPainted": true,
+   "focused": "chat-input"
+  },
+  "composerFocusStyle": {
+   "ancestorsCompared": 7,
+   "anyComputedStyleDifference": false,
+   "caretColor": "oklch(0.373 0.034 259.733)"
+  },
+  "motion": {
+   "prefersReduced": false,
+   "visibleElementsWithTransition": 27,
+   "visibleAnimations": {
+    "svelte-6tnq1o-fadeInUp 0.2s x1 on button 632x48 in button[]": 4
+   },
+   "reducedMotionMediaRules": 6
+  }
+ }
+}

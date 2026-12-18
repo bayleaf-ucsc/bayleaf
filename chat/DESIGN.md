@@ -1323,6 +1323,69 @@ The existing UptimeRobot monitor remains the basic reachability check. The new
 transaction monitor is configured manually by Adam; verify its first samples
 and alert delivery before treating setup as complete.
 
+### Accessibility Evidence Harness
+
+`vpat-recordings/` gathers accessibility evidence from production with the same
+dedicated non-admin `probe@bayleaf.dev` identity the probe uses. It is
+operator-run, never scheduled, and changes no Chat configuration. The
+conformance statement it feeds is [`../politics/VPAT-chat.md`](../politics/VPAT-chat.md).
+
+Design decisions (2026-12-17, issue #68):
+
+- **Two harnesses, by evidence type.** `pass.mjs` runs a local headless
+  Chromium for the measuring pass, because that work needs the DevTools
+  accessibility tree, media-feature emulation and instrumentation installed
+  before page scripts, and because a local browser leaves no full-DOM
+  recording with a third party. `record.mjs` stays on Cloudflare Browser Run
+  for a single publishable keyboard recording from a neutral network location.
+- **Instruments measure, people judge.** Manifests record what was observed;
+  conformance levels are assigned in the VPAT, where accessibility-tree and
+  live-region findings are labeled as proxies for screen-reader behavior and
+  cannot by themselves support a Supports claim.
+- **Manifests in git, media out.** Per-scene JSON manifests are committed under
+  `../politics/vpat-chat-videos/<date>/`. Screenshots and video are written to
+  an ignored directory until the operator decides whether and how to publish
+  them (the September MP4 is tracked with Git LFS).
+- **The probe account is shared, so the harness yields to the probe, and the
+  yielding is enforced.** The rules live as pure, tested functions in
+  `vpat-recordings/guards.mjs` and are applied where requests leave the headless
+  browser: only `probe@bayleaf.dev`; an empty account (no chats, no folders)
+  before anything happens; writes only to chats and the one folder this run
+  created; at most three live chats, below the five at which the probe's
+  cleanup refuses to scan; markers (`bayleaf-vpat-v1:<ms>:<uuid>`, distinct from
+  the probe's) registered before creation so a chat whose reply is lost can be
+  recovered by exact marker; a sweep that is not clean halts the run. An
+  in-flight production probe chat is recognized by its own marker and left
+  alone. This was a convention in the first version; an independent review of
+  PR #215 showed a keyboard flow could have moved and deleted a concurrent
+  probe chat, so it became a boundary (`boundary.mjs`, matched on origin and
+  normalized path, with one folder-deletion verdict shared by the page and
+  cleanup paths).
+- **No destructive negative test holds a production credential or a route to
+  production.** The first attempt to demonstrate the boundary aimed forbidden
+  requests, a bulk delete among them, at production from a signed-in page and
+  trusted the boundary to stop them. It did, and it was still the wrong test:
+  a regression would have landed before the assertion. Those tests now run in
+  `boundary.test.mjs` against an in-memory fake on loopback.
+- **Code Sandbox tools are not invoked, by refusal rather than by care.** The
+  same pseudo-user owns the sandbox fixture the `/api/sandbox` monitors watch in
+  standby. Its toggle is tested; a completion carrying `lathe`, or any toolkit
+  or model a scene did not declare, is aborted before it leaves the browser.
+- **Upstream reports are reproduced off BayLeaf first.** `vpat-recordings/stock/`
+  runs the same instruments against a disposable stock container with a
+  scripted model, on the latest release and `dev`, with and without Open
+  WebUI's Accessibility Mode. Only what reproduces there is reported, so no
+  report depends on BayLeaf's configuration, account or inference.
+- **Accessibility Mode is a per-user setting BayLeaf does not set.** The pass
+  measures the default (off) and re-checks the affected criteria with it on
+  for the synthetic account, restoring it afterward.
+- **Re-run per upgrade is intended but not automated.** A full pass takes about
+  six minutes; nothing schedules it.
+
+Run records: [`evidence/accessibility-passes.md`](evidence/accessibility-passes.md).
+Procedure: the
+[accessibility-evidence playbook](../.agents/skills/bayleaf-ops-router/playbooks/accessibility-evidence.md).
+
 ### Pull (single item)
 
 ```bash
@@ -1383,7 +1446,7 @@ explore the API surface directly.
 ```
 chat/
 ├── DESIGN.md               # This file
-├── evidence/               # Dated upgrade records (Open WebUI, Lathe)
+├── evidence/               # Dated run records (upgrades, retention, accessibility passes)
 ├── models/
 │   ├── basic/
 │   │   ├── model.json      # Params, meta, system prompt, capabilities

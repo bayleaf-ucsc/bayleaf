@@ -1,0 +1,954 @@
+{
+ "scene": "toolkits",
+ "capturedAt": "2026-12-18T01:00:36.983Z",
+ "surface": "https://chat.bayleaf.dev",
+ "axe": "4.14.1",
+ "chromium": "149.0.7827.55",
+ "reach": {
+  "presses": 1,
+  "name": "More",
+  "role": "button",
+  "id": "input-menu-button",
+  "indicator": true,
+  "outline": "solid 2px oklch(0.623 0.214 259.815)",
+  "inViewport": true,
+  "size": "30x30"
+ },
+ "menu": {
+  "trigger": {
+   "name": "More",
+   "role": "button"
+  },
+  "triggerStateOpen": {
+   "expanded": true,
+   "hasPopup": "menu"
+  },
+  "opened": [
+   {
+    "role": "menu",
+    "name": ""
+   }
+  ],
+  "outline": [
+   "menu",
+   "  menuitem \"Upload Files\"",
+   "  menuitem \"Capture\"",
+   "  menuitem \"Attachments\"",
+   "  menuitem \"Tools 5\"",
+   "  menuitem \"Skills 2 2 selected\""
+  ],
+  "focusOnOpen": {
+   "name": "Upload Files",
+   "role": "menuitem",
+   "indicator": true,
+   "outline": "solid 2px oklch(0.623 0.214 259.815)",
+   "inViewport": true,
+   "size": "274x27"
+  },
+  "axe": {
+   "violations": [
+    {
+     "id": "color-contrast",
+     "impact": "serious",
+     "wcag": [
+      "wcag143"
+     ],
+     "count": 2,
+     "nodes": [
+      {
+       "target": ".line-clamp-2 > p",
+       "html": "<p>Available to the entire campus community.</p>",
+       "detail": "Element has insufficient color contrast of 2.77 (foreground color: #9b9b9b, background color: #ffffff, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1"
+      },
+      {
+       "target": ".gap-2.text-base-500.shrink-0 > .text-xs",
+       "html": "<span class=\"text-xs\">2 selected</span>",
+       "detail": "Element has insufficient color contrast of 2.77 (foreground color: #9b9b9b, background color: #ffffff, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1"
+      }
+     ]
+    },
+    {
+     "id": "meta-viewport",
+     "impact": "moderate",
+     "wcag": [
+      "wcag144"
+     ],
+     "count": 1,
+     "nodes": [
+      {
+       "target": "meta[name=\"viewport\"]",
+       "html": "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content\">",
+       "detail": "maximum-scale=1 on <meta> tag disables zooming on mobile devices"
+      }
+     ]
+    }
+   ],
+   "incomplete": [
+    {
+     "id": "color-contrast",
+     "impact": "serious",
+     "wcag": [
+      "wcag143"
+     ],
+     "count": 2,
+     "nodes": [
+      {
+       "target": ".h-\\[1\\.6875rem\\].hover\\:bg-base-50\\/40[role=\"menuitem\"]:nth-child(1) > .justify-between.w-full.items-center > .line-clamp-1 > .ml-0\\.5.text-base-500",
+       "html": "<span class=\"ml-0.5 text-base-500\">5</span>",
+       "detail": "Element content is too short to determine if it is actual text content"
+      },
+      {
+       "target": ".h-\\[1\\.6875rem\\].hover\\:bg-base-50\\/40[role=\"menuitem\"]:nth-child(2) > .justify-between.w-full.items-center > .line-clamp-1 > .ml-0\\.5.text-base-500",
+       "html": "<span class=\"ml-0.5 text-base-500\">2</span>",
+       "detail": "Element content is too short to determine if it is actual text content"
+      }
+     ]
+    }
+   ],
+   "passes": 26
+  },
+  "arrowDown": [
+   {
+    "name": "Capture",
+    "role": "menuitem",
+    "indicator": true
+   },
+   {
+    "name": "Attachments",
+    "role": "menuitem",
+    "indicator": true
+   },
+   {
+    "name": "Tools 5",
+    "role": "menuitem",
+    "indicator": true
+   },
+   {
+    "name": "Skills 2 2 selected",
+    "role": "menuitem",
+    "indicator": true
+   },
+   {
+    "name": "Upload Files",
+    "role": "menuitem",
+    "indicator": true
+   }
+  ],
+  "tab": [
+   {
+    "name": "Capture",
+    "role": "menuitem",
+    "indicator": true
+   },
+   {
+    "name": "Attachments",
+    "role": "menuitem",
+    "indicator": true
+   }
+  ],
+  "stillOpenAfterTab": [
+   {
+    "role": "menu",
+    "name": ""
+   }
+  ],
+  "afterEscape": {
+   "open": [],
+   "focus": "How can I help you today?",
+   "focusReturnedToTrigger": false
+  }
+ },
+ "toolsItem": {
+  "presses": 3,
+  "name": "Tools 5",
+  "role": "menuitem",
+  "indicator": true,
+  "outline": "solid 2px oklch(0.623 0.214 259.815)",
+  "inViewport": true,
+  "size": "274x27"
+ },
+ "toolsMenu": {
+  "outline": [
+   "menu",
+   "  menuitem \"Tools 5\"",
+   "  textbox \"Search tools\"",
+   "  menuitemcheckbox \"Code Sandbox\" [checked=false]",
+   "  menuitem \"Valves\"",
+   "  menuitemcheckbox \"Campus Directory\" [checked=false]",
+   "  menuitemcheckbox \"Google Workspace\" [checked=false]",
+   "  menuitemcheckbox \"Web Context\" [checked=false]",
+   "  menuitemcheckbox \"Whole Document Retrieval\" [checked=false]"
+  ],
+  "focus": {
+   "name": "",
+   "role": "IGNORED"
+  },
+  "rows": [
+   {
+    "role": "menuitemcheckbox",
+    "name": "Code Sandbox",
+    "checked": "false"
+   },
+   {
+    "role": "menuitemcheckbox",
+    "name": "Campus Directory",
+    "checked": "false"
+   },
+   {
+    "role": "menuitemcheckbox",
+    "name": "Google Workspace",
+    "checked": "false"
+   },
+   {
+    "role": "menuitemcheckbox",
+    "name": "Web Context",
+    "checked": "false"
+   },
+   {
+    "role": "menuitemcheckbox",
+    "name": "Whole Document Retrieval",
+    "checked": "false"
+   }
+  ],
+  "axe": {
+   "violations": [
+    {
+     "id": "aria-required-children",
+     "impact": "critical",
+     "wcag": [
+      "wcag131"
+     ],
+     "count": 1,
+     "nodes": [
+      {
+       "target": ".overflow-hidden\\!",
+       "html": "<div role=\"menu\" tabindex=\"-1\" class=\"no-drag-region flex flex-col overflow-hidden!\" style=\"max-height: 18rem; position: fixed; z-index: 9999; inset: 360.688px auto auto 294px;\">",
+       "detail": "Element has children which are not allowed: input[aria-label]"
+      }
+     ]
+    },
+    {
+     "id": "color-contrast",
+     "impact": "serious",
+     "wcag": [
+      "wcag143"
+     ],
+     "count": 1,
+     "nodes": [
+      {
+       "target": ".line-clamp-2 > p",
+       "html": "<p>Available to the entire campus community.</p>",
+       "detail": "Element has insufficient color contrast of 2.77 (foreground color: #9b9b9b, background color: #ffffff, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1"
+      }
+     ]
+    },
+    {
+     "id": "meta-viewport",
+     "impact": "moderate",
+     "wcag": [
+      "wcag144"
+     ],
+     "count": 1,
+     "nodes": [
+      {
+       "target": "meta[name=\"viewport\"]",
+       "html": "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content\">",
+       "detail": "maximum-scale=1 on <meta> tag disables zooming on mobile devices"
+      }
+     ]
+    }
+   ],
+   "incomplete": [
+    {
+     "id": "color-contrast",
+     "impact": "serious",
+     "wcag": [
+      "wcag143"
+     ],
+     "count": 1,
+     "nodes": [
+      {
+       "target": ".ml-0\\.5",
+       "html": "<span class=\"ml-0.5 text-base-500\">5</span>",
+       "detail": "Element content is too short to determine if it is actual text content"
+      }
+     ]
+    }
+   ],
+   "passes": 29
+  },
+  "arrowDown": {
+   "from": "body",
+   "to": "body",
+   "movedToAnotherItem": false
+  },
+  "searchFieldFocusStyle": {
+   "measured": true,
+   "ownOutline": "none 1px",
+   "anyComputedStyleDifference": true
+  }
+ },
+ "toggles": {
+  "Web Context": {
+   "at": {
+    "presses": 5,
+    "name": "Web Context",
+    "role": "menuitemcheckbox",
+    "indicator": true,
+    "outline": "none",
+    "wrapperRing": "div outline 2px oklch(0.623 0.214 259.815)",
+    "inViewport": true,
+    "size": "220x20"
+   },
+   "key": "Enter",
+   "menuStillOpen": true,
+   "after": [
+    {
+     "role": "menuitemcheckbox",
+     "name": "Web Context",
+     "checked": "true"
+    }
+   ],
+   "focusAfter": "Web Context",
+   "liveWindowMs": 965,
+   "liveEvents": 0,
+   "live": []
+  },
+  "Code Sandbox": {
+   "at": {
+    "presses": 4,
+    "name": "Code Sandbox",
+    "role": "menuitemcheckbox",
+    "indicator": true,
+    "outline": "none",
+    "wrapperRing": "div outline 2px oklch(0.623 0.214 259.815)",
+    "inViewport": true,
+    "size": "196x20"
+   },
+   "key": "Space",
+   "menuStillOpen": true,
+   "after": [
+    {
+     "role": "menuitemcheckbox",
+     "name": "Code Sandbox",
+     "checked": "true"
+    }
+   ],
+   "focusAfter": "Code Sandbox",
+   "liveWindowMs": 963,
+   "liveEvents": 0,
+   "live": []
+  },
+  "Code Sandbox (second press, back off)": {
+   "at": null,
+   "key": "Space",
+   "menuStillOpen": true,
+   "after": [
+    {
+     "role": "menuitemcheckbox",
+     "name": "Code Sandbox",
+     "checked": "false"
+    }
+   ],
+   "focusAfter": "Code Sandbox",
+   "liveWindowMs": 963,
+   "liveEvents": 0,
+   "live": []
+  }
+ },
+ "toolkitsEnabledBeforeSend": [
+  "Web Context"
+ ],
+ "afterClose": {
+  "focus": "How can I help you today?",
+  "composer": [
+   "More",
+   "Selected model: Basic",
+   "Model controls",
+   "Send message [disabled]"
+  ]
+ },
+ "stream": {
+  "seconds": 7.4,
+  "states": [
+   {
+    "atMs": 39,
+    "focus": "chat-input",
+    "composerButtons": [
+     "More",
+     "Selected model: Basic",
+     "Model controls",
+     "Stop"
+    ],
+    "regions": [
+     "div[role=null live=polite busy=null] chars=13",
+     "div[role=log live=polite busy=null] chars=199",
+     "div[role=null live=polite busy=null] chars=0",
+     "div#svelte-announcer[role=null live=assertive busy=null] chars=0"
+    ],
+    "busy": 0,
+    "done": 0
+   }
+  ],
+  "midStream": {
+   "live": [
+    {
+     "role": "generic",
+     "name": "",
+     "live": "polite"
+    },
+    {
+     "role": "generic",
+     "name": "",
+     "live": "assertive"
+    },
+    {
+     "role": "generic",
+     "name": "",
+     "live": "polite"
+    },
+    {
+     "role": "log",
+     "name": "",
+     "live": "polite"
+    }
+   ],
+   "stop": [
+    "Stop"
+   ],
+   "outline": [
+    "main",
+    "  tabpanel \"New Chat\"",
+    "    navigation",
+    "    generic [live=polite]",
+    "    region \"Chat Conversation\"",
+    "      heading \"Chat Conversation\" [level=2]",
+    "      log [live=polite]",
+    "        list",
+    "          listitem [level=1]",
+    "            button \"Edit\"",
+    "            button \"Copy\"",
+    "          listitem [level=1]",
+    "            heading \"Basic\" [level=3]",
+    "    form",
+    "      textbox \"Send a Message\"",
+    "      button \"More\" [expanded=false hasPopup=menu]",
+    "      button \"Selected model: Basic\" [expanded=false hasPopup=listbox]",
+    "      button \"Model controls\" [expanded=false hasPopup=menu]",
+    "      button \"Stop\"",
+    "  button \"Split screen\" [pressed=false]",
+    "  tablist \"Tabs\"",
+    "    tab \"New Chat\" [selected=true]",
+    "  button \"New tab\" [expanded=false hasPopup=menu]",
+    "  button \"Temporary Chat\""
+   ]
+  },
+  "live": [
+   {
+    "region": "4:div[role=log live=polite atomic=false relevant=additions]",
+    "additions": 1,
+    "textAdditions": 1,
+    "addedChars": 25,
+    "textChanges": 0,
+    "removals": 0,
+    "inserted": 1,
+    "busyChanges": 0,
+    "firstMs": 19620,
+    "lastMs": 19625,
+    "samples": [
+     "Basic"
+    ],
+    "spanMs": 5
+   },
+   {
+    "region": "2:div[role=- live=polite atomic=true relevant=-]",
+    "additions": 0,
+    "textAdditions": 0,
+    "addedChars": 0,
+    "textChanges": 2,
+    "removals": 0,
+    "inserted": 0,
+    "busyChanges": 0,
+    "firstMs": 19625,
+    "lastMs": 26714,
+    "samples": [
+     "Generating...",
+     "Response complete"
+    ],
+    "spanMs": 7089
+   },
+   {
+    "region": "5:div[role=log live=polite atomic=false relevant=additions]",
+    "additions": 116,
+    "textAdditions": 90,
+    "addedChars": 1734,
+    "textChanges": 6,
+    "removals": 98,
+    "inserted": 1,
+    "busyChanges": 0,
+    "firstMs": 20010,
+    "lastMs": 26714,
+    "samples": [
+     "Reading skill Reading skill",
+     "Read skill",
+     "Read skill, search",
+     "The Banana Slug is UC",
+     "Santa",
+     "Cruz's",
+     "official",
+     "mascot,"
+    ],
+    "spanMs": 6704
+   }
+  ],
+  "liveTimeline": [
+   "28ms r4 region-inserted  \"\"",
+   "33ms r4 addition 25 \"Basic\"",
+   "33ms r2 text 13 \"Generating...\"",
+   "418ms r5 region-inserted  \"\"",
+   "2934ms r5 addition 1 \"\"",
+   "2950ms r5 addition 32 \"Reading skill Reading skill\"",
+   "3036ms r5 text 10 \"Read skill\"",
+   "3036ms r5 addition 1 \"\"",
+   "3036ms r5 text 10 \"Read skill\"",
+   "3832ms r5 addition 15 \"Read skill\"",
+   "4020ms r5 text 18 \"Read skill, search\"",
+   "6076ms r5 addition 1 \"\"",
+   "6081ms r5 addition 22 \"The Banana Slug is UC\"",
+   "6172ms r5 addition 6 \"Santa\"",
+   "6172ms r5 addition 7 \"Cruz's\"",
+   "6172ms r5 addition 9 \"official\"",
+   "6172ms r5 addition 8 \"mascot,\"",
+   "6172ms r5 addition 7 \"\"Sammy\"",
+   "6172ms r5 addition 4 \"the\"",
+   "6172ms r5 addition 6 \"Slug\"\"",
+   "6172ms r5 addition 2 \"—\"",
+   "6172ms r5 addition 2 \"a\"",
+   "6172ms r5 addition 7 \"bright\"",
+   "6172ms r5 addition 8 \"yellow,\"",
+   "6255ms r5 addition 11 \"shell-less\"",
+   "6255ms r5 addition 8 \"mollusk\"",
+   "6255ms r5 addition 7 \"native\"",
+   "6255ms r5 addition 3 \"to\"",
+   "6255ms r5 addition 4 \"the\"",
+   "6255ms r5 addition 7 \"campus\"",
+   "6264ms r5 addition 8 \"redwood\"",
+   "6264ms r5 addition 8 \"forests\"",
+   "6264ms r5 addition 5 \"that\"",
+   "6264ms r5 addition 9 \"students\"",
+   "6264ms r5 addition 9 \"embraced\"",
+   "6264ms r5 addition 3 \"as\"",
+   "6264ms r5 addition 3 \"an\"",
+   "6264ms r5 addition 11 \"unofficial\"",
+   "6264ms r5 addition 7 \"mascot\"",
+   "6264ms r5 addition 3 \"in\"",
+   "6264ms r5 addition 4 \"the\"",
+   "6264ms r5 addition 11 \"university\"",
+   "6264ms r5 text 9 \"campus's\"",
+   "6345ms r5 addition 6 \"early\"",
+   "6345ms r5 addition 6 \"years\"",
+   "6345ms r5 addition 3 \"as\"",
+   "6345ms r5 text 13 \"university's\"",
+   "6356ms r5 addition 2 \"a\"",
+   "6356ms r5 addition 8 \"counter\"",
+   "6356ms r5 addition 3 \"to\"",
+   "6356ms r5 addition 4 \"the\"",
+   "6356ms r5 addition 17 \"fierce-athletics\"",
+   "6439ms r5 addition 8 \"culture\"",
+   "6439ms r5 addition 11 \"elsewhere.\"",
+   "6439ms r5 addition 3 \"It\"",
+   "6439ms r5 addition 4 \"was\"",
+   "6439ms r5 addition 5 \"made\"",
+   "6439ms r5 addition 9 \"official\"",
+   "6447ms r5 addition 3 \"in\"",
+   "6447ms r5 addition 5 \"1986\"",
+   "6447ms r5 addition 6 \"after\"",
+   "6447ms r5 addition 9 \"students\"",
+   "6538ms r5 addition 15 \"overwhelmingly\"",
+   "6538ms r5 addition 6 \"voted\"",
+   "6538ms r5 addition 4 \"for\"",
+   "6547ms r5 addition 3 \"it\"",
+   "6547ms r5 addition 5 \"over\"",
+   "6547ms r5 addition 4 \"the\"",
+   "6547ms r5 addition 15 \"chancellor-pre\"",
+   "6638ms r5 addition 5 \"\"Sea\"",
+   "6638ms r5 addition 8 \"Lions,\"\"",
+   "6638ms r5 addition 4 \"and\"",
+   "6638ms r5 addition 3 \"it\"",
+   "6638ms r5 addition 4 \"has\"",
+   "6638ms r5 addition 6 \"since\"",
+   "6638ms r5 addition 7 \"become\"",
+   "6638ms r5 addition 7 \"famous\"",
+   "6638ms r5 addition 7 \"enough\"",
+   "6638ms r5 addition 3 \"to\"",
+   "6638ms r5 addition 7 \"appear\""
+  ],
+  "liveEventCount": 225
+ },
+ "request": [
+  {
+   "model": "basic",
+   "chat_id": null,
+   "tool_ids": [
+    "web_context_toolkit"
+   ],
+   "stream": true
+  }
+ ],
+ "outline": [
+  "main",
+  "  tabpanel \"Banana Slug Mascot Search\"",
+  "    navigation",
+  "    generic [live=polite]",
+  "    region \"Chat Conversation\"",
+  "      heading \"Chat Conversation\" [level=2]",
+  "      log [live=polite]",
+  "        list",
+  "          listitem [level=1]",
+  "            button \"Edit\"",
+  "            button \"Copy\"",
+  "          listitem [level=1]",
+  "            heading \"Basic\" [level=3]",
+  "            button \"Toggle details\" [expanded=false]",
+  "            button \"Edit\"",
+  "            button \"Copy\"",
+  "            button \"Info\"",
+  "            button \"Fork chat\"",
+  "            button \"Continue Response\"",
+  "            button \"Regenerate\" [expanded=false hasPopup=menu]",
+  "    form",
+  "      textbox \"Send a Message\"",
+  "      button \"More\" [expanded=false hasPopup=menu]",
+  "      button \"Selected model: Basic\" [expanded=false hasPopup=listbox]",
+  "      button \"Model controls\" [expanded=false hasPopup=menu]",
+  "      button \"Send message\" [disabled=true]",
+  "  button \"Split screen\" [pressed=false]",
+  "  tablist \"Tabs\"",
+  "    tab \"Banana Slug Mascot Search\" [selected=true]",
+  "    button \"Chat actions\" [expanded=false hasPopup=menu]",
+  "  button \"New tab\" [expanded=false hasPopup=menu]",
+  "  button \"Status\" [expanded=false hasPopup=menu]"
+ ],
+ "axeAfter": {
+  "violations": [
+   {
+    "id": "aria-required-children",
+    "impact": "critical",
+    "wcag": [
+     "wcag131"
+    ],
+    "count": 1,
+    "nodes": [
+     {
+      "target": ".panel-tab-strip",
+      "html": "<div role=\"tablist\" data-swipe-no-gesture=\"\" tabindex=\"-1\" class=\"panel-tab-strip flex items-center gap-0.5 min-w-0 overflow-x-auto svelte-arixcf\" aria-label=\"Tabs\">",
+      "detail": "Element has children which are not allowed: button[aria-haspopup]"
+     }
+    ]
+   },
+   {
+    "id": "color-contrast",
+    "impact": "serious",
+    "wcag": [
+     "wcag143"
+    ],
+    "count": 1,
+    "nodes": [
+     {
+      "target": "span[title=\"Explored view_skill, search\"]",
+      "html": "<span class=\"text-base-400 dark:text-base-500 \" title=\"Explored view_skill, search\">Read skill, search</span>",
+      "detail": "Element has insufficient color contrast of 2.07 (foreground color: #b4b4b4, background color: #ffffff, font size: 10.9pt (14.5px), font weight: normal). Expected contrast ratio of 4.5:1"
+     }
+    ]
+   },
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "wcag": [
+     "wcag253"
+    ],
+    "count": 1,
+    "nodes": [
+     {
+      "target": "div[aria-label=\"Toggle details\"]",
+      "html": "<div role=\"button\" tabindex=\"0\" class=\"flex-1 min-w-0 py-0.5 text-left text-[0.90625rem] text-base-500 hover:text-base-700 dark:hover:text-base-300 transition cursor-pointer\" aria-label=\"Toggle detail",
+      "detail": "Text inside the element is not included in the accessible name"
+     }
+    ]
+   },
+   {
+    "id": "meta-viewport",
+    "impact": "moderate",
+    "wcag": [
+     "wcag144"
+    ],
+    "count": 1,
+    "nodes": [
+     {
+      "target": "meta[name=\"viewport\"]",
+      "html": "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content\">",
+      "detail": "maximum-scale=1 on <meta> tag disables zooming on mobile devices"
+     }
+    ]
+   }
+  ],
+  "incomplete": [],
+  "passes": 26
+ },
+ "toolCallDisclosure": {
+  "accessibleName": "Toggle details",
+  "visibleText": "Read skill, search",
+  "expandedAfterEnter": true,
+  "outline": [
+   "log [live=polite]",
+   "  list",
+   "    listitem [level=1]",
+   "      button \"Edit\"",
+   "      button \"Copy\"",
+   "    listitem [level=1]",
+   "      heading \"Basic\" [level=3]",
+   "      button \"Toggle details\" [expanded=true]",
+   "      button \"Read skill\" [expanded=false]",
+   "      button \"Thought\" [expanded=false]",
+   "      button \"View Result from search\" [expanded=false]",
+   "      button \"Edit\"",
+   "      button \"Copy\"",
+   "      button \"Info\"",
+   "      button \"Fork chat\"",
+   "      button \"Continue Response\"",
+   "      button \"Regenerate\" [expanded=false hasPopup=menu]"
+  ]
+ },
+ "tabTrail": [
+  {
+   "name": "Skip to main content",
+   "role": "link",
+   "indicator": true,
+   "outline": "solid 2px oklch(0.623 0.214 259.815)",
+   "boxShadow": "rgba(0, 0, 0, 0.1) 0px 10px 15px -3px, rgba(0, 0, 0, 0.1) 0px 4px 6px -4px",
+   "inViewport": true,
+   "size": "168x36"
+  },
+  {
+   "name": "Open Sidebar",
+   "role": "button",
+   "id": "sidebar-open-button",
+   "indicator": true,
+   "outline": "solid 2px oklab(0.622703 -0.0377855 -0.210319)",
+   "inViewport": true,
+   "size": "34x34"
+  },
+  {
+   "name": "New Chat",
+   "role": "link",
+   "indicator": true,
+   "outline": "solid 2px oklab(0.621695 -0.0375976 -0.209273)",
+   "inViewport": true,
+   "size": "32x32"
+  },
+  {
+   "name": "Search",
+   "role": "button",
+   "indicator": true,
+   "outline": "solid 2px oklab(0.62149 -0.0375594 -0.209061)",
+   "inViewport": true,
+   "size": "32x32"
+  },
+  {
+   "name": "User menu",
+   "role": "button",
+   "indicator": true,
+   "outline": "solid 2px oklab(0.621565 -0.0375735 -0.209139)",
+   "inViewport": true,
+   "size": "33x34"
+  },
+  {
+   "name": "Edit",
+   "role": "button",
+   "indicator": true,
+   "outline": "solid 2px oklab(0.622848 -0.0377899 -0.210344 / 0.999663)",
+   "inViewport": true,
+   "size": "28x28"
+  },
+  {
+   "name": "Copy",
+   "role": "button",
+   "indicator": true,
+   "outline": "solid 2px oklab(0.622365 -0.0376281 -0.209443 / 0.998596)",
+   "inViewport": true,
+   "size": "28x28"
+  },
+  {
+   "name": "Toggle details",
+   "role": "button",
+   "indicator": true,
+   "outline": "solid 2px oklab(0.62349 -0.037564 -0.209086)",
+   "inViewport": true,
+   "size": "860x26"
+  },
+  {
+   "name": "Read skill",
+   "role": "button",
+   "indicator": true,
+   "outline": "solid 2px oklab(0.623474 -0.0375735 -0.209139)",
+   "inViewport": true,
+   "size": "860x26"
+  },
+  {
+   "name": "Thought",
+   "role": "button",
+   "indicator": true,
+   "outline": "solid 2px oklab(0.623112 -0.0377779 -0.210277)",
+   "inViewport": true,
+   "size": "76x26"
+  },
+  {
+   "name": "View Result from search",
+   "role": "button",
+   "indicator": true,
+   "outline": "solid 2px oklab(0.623405 -0.0376122 -0.209354)",
+   "inViewport": true,
+   "size": "860x26"
+  },
+  {
+   "name": "Edit",
+   "role": "button",
+   "indicator": true,
+   "outline": "solid 2px oklab(0.622413 -0.0376443 -0.209533 / 0.998703)",
+   "inViewport": true,
+   "size": "28x28"
+  },
+  {
+   "name": "Copy",
+   "role": "button",
+   "indicator": true,
+   "outline": "solid 2px oklab(0.622359 -0.0376263 -0.209433 / 0.998584)",
+   "inViewport": true,
+   "size": "28x28"
+  },
+  {
+   "name": "Info",
+   "role": "button",
+   "id": "info-<uuid>",
+   "indicator": true,
+   "outline": "solid 2px oklab(0.622348 -0.0376225 -0.209412 / 0.998559)",
+   "inViewport": true,
+   "size": "28x28"
+  },
+  {
+   "name": "Fork chat",
+   "role": "button",
+   "indicator": true,
+   "outline": "solid 2px oklab(0.622857 -0.0377931 -0.210361 / 0.999684)",
+   "inViewport": true,
+   "size": "28x28"
+  },
+  {
+   "name": "Continue Response",
+   "role": "button",
+   "id": "continue-response-button",
+   "indicator": true,
+   "outline": "solid 2px oklab(0.622361 -0.0376271 -0.209438 / 0.998589)",
+   "inViewport": true,
+   "size": "28x28"
+  },
+  {
+   "name": "Regenerate",
+   "role": "button",
+   "indicator": true,
+   "outline": "solid 2px oklab(0.622848 -0.03779 -0.210344 / 0.999663)",
+   "inViewport": true,
+   "size": "28x28"
+  },
+  {
+   "name": "Send a Message",
+   "role": "textbox",
+   "id": "chat-input",
+   "indicator": false,
+   "outline": "none",
+   "inViewport": true,
+   "size": "882x25"
+  },
+  {
+   "name": "More",
+   "role": "button",
+   "id": "input-menu-button",
+   "indicator": true,
+   "outline": "solid 2px oklch(0.623 0.214 259.815)",
+   "inViewport": true,
+   "size": "30x30"
+  },
+  {
+   "name": "Selected model: Basic",
+   "role": "button",
+   "id": "model-selector-model-button",
+   "indicator": true,
+   "outline": "solid 2px oklch(0.623 0.214 259.815)",
+   "inViewport": true,
+   "size": "67x28"
+  },
+  {
+   "name": "Model controls",
+   "role": "button",
+   "indicator": true,
+   "outline": "solid 2px oklab(0.623114 -0.0377766 -0.21027)",
+   "inViewport": true,
+   "size": "16x30"
+  },
+  {
+   "name": "Split screen",
+   "role": "button",
+   "indicator": true,
+   "outline": "solid 2px oklch(0.623 0.214 259.815)",
+   "inViewport": true,
+   "size": "28x28"
+  },
+  {
+   "name": "Banana Slug Mascot Search",
+   "role": "tab",
+   "id": "chat-panel-main-chat",
+   "indicator": true,
+   "outline": "solid 2px oklch(0.623 0.214 259.815)",
+   "inViewport": true,
+   "size": "140x28"
+  },
+  {
+   "name": "Chat actions",
+   "role": "button",
+   "id": "chat-context-menu-button",
+   "indicator": true,
+   "outline": "solid 2px oklch(0.623 0.214 259.815)",
+   "inViewport": true,
+   "size": "16x16"
+  },
+  {
+   "name": "New tab",
+   "role": "button",
+   "indicator": true,
+   "outline": "solid 2px oklch(0.623 0.214 259.815)",
+   "inViewport": true,
+   "size": "28x28"
+  },
+  {
+   "name": "Status",
+   "role": "button",
+   "indicator": true,
+   "outline": "solid 2px oklab(0.623558 -0.0375261 -0.208875)",
+   "inViewport": true,
+   "size": "24x24"
+  }
+ ],
+ "tab": {
+  "cycleClosed": true,
+  "stuck": [],
+  "stops": 26,
+  "bodyStops": 0,
+  "withoutIndicator": [
+   "Send a Message"
+  ],
+  "unnamed": [],
+  "ariaHiddenFocus": [],
+  "offscreen": []
+ },
+ "video": "4.1.2-toolkit-toggle-and-tool-call.mp4"
+}
