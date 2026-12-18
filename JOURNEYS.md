@@ -291,7 +291,7 @@ lint can check.
 - **explain-agent-behavior** obs: L-env: users explain why their agent behaves as it does.
 
 ### Build for others
-- **class-activity-by-link** ?: a TA builds a small static class activity with shared state on Rooms, and students join by link. Owner flow, links, join, convergence, freeze, export and expiry are tested; whole-class presence fails at the published limits. (rooms:class-in-one-call, rooms:join-without-account, rooms:whole-class-presence-holds)
+- **class-activity-by-link** ?: a TA builds a small static class activity with shared state on Rooms, and students join by link. Owner flow, links, join, convergence, freeze, export and expiry are tested; a full room at the published presence limits stayed up in production on 2026-12-17; lecture-hall tap latency after presence batching is unsettled. (rooms:class-in-one-call, rooms:join-without-account, rooms:whole-class-presence-holds)
 - **shared-skill-works-unchanged** ?: a Shaper shares a skill or project folder that works for a colleague unchanged, including across surfaces (desktop skills into Pouch is untested).
 - **rerunnable-open-weight-tool** ?: a Grad builder publishes a tool on open weights that others can rerun at known cost. (api:reproducible-provider)
 - **participant-exposure-known** ?: a builder can tell, before sharing, what their participants' data exposure will be. Rooms and Inboxes tell the builder in their contracts; Sandboxes explains public links to the agent, not the person. The participant's side is **outsiders-know-terms**. (rooms:storage-outside-zdr-stated, inbox:storage-boundary-before-creation) also: Trust

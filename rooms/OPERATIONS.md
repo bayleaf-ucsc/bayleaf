@@ -37,10 +37,15 @@ Inspect remote migration ledgers first and apply only pending migrations, in ord
 4. **API migrations** (the `room_retirements` ledger).
 5. **API** with the `ROOMS` binding (see `api/AGENTS.md`).
 
-A Worker deploy closes every open room socket; clients reconnect with a new
-ticket. Clients built before presence batching (issue #165) keep working without
-a change: they get the first wire format, paced only while a room is over its
-frame budget. Pages that import
+Do not count on a Worker deploy closing open room sockets: on 2026-12-17 three
+sockets opened before a deploy stayed open and kept receiving presence for the
+133 s they were watched after it. Whether such a room's object keeps running the
+old code until its sockets leave was not determined; if a deploy must reach
+every room, check a long-lived room afterwards. Clients built before presence
+batching (issue #165) keep working without a change: they get the first wire
+format, delivered on the room's 100 ms tick like all presence and, beyond that,
+held back only while the room is over its frame budget or a socket's share of
+the byte budget. Pages that import
 `y-bayleaf@1.js` pick up the batching provider within its one-hour cache.
 
 The Worker must be live before any API deploy that includes the `ROOMS` binding.
@@ -50,9 +55,27 @@ seconds; confirm surprising results with repeated requests before debugging.
 ## Kill switch
 
 To stop the service, set `ROOMS_ENABLED` to anything but `"true"` on both
-Workers and redeploy (Worker first, so participants stop at once):
+Workers and redeploy (Worker first). **This stops new requests, not sockets
+that are already open:**
 
-- Worker: participant HTTP and WebSocket return 503; RPC returns `disabled`.
+- Worker: participant HTTP requests and new WebSocket upgrades return 503; RPC
+  returns `disabled`.
+- Established sockets are not gated by the switch. The room checks the
+  credential and the room's lifetime on each message, not `ROOMS_ENABLED`, and
+  a deploy does not close open sockets (see "Deploy order"), so participants
+  already connected may go on appending and sending presence, subject to the
+  normal checks and disconnects: a socket still ends when its credential or its
+  room expires, when its owner is retired, when a legacy presence backlog
+  triggers `resync`, or when the client or network drops it. With the switch
+  off the owner plane is closed as well, so the owner cannot delete the room or
+  revoke a credential; a room that must stop is deleted, or its credentials
+  revoked (both send `end`), *before* disabling.
+  Disabling was not exercised on 2026-12-17; only the deploy was observed.
+- Before relying on the service being stopped (for a restore, say), verify
+  quiescence in Cloudflare's Durable Object analytics for the Rooms namespace:
+  active WebSocket connections at 0 and no rows written. There is no operator
+  command that closes established sockets (a gap, recorded in
+  `evidence/presence-batching.md`).
 - API: `/rooms` returns 404.
 - `retireOwner` keeps working, so account retirement is never blocked.
 
@@ -73,7 +96,9 @@ and the ledger row are permanent.
 Follow the Inboxes rule: **remain closed until reconciliation is verified**
 ([inbox/OPERATIONS.md](../inbox/OPERATIONS.md#recovery-remain-closed-until-reconciliation-is-verified)).
 
-1. Set `ROOMS_ENABLED` off on both Workers before restoring anything.
+1. Set `ROOMS_ENABLED` off on both Workers before restoring anything, and
+   verify that no socket is still open (see "Kill switch": the switch alone
+   does not close them).
 2. Rooms D1 restored alone: replay every `room_retirements` entry, acknowledged
    or not, through `retireOwner`, and verify each fence exists and no live room
    row remains for those owners.
@@ -110,16 +135,20 @@ is no production restore route; adding one is a material change.
   cap. Read `/rooms/limits` before raising anything; never raise limits to make a
   test pass.
 - Rows stuck in `destroying` are retried by the 15-minute cron, at most 20 a run.
-- Sockets closed with `1013`: the runtime shed the room for sending too much.
-  Lower `FANOUT_TICK_FRAMES` or `PRESENCE_TICK_BYTES`, or lengthen
+- Sockets closed with `1013`: first tell the two kinds apart. If the socket
+  got an `end` frame with reason `resync` first and the close reason is
+  `resync`, the room did it on purpose (next item) and no tuning is called for.
+  A `1013` with no `end` frame and a reason such as "Service overloaded" is the
+  runtime shedding the room for sending too much. For that one, lower `FANOUT_TICK_FRAMES` or `PRESENCE_TICK_BYTES`, or lengthen
   `PRESENCE_TICK_MS` (DESIGN.md, "Presence relay"), then rerun the presence phase
   in QUALIFICATION.md. If 1,000 inbound presence messages/s is itself too much,
   lowering `MAX_PRESENCE_PER_SECOND` stops the shedding and `/rooms/limits`
   reports the new rate, but that changes a published limit: update DESIGN.md
   and the guide with it, and it does not count as passing the #165 acceptance.
-- Legacy sockets ended with `resync`: their presence backlog passed twice the
-  socket limit (many reconnects while the frame budget was spent) and the room
-  made them reconnect for a fresh snapshot. Expected to be rare.
-- Presence feels slow in a big room: that is the byte or frame budget thinning to
-  latest state. Check whether the app sends large states or still uses the first
+- Legacy sockets ended with `resync` (an `end` frame, then close `1013` with
+  reason `resync`): their presence backlog passed twice the socket limit (many
+  reconnects while the frame budget was spent) and the room made them reconnect
+  for a fresh snapshot. Expected to be rare.
+- Presence feels slow in a big room: every room delivers presence on a 100 ms
+  tick; beyond that it is the byte or frame budget thinning to latest state. Check whether the app sends large states or still uses the first
   wire format before raising a budget.
