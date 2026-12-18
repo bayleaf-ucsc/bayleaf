@@ -95,30 +95,61 @@ The client's event-loop lag never exceeded 52 ms in any phase of any trial.
 
 **What this shows and what it does not.**
 
-- The batched relay adds to the deck's median: +69 ms on the legacy wire and
-  +54 ms on batches, in every block. That is the tick, a designed cost.
-- At p95 and p99 the new build was not slower than the old one on the same
-  day: the median difference is at or below zero, and the new build was within
-  +100 ms of the old in 5 of 6 blocks on each wire. The spread is wide (a single
-  trial reached 1,230 ms), so this is "no worse", not "better".
-- **A caveat that cuts against the old build's tail.** The old build refused 21
-  to 30 taps per steady phase (its limiter refused any two taps of one phone
-  inside 200 ms); the new build refused 0 or 1. The harness sends a refused
-  phone's state again about 220 ms later with its original timestamp, so each
-  refusal on the old build adds a late sample that the November harness, which
-  did not resend, never had. About 4% of the old build's taps are affected:
-  its p99 and part of its p95 are inflated by this, its p50 is not.
+The criterion set beforehand for the deck was: the new build's p99 within
+100 ms of the old build's, in the median over blocks and in at least 5 of 6
+blocks. It was applied to each phase (steady, burst) and each wire separately.
+
+- **Median.** The paired steady p50 difference is +69 ms on the legacy wire and
+  +54 ms on batches, positive in every block. That is consistent with the
+  100 ms tick. It is not an isolated measurement of the tick: the two builds
+  also differ in their rate limiter, and with it in how often the harness
+  retried.
+- **Tails, by the criterion.** Legacy wire: steady p99 within +100 ms in 5 of 6
+  blocks (not block 2), burst p99 in 5 of 6 (not block 3), both in 4 of 6;
+  median differences −120 and −29 ms. Batches: steady and burst each within
+  +100 ms in 5 of 6, both missing in block 3, where a trial reached 1,230 ms
+  steady and 1,428 ms burst (+799 and +1,193 ms over the old build); median
+  differences −167 and −88 ms. At p95 the steady median difference is +12 ms
+  on the legacy wire and −14 ms on batches. So the criterion is met per phase;
+  it is not a ceiling of one tick on every trial, and it is not a showing that
+  the builds are equivalent.
+- **A possible bias in the old build's tail.** The old build returned 21 to 30
+  `presence_rate` refusals per steady phase (its limiter refused any two taps of
+  one phone inside 200 ms); the new build 0 or 1. On a refusal the harness sent
+  the phone's current state again about 220 ms later, with that state's original
+  timestamp. Where such a retry was accepted it would enter the old build's
+  figures as a late sample, which the November harness (no retry) never had.
+  How many did, and what they did to each percentile, was not measured, so
+  this can have raised the old build's p95 and p99, possibly its p50, and the
+  comparison cannot rule out that the relay adds to the tail by an amount this
+  bias hides.
 - The November figures (deck p99 140 and 185 ms) did not reproduce on the
-  **old** build either: its steady p99 was 363 to 1,029 ms. Whatever made
-  2026-12-17 slower than 2026-11-12, it is not the batched relay.
-- Appends say nothing about the relay. Medians agree across arms (95 / 90 /
-  106 ms), and every arm, the old one included, had delivery stalls of 3 to 30
-  seconds in most trials. By the letter of the rule set beforehand ("within
-  the old arm's own spread") the new build on the legacy wire fails once: its
-  12,812 ms in block 6 is above the old arm's largest p99, 9,729 ms, in that
-  same block. What stalls a 200-socket client at 10,000 frames/s on every build
-  was not investigated; it is the client, the network path or the platform, and
-  it is the largest unexplained thing in this record.
+  **old** build either: its steady p99 was 363 to 1,029 ms. So the batched
+  relay is not needed to explain a slower day; that does not show it added
+  nothing.
+- **Appends: the criterion failed, and the stalls are unexplained.** Medians
+  agree across arms (95 / 90 / 106 ms). Every arm, the old one included, had
+  delivery stalls of 3 to 30 seconds in most trials. The rule set beforehand
+  was "within the old arm's own spread": the new build on the legacy wire
+  exceeded the old arm's largest p99 (9,729 ms) twice, in block 3 (10,269 ms)
+  and block 6 (12,812 ms); on batches it did not (largest 7,852 ms). Paired p99
+  differences against the old build: legacy −5,265, +9,843, −10, +28, +3,083,
+  +28 (median +28); batches −2,258, −69, +7,488, +4,965, −9,328, +460 (median
+  +196). The median trial p99 was 432 / 2,208 / 2,980 ms. Stalls on every build
+  do not establish a common cause, and these runs neither show nor exclude a
+  regression in appends. That leaves #165's "keep the passing workloads
+  passing" unsettled for appends: the workload returns to the production rerun
+  with a check that places a stall (QUALIFICATION.md, "Limiter rerun", run 4).
+
+**To reproduce.** Three deployments as in the table above (the old build needs
+`PRES_MODE=legacy`). Per trial, from `rooms/worker`: `SEED=<1000 + block>
+ROOMS_LOCAL=1 ROOMS_BASE=<deployment> DEV_OWNER_TOKEN=<token>
+PRES_MODE=<legacy|batch> PRES_RESEND=cadence WITNESS=0 node test/prod-fanout.mjs
+appends audience quiet`. `PRES_RESEND=cadence` and `WITNESS=0` give the harness
+as it was for these runs (it has since learned to pause after a refusal and to
+run a witness process). Arm orders, O for old on legacy, L for new on legacy, B
+for new on batches: block 1 OLB, 2 LBO, 3 BOL, 4 BLO, 5 OBL, 6 LOB, 7 OLB with
+block 1's seed (1001).
 
 ## 2. Per-attempt trace of `presence_rate`
 
@@ -139,42 +170,44 @@ all five runs.
 | Batches, 250 ms | 0 | | 0 of 200 | 0 | 0 | 0 / 0 / 0 |
 | Legacy wire, 200 ms | 3,604 | 2,629 / 975 | 200 of 200 | 0 | 1,398 | 0 / 1,398 / 2,206 |
 
-- **The sender did not bunch.** Gaps between sends were 199 to 220 ms in the
-  200 ms runs and 249 to 253 ms in the 250 ms run; no three sends fell inside one interval; the replay over send times
-  refuses nothing. The harness's timers are not the cause.
-- **Arrivals at the Worker were compressed.** On batches, 4 to 6 times per run
-  three originals of one connection arrived inside 200 ms (arrival gaps ranged
-  from 0 to 744 ms; extra transit over a connection's fastest was p99 181 to
-  212 ms). That alone accounts for 8 to 11 refusals in about 10,000 attempts.
-- **Most refusals were made by the resend.** After a refusal the harness sends
-  the current state again while keeping its 200 ms cadence, which puts that
-  connection above 5/s; the limiter then refuses it again and again. That is
-  58, 189 and 169 of the refusals on batches, and why they sit on 8 or 9
-  connections. A client that pauses its regular sends until the resend, as the
-  guide now says, would not do this; the harness did not pause in these runs
-  (it does now, unless `PRES_RESEND=cadence`).
+The last three columns are differences between replays over fixed inputs. They
+say how many refusals each input produces through the limiter; they do not
+identify the cause of any single refusal, and they are not a reading of the 53
+refusals in production, which were not traced.
+
+- **The sender did not bunch its original sends.** Gaps between original sends
+  were 199 to 220 ms in the 200 ms runs and 249 to 253 ms in the 250 ms run; no
+  three fell inside one interval; the replay over send times refuses nothing.
+- **Arrivals were compressed between send and handling.** On batches, 4 to 6
+  times per run three originals of one connection were handled inside 200 ms
+  (handling gaps ranged from 0 to 744 ms; extra transit over a connection's
+  fastest was p99 181 to 212 ms). Through the limiter those arrivals alone
+  produce 8 to 11 refusals in about 10,000 attempts.
+- **Retries multiplied the count.** After a refusal the harness sent the current
+  state again while keeping its 200 ms cadence, which puts that connection
+  above 5/s. The difference between the all-arrivals replay and the
+  originals-only replay is 58, 189 and 169 on batches, on 8 or 9 connections.
 - **At 250 ms there were none**, and no three arrivals inside an interval.
-- **On the legacy wire the compression is the room's own.** Refusals came on
-  all 200 connections, in steps of about 200 per second of the run; median extra
-  transit was 338 ms and 1,654 arrival gaps were under 100 ms, while the client's
-  event loop lagged at most 16 ms. A room spending its time on 12,700 outbound
-  frames/s handles inbound messages late and in bunches, and the limiter, which
-  reads the time a message is handled, then refuses senders who sent on time.
-- Where the compression on batches arises (network or the Worker) the trace
-  cannot say: it has send time and handling time, nothing between.
+- **On the legacy wire the compression was far larger and on every
+  connection.** Refusals came on all 200 connections, in steps of about 200 per
+  second of the run; median extra transit was 338 ms; 1,654 handling gaps were
+  under 100 ms; the most originals of one sender handled inside 200 ms was
+  five. The client's event loop lagged at most 16 ms, which does not locate the
+  delay. A hypothesis, not a finding: a room busy with 12,700 outbound frames/s
+  handles its inbound messages late and together. The trace has the time of
+  sending and the time of handling and nothing between, on either wire, so it
+  cannot tell the network from the Worker.
 
 ## Reading against the decision table set beforehand
 
-- **Latency.** The deck criterion is met (new on the legacy wire within 100 ms
-  of old at p99, in the median and in 5 of 6 blocks; likewise on batches). The
-  appends criterion is not informative and fails by its letter once, for a
-  reason shared by all three builds.
-- **Refusals.** Neither row fits cleanly. They are not sender bunching (that
-  row is excluded). Arrival compression exists, which an honest client sending
-  at exactly 5/s would meet: about 0.1% of attempts on batches, and far more in
-  a room saturated with legacy frames, where the room's own backlog causes it.
-  Most of what was counted, here and by implication in production, is the
-  harness's resend amplifying that seed.
+- **Latency.** The deck criterion is met per phase and per wire as described
+  above (both phases together: 4 of 6 blocks on the legacy wire, 5 of 6 on
+  batches). The appends criterion failed for the new build on the legacy wire
+  in two blocks, with stalls on every build that these runs do not explain.
+- **Refusals.** Neither row fits cleanly. The sender's original sends did not
+  bunch (that row is excluded). Compressed arrivals exist, which a client
+  sending at exactly 5/s could meet; where they arise is not known. Most of the
+  refusals counted in these runs follow from the harness's retries.
 
 Not run, by decision: the check of whether a deploy reaches a room whose sockets
 stay open.
@@ -184,8 +217,11 @@ stay open.
 Following the trace, the presence rate limiter was changed from "two back to
 back" to a bucket holding one second of the rate (5 messages), refilled at 5/s,
 full on a new socket (DESIGN.md, "Presence relay", Rate), and the harness now
-pauses its regular sends after a refusal until it resends
+pauses its regular sends after a refusal until it retries, and then waits a full interval before its next send
 (`PRES_RESEND=cadence` restores the behaviour the tables above were made with).
+That keeps a retry from being an extra message on top of the cadence; it does
+not stop a sender that is over the rate from being refused again (locally, 50
+sockets at 10/s: 2,283 refusals with the pause, 4,462 without).
 None of this is deployed or rerun in production.
 
 **Replay of the five traced runs.** The limiter, with different capacities,
@@ -200,8 +236,11 @@ they answered refusals the new limiter would not have made):
 | Batches, 250 ms | 7,800 | 0 | 0 | 0 | 0 | 0 | 2 |
 | Legacy wire, 200 ms | 9,800 | 1,398 | 797 | 605 | 4 | 603 | 5 |
 
-A replay assumes the same arrivals would have occurred, which is not certain:
-fewer refusals mean fewer error frames and resends on the wire. The row for a
+These are conditional predictions, not measurements of the new limiter: a replay
+assumes the same arrivals would have occurred and leaves out retries and the
+change in load that fewer refusals bring. The 4 on the legacy wire are not six
+messages together (five was the most recorded): a bucket partly spent by earlier
+bunches can refuse a later bunch of fewer. The row for a
 partly empty start is why a new socket starts full: at exactly the rate a
 bucket never refills.
 
@@ -215,14 +254,37 @@ this shows the change does no harm locally, not that it cures the production
 case; the replay above is the evidence for that, and the production rerun the
 test.
 
-**A synchronized burst**, the new worst case: 200 batch sockets each sending 5
-messages in the same instant (1,000 at once), three times, locally. None
-refused, no socket closed, and a listener held all 199 final states about
-0.55 s later each time. The instantaneous case has not been measured in
+**A synchronized burst**: 200 batch sockets each sending 5 messages in the same
+instant (1,000 at once), three times, on local workerd, batch wire only, watched
+by one listener. None refused, no socket closed, and that listener held all 199
+final states about 0.55 s later each time. The instantaneous case has not been measured in
 production; sustained 1,000 messages/s has.
 
-**Contract suite:** all phases pass, with new checks that five at once pass and
-the sixth is refused, that a refusal changes nothing, that a late message (the
-arrivals 0, 350, 400, 600 ms) and stalls delivering three and then four messages
-together are not refused at 5/s, that a sender at twice the rate is refused once
-its credit is spent (6 of 20), and that a new socket starts full.
+**Tests.** The limiter is now a function of (stored time, clock, rate) with its
+own test on a hand-set clock (`test/limiter.mjs`, 22 checks): five at once and
+the sixth refused; a refusal leaves the stored time unchanged and says 0.2 s;
+after depletion 199 ms is refused and 200 ms accepted; the arrivals 0, 350,
+400, 600 ms; bunches of three, four and five inside a steady 5/s; twice the
+rate (21 of 50 refused); a second idle refills one bucket and no more; an
+attachment restored after a long idle holds one bucket; a clock stepped back
+grants nothing extra; rates from 1/s to 10/s, including ones that do not divide
+1,000 ms (the interval is rounded to a whole millisecond, since fractions drifted:
+at 6/s the sixth of six at once was refused), and 100,000 messages at the 6/s
+interval without drift. The contract suite against a running Worker passes all
+phases with the same cases on real sockets, plus a new one: JSON that is not an
+object (`null`, a number, a string) now gets a 400 `json` error.
+
+**The `null` message.** Before this change `null` sent on a socket threw inside
+the room's message handler (`msg.type` of null). Locally the effect was an
+uncaught error in the log and no reply: the sender's socket stayed open, the
+other socket kept receiving presence, and appends went on. It is reachable in
+the deployed Worker by any link holder; its effect there was not tested.
+
+**The appends witness.** `prod-fanout.mjs appends` now splits each delivery at
+the room's own timestamp into writer-to-room and room-to-socket, and runs a
+second process (10 listeners and a writer at 1/s) to place a stall. Locally: no
+stall over 1 s in either leg; and with the main process frozen once for 2.5 s
+on purpose (`SELFTEST_STALL=2500`), the report placed it: one entry reached 190
+sockets here over 1 s late, the witness saw none of them late, "client side".
+It cannot tell the network path from the room: for that it needs a second
+machine or the isolated comparison.

@@ -167,7 +167,7 @@ try {
       'effectively public: give it\n   only presence', 'operator can technically read', 'docs#tag/rooms',
       // rooms:whole-class-presence-holds (issue #165): the guide teaches the batch wire and names the older one
       '"presence": "batch"', 'for (const p of f.peers ?? [f.peer]) peers.set(p.conn, p)', 'if (f.type === "left") peers.delete(f.conn)',
-      'When presence is refused', 'send it once retry_after seconds later', 'a bucket of 5 messages refilled at 5/s', '{type:"left", conn}'])
+      'When presence is refused', 'send it once retry_after seconds later', 'a bucket of 5 messages refilled at 5/s, so when it is full', '{type:"left", conn}'])
       assert.ok(roomGuide.includes(phrase), phrase);
     const roomOperations = Object.entries(spec.paths).filter(([path]) => path.startsWith('/rooms')).flatMap(([, ops]) => Object.values(ops));
     assert.equal(roomOperations.length, 10); // pin: current OpenAPI operation count

@@ -359,7 +359,12 @@ if (phase === "main") {
     await sleep(300);
     const over = refused() - 1;
     check(over >= 4 && over <= 9, `a sender at twice the rate is refused once its second of credit is spent (${over} of 20)`);
-    // A new socket starts with a full bucket (a partly empty one never refills at exactly 5/s).
+    // JSON that is not an object used to throw inside the room (null has no .type).
+    const seen = b1.frames.filter((f) => f.error === "json").length;
+    for (const raw of ["null", "5", "\"x\"", "true", "{"]) b1.ws.send(raw);
+    check(await until(() => b1.frames.filter((f) => f.error === "json").length === seen + 5) && b1.ws.readyState === 1,
+      "null, a number, a string, true and broken JSON each get a 400 json error, and the socket stays open");
+        // A new socket starts with a full bucket (a partly empty one never refills at exactly 5/s).
     const fresh = await sock(b.id, b.key, "batch");
     for (let n = 0; n < 6; n++) fresh.ws.send(JSON.stringify({ type: "presence", state: { fresh: n } }));
     await sleep(400);

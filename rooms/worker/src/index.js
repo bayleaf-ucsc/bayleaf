@@ -14,6 +14,7 @@
 
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import * as Y from "yjs";
+import { gate } from "./presence-rate.js";
 import PROVIDER from "../client/y-bayleaf.js";   // bytes, not a module: see the Text rule in wrangler.jsonc
 
 // ---------------------------------------------------------------------------
@@ -42,7 +43,6 @@ const IDEM_MS = DAY;                  // idempotency keys are honored for 24 hou
 // In yjs rooms it is an opaque base64 y-protocols Awareness update. Measured in
 // UTF-8 bytes of its JSON; the other half of the cap is headroom for conn, cred, pts.
 const MAX_PRESENCE = 1024;
-const PRESENCE_BURST_MS = 1000;       // the presence rate bucket holds one second of the rate (5 messages at 5/s)
 const BATCH = "presence:batch";       // socket tag: this socket asked for batch frames (never a credential id)
 const BURST_TICKS = 5;                // the room's frame budget saves up at most this many ticks' worth
 
@@ -900,7 +900,9 @@ export class Room extends DurableObject {
     const cred = this.current(a.cred_id);
     if (!cred) return this.end(ws, this.credEnd(a.cred_id) ?? "expired");
     let msg;
-    try { msg = JSON.parse(raw); } catch { return ws.send(JSON.stringify({ type: "error", status: 400, error: "json" })); }
+    try { msg = JSON.parse(raw); } catch { msg = null; }
+    // JSON that is not an object (null, a number, a string) has no `type` to read.
+    if (msg === null || typeof msg !== "object") return ws.send(JSON.stringify({ type: "error", status: 400, error: "json" }));
     const scope = { append: "append", presence: "presence" }[msg.type];
     if (scope && !cred.scopes.includes(scope)) {
       if (scope === "append") this.countAppend("scope");
@@ -919,21 +921,16 @@ export class Room extends DurableObject {
         return ws.send(JSON.stringify({ type: "error", status: 413, error: "presence_too_large" }));
       };
       if (utf8(JSON.stringify(state)) > MAX_PRESENCE) return tooLarge();
-      // A token bucket kept as a virtual schedule: `pts` is when the next message
-      // is due, and a message may run ahead of it by `slack`, one second's worth
-      // less one. So up to a second of messages (5) may arrive together and the
-      // average still holds. Arrivals bunch for reasons a sender cannot help (the
-      // network, or this room handling its inbox late while it is busy sending),
-      // and the relay keeps only the latest state, so a burst costs peers nothing.
-      // A new socket starts full: a partly empty start never refills for a sender
-      // at exactly the rate (DESIGN.md, "Presence relay", Rate).
-      const every = 1000 / this.L.MAX_PRESENCE_PER_SECOND, slack = Math.max(every, PRESENCE_BURST_MS) - every, due = Math.max(a.pts, now);
-      if (due - now > slack) {
+      // A token bucket holding one second of the rate (presence-rate.js). Arrivals
+      // bunch for reasons a sender cannot help, and the relay keeps only the
+      // latest state, so up to a second of messages may arrive together; the
+      // average still holds. A new socket starts full (DESIGN.md, "Presence relay", Rate).
+      const g = gate(a.pts, now, this.L.MAX_PRESENCE_PER_SECOND);
+      if (!g.ok) {
         this.count("room.presence", { outcome: "rate_limited" });
-        return ws.send(JSON.stringify({ type: "error", status: 429, error: "presence_rate",
-          retry_after: Math.max(0.01, Math.ceil((due - now - slack) / 10) / 100) }));
+        return ws.send(JSON.stringify({ type: "error", status: 429, error: "presence_rate", retry_after: g.retry_after }));
       }
-      try { ws.serializeAttachment({ ...a, state, pts: due + every }); } catch { return tooLarge(); }
+      try { ws.serializeAttachment({ ...a, state, pts: g.pts }); } catch { return tooLarge(); }
       this.count("room.presence", { outcome: "relayed" });
       this.relay(a.conn, ws, JSON.stringify({ conn: a.conn, cred: a.cred, state }));
     }

@@ -79,10 +79,11 @@ Provisional decisions from the AX playtests in `ax/`. Each cites its evidence.
       still are.
     - *The presence rate limiter holds a second of credit.* Two messages back
       to back was not enough: the trace of 2026-12-17 showed on-time senders
-      refused when their messages were handled in bunches, by the network and,
-      on the legacy wire, by the room's own backlog. Coalescing makes a burst
-      harmless, so the limiter now tolerates one second of it and keeps the 5/s
-      average (DESIGN.md, "Presence relay", Rate). (Lead agent's decision under
+      refused when their messages were handled in bunches,
+      far more often in a room saturated with legacy frames (where the bunching
+      arises was not determined). The relay's budgets, not the limiter, are
+      what protect peers from a burst, so the limiter now tolerates one second
+      of it and keeps the 5/s average (DESIGN.md, "Presence relay", Rate). (Lead agent's decision under
       Adam's delegation, 2026-12-17.)
     - *`y-bayleaf` stays `@1`.* The major names the provider's JavaScript
       interface, which did not change. Pages importing `@1` get batches within

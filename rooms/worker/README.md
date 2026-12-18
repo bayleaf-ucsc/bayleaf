@@ -4,7 +4,9 @@ The production Worker for BayLeaf Rooms (issue #159). Contract: `../DESIGN.md`
 (binding), protocol reference in `../docs/`. The deployed reader guide
 at `https://api.bayleaf.dev/docs/rooms.md` is maintained in `api/src/routes/docs.ts`.
 
-- `src/index.js`: everything in one file. The participant plane (`fetch`), the
+- `src/presence-rate.js`: the presence rate limiter as one pure function, apart so
+  `test/limiter.mjs` can test it on a hand-set clock.
+- `src/index.js`: everything else in one file. The participant plane (`fetch`), the
   `RoomManagement` owner RPC, the `Room` Durable Object, the cron (expiry
   backstop and telemetry export) and the dev-only owner shim.
 - `migrations/`: D1 owner index (`rooms`), retirement fence (`retired_owners`),

@@ -135,49 +135,71 @@ torn down, so a timer that fires while the alarm is still asking D1 relays no
 presence from an expired room.
 
 **Rate.** `MAX_PRESENCE_PER_SECOND` (5) per connection, as a token bucket that
-holds one second of the rate (5 messages) and refills at the rate. It is kept
-as one number in the socket attachment (`pts`, when the next message is due; a
-message may run ahead of it by one second less one interval), so it survives
-hibernation with the rest of the attachment and needs no storage of its own.
+holds one second of the rate (5 messages) and refills at the rate
+(`src/presence-rate.js`). It is kept as one whole number of milliseconds in the
+socket attachment (`pts`, when the next message is due; a message may run ahead
+of it by the bucket less one message), so it survives hibernation with the rest
+of the attachment and needs no storage of its own. The interval is rounded to a
+whole millisecond: fractions drifted (at 6/s the sixth of six at once was
+refused), so a rate that does not divide 1,000 runs a hair off (6/s is one per
+167 ms) and never drifts.
 
 - *Why a second.* The limiter reads the time a message is handled, not the time
-  it was sent, and arrivals bunch for reasons a sender cannot help. Traced on
+  it was sent, and messages sent on time can be handled in bunches. Traced on
   2026-12-17 (`evidence/presence-settling.md`): a sender at exactly 5/s had
-  three or four messages handled inside one interval a few times in ten thousand,
-  and in a room saturated with legacy frames the room's own backlog handled
-  every connection's messages late and together, up to five inside one
-  interval. The earlier limiter allowed two back to back and so refused senders
-  who had sent on time. Replayed over those traces, a one-second bucket refuses
-  none of the batch runs' on-time messages and 4 of 9,800 in the legacy storm.
-- *What it does not change.* The published rate is still 5/s on average; a
-  sender above it is refused once its second of credit is spent. The byte and
-  frame budgets are as before, and the relay still keeps only each connection's
-  latest state, so a burst of five costs peers one entry in one batch.
+  three or four messages handled inside one interval a few times in ten
+  thousand, and in a room saturated with legacy frames every connection did, up
+  to five inside one interval. Where the bunching arises (the network, or the
+  room handling its inbox late) the trace cannot say. The earlier limiter
+  allowed two back to back and so refused senders who had sent on time.
+  Replayed over those traces, a one-second bucket would refuse none of the
+  batch runs' original messages and 4 of 9,800 in the legacy storm; that is a
+  prediction under the same arrivals, not a measurement.
+- *What it bounds, and what it does not.* It bounds accepted updates: 5 at
+  once, 5/s on average, per connection. It does not bound attempts. Every
+  message, accepted or not, costs a credential lookup and a parse, and a
+  refused one costs an error reply that no budget covers; an accepted one also
+  rewrites the attachment and the queues. The published rate is still 5/s on
+  average, and a sender above it is refused once its second of credit is spent.
+- *What a burst costs peers.* The relay's budgets are unchanged and are what
+  protects peers: accepted states of one connection replace each other in the
+  queue, each socket is sent at most one batch per tick within its share of the
+  byte budget, and legacy frames spend the frame budget. A burst of five can
+  still reach peers as more than one entry: a change in a quiet room is flushed
+  at once, so the first of the five goes out alone and the last on the next
+  tick. A burst does not bring back one frame per message to every peer; CPU
+  and inbox backlog from many attempts, and the unbudgeted error replies,
+  remain ways to load a room.
 - *A new socket starts full.* A bucket that starts partly empty never fills for
   a sender at exactly the rate (replayed: 603 refusals instead of 4 in the
   legacy storm with a two-message start).
-- *Reconnecting to mint credit.* Each new socket therefore brings five messages
-  of credit, where it used to bring two. A client cycling sockets pays a ticket
-  request and an upgrade for every five messages, and tickets spend the room's
-  `ACCEPT_LIMIT` (1,000 authenticated requests a minute, shared by the whole
-  room). That bounds the gain at 5,000 extra messages a minute for a room,
-  about 83/s against the 1,000/s a full room may send, and the cycling drains
-  the budget every other participant needs to reconnect, which the ticket limit
-  already made possible before this change. No per-credential bucket: 150
-  phones on one projected link share a credential.
-- *Worst case inbound.* 200 sockets may send 5 at once: 1,000 messages in an
-  instant, once, then at most 1,000/s. Production has carried 1,000/s for ten
-  seconds without shedding (2026-12-17); the instantaneous case is measured
-  only locally (three bursts of 1,000: none refused, no socket closed, every
-  final state delivered in about 0.55 s). Outbound is unaffected by a burst.
+- *Reconnecting to mint credit.* Each new socket brings five messages of
+  credit, where it used to bring two, and nothing ties a socket's credit to the
+  one before it. What limits minting is the ticket: creating one spends the
+  room's `ACCEPT_LIMIT` (1,000 authenticated requests a minute, shared by the
+  whole room); redeeming one at `/live` does not, and a ticket is good once,
+  for 60 s. So if every one of those requests minted a ticket, fresh credit
+  would arrive at about 83 messages/s for the room in steady state, about 50/s
+  more than under two credits. That is a nominal sustained figure, not a hard
+  bound: tickets issued earlier can be redeemed together, and the rate limit is
+  not an exact sliding window. No per-credential bucket: 150 phones on one
+  projected link share a credential.
+- *Worst case.* 200 sockets may each spend 5 at once: 1,000 accepted updates in
+  an instant, and again after every second they stay idle; over any longer
+  period accepted updates stay at 1,000/s for the room. Production has been
+  sent a nominal 1,000 messages/s for ten seconds without shedding
+  (2026-12-17; that is what clients sent, not a count of accepted updates). The
+  instantaneous case is measured only on local workerd, batch wire, one
+  listener (three bursts of 1,000: none refused, no socket closed, every final
+  state at that listener about 0.55 s later).
 
 **The whole room at the limits**, in frames/s out: entries 50 × 200 = 10,000 and
 batches 200 × 10 = 2,000, which together are the frame budget; legacy presence
 only adds its one change per tick on top (at most 2,000 more, in a room where
 legacy sockets replace batch ones). The bucket lets one burst of 6,000 frames
-through on top of the rate, so the worst second is 18,000 frames. Inbound, 200 × 5 = 1,000 presence messages/s; the
-most production has carried is 250/s, so the production rerun in
-`QUALIFICATION.md` is the acceptance test, and `MAX_PRESENCE_PER_SECOND`,
+through on top of the rate, so the worst second is 18,000 frames. Inbound, 200 × 5 = 1,000 presence messages/s,
+which production was sent for ten seconds on 2026-12-17 without shedding; the
+reruns in `QUALIFICATION.md` are the acceptance tests, and `MAX_PRESENCE_PER_SECOND`,
 `PRESENCE_TICK_MS`, `PRESENCE_TICK_BYTES` and `FANOUT_TICK_FRAMES` are env vars
 so the operator can move them without a code change.
 
