@@ -275,8 +275,7 @@ the outcome then sits on the limiter's boundary (`due - now` of exactly 200 ms
 passes, 201 ms is refused), where a millisecond of timer jitter decides. Arrival
 times at the Worker were not recorded. Worked through the limiter's arithmetic,
 a single message delayed by 150 ms with the others on time is not refused
-(arrivals at 0, 350, 400 and 600 ms all pass). What arrival pattern produces
-refusals in practice is for the per-attempt trace below to show.
+(arrivals at 0, 350, 400 and 600 ms all pass).
 
 **Found while writing this up: the kill switch does not stop established
 sockets.** `ROOMS_ENABLED` is checked where requests and upgrades enter the

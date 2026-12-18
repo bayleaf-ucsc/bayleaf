@@ -165,8 +165,8 @@ a later batch, oldest waiting first, newest state only. With cursor-sized states
 States near 1 KiB take about 2 s per peer at 100 sockets and 10 s at 200. A
 state the room accepted waits in its queue until a batch carries it, unless you
 replace it first (with a newer state, or by disconnecting: peers then get your
-departure instead) or the room ends. A refused state was never queued: send it
-again.
+departure instead) or the room ends. For a refused state, see "When presence is
+refused" above.
 
 **Older wire.** A ticket minted without `"presence":"batch"` gets the frames every
 client used before December 2026: `{"type":"presence","peer":{conn, cred, state}}`
