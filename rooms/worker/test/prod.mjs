@@ -41,7 +41,12 @@ async function room(who, opts = {}, cred = { role: "write", label: "w" }) {
   // read. The create may have happened with only the response lost, so look first.
   if (phase === "low" && made.body === null && made.status === 500 && /^Error: Network connection lost\./.test(made.text) && made.text.includes("entry.worker.js")) {
     await sleep(300);
-    const fresh = ((await owner(who, "/rooms")).body?.rooms ?? []).filter((x) => !known.has(x.room_id));
+    // Replay only on a list that answered and settles it: none of this owner's rooms is new (send
+    // once more) or exactly one is (use it). A failed list or two candidates stops here.
+    const list = await owner(who, "/rooms");
+    if (list.status !== 200 || !Array.isArray(list.body?.rooms)) throw new Error(`room create lost and the owner's rooms could not be listed (status ${list.status}): not sending it again`);
+    const fresh = list.body.rooms.filter((x) => !known.has(x.room_id));
+    if (fresh.length > 1) throw new Error(`room create lost and ${fresh.length} rooms of this owner are new: cannot tell which it made`);
     console.log(`  the dev server lost that create's connection; ${fresh.length ? "the room exists, using it" : "no room was created, sending it once more"}`);
     made = fresh.length ? { status: 201, body: fresh[0] } : await owner(who, "/rooms", "POST", opts);
   }

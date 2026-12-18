@@ -193,7 +193,10 @@ try {
       // Only ticket URLs for this synthetic room cross to it, on stdin; no key does. With WITNESS=190
       // nearly every listener is at that second vantage (QUALIFICATION.md, "Measuring fan-out from one client").
       const cmd = process.env.WITNESS_CMD?.split(" ").filter(Boolean) ?? [process.execPath, new URL("./fanout-witness.mjs", import.meta.url).pathname];
-      witness = spawn(cmd[0], cmd.slice(1), { stdio: ["pipe", "pipe", "inherit"] });
+      // A witness started by WITNESS_CMD gets only what a command like ssh needs to run, not this
+      // process's environment (which holds the API key).
+      const env = process.env.WITNESS_CMD ? Object.fromEntries(["PATH", "HOME", "USER", "LOGNAME", "SSH_AUTH_SOCK", "TMPDIR", "LANG"].filter((k) => process.env[k] !== undefined).map((k) => [k, process.env[k]])) : process.env;
+      witness = spawn(cmd[0], cmd.slice(1), { stdio: ["pipe", "pipe", "inherit"], env });
       witness.stdout.setEncoding("utf8").on("data", (d) => (witnessOut += d));
       witness.stdin.write(JSON.stringify(await Promise.all(Array.from({ length: W }, () => ticket(id, w.secret)))) + "\n");   // tickets by stdin, never argv
       await until(() => witnessLine(0), 25_000);

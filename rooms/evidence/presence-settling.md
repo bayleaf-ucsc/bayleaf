@@ -393,8 +393,8 @@ The checklist is QUALIFICATION.md, "Limiter rerun". Every run that was started
 is here with its output; none replaces another. **Result: runs 1, 2 and 5 met
 every gate. Run 4 met every gate but one: `appends gate: NOT PASSED: 1637
 stalls`.** As first written this section ended with #165's closing rule not
-met; the next section ("A second vantage") shows the stalls to be this
-laptop's, and how the rule is then met. Synthetic rooms only, all deleted
+met; the next section ("A second vantage") records the split trials and how
+the rule, as amended by the operator, is then met. Synthetic rooms only, all deleted
 (`rooms left: 0` after each run).
 
 ### Deploy record
@@ -427,6 +427,8 @@ digits, echoed"; `/llms.txt` and `/v1/models` 200; `/rooms/limits` 200 sockets,
 presence 5/s.
 
 ### First minutes (02:43 UTC, one synthetic room)
+
+Fourteen functional checks, then the room's deletion and a closing line.
 
 ```text
 ok   fresh sockets open on both wires
@@ -625,7 +627,8 @@ ROOMS_BASE=<deployment> DEV_OWNER_TOKEN=<token> PRES_MODE=<legacy|batch> node
 test/prod-fanout.mjs appends` with the harness of `1e5cbb2`. Full outputs of the
 18 trials, in the order run: [`limiter-rerun/comparison-trials.tar.gz`](limiter-rerun/comparison-trials.tar.gz).
 One pilot trial on the old build before the blocks: 731 stalls, room to socket
-only, largest 8,919 ms (its output was not kept beyond those lines).
+only, largest 8,919 ms. Its output was not kept beyond those lines and it is
+not in the archive, so it is a report, not a retained record.
 
 | Block, arm (in the order run) | Stall lines | Entries with a stall, of 999 | Most sockets late for one entry (main, witness) | Room to socket, this process: p50 / p99 / max ms | Witness process: p50 / p99 / max ms | Writer to room, max ms | Ack, max ms | Client loop lag p99 / max ms |
 |---|---|---|---|---|---|---|---|---|
@@ -662,9 +665,10 @@ Per arm, six trials each, sorted:
 
 **Reading, against the operator's rule.**
 
-- *New-only?* No. The build before batching stalled in 7 of 7 trials (the pilot
-  included), with as many stall lines as the deployed build or more by the
-  median. The two largest single stalls (25,783 and 35,895 ms) and the two
+- *New-only?* No. The build before batching stalled in its 6 trials of the 18
+  and in the pilot, with as many stall lines as the deployed build or more by
+  the median. That shows the symptom predates the change, not that the tails
+  are equal. The two largest single stalls (25,783 and 35,895 ms) and the two
   largest p99s were on the deployed build's legacy arm, in 2 of its 6 trials;
   six trials an arm cannot tell that from chance, and it is not shown to be
   chance either.
@@ -685,10 +689,10 @@ session (production, pilot, 18 trials) printed it.
 
 **What would settle it.** The same appends run from a second machine on another
 network (a wired host or a datacentre), against production and, for the pair,
-against the two isolated builds. No stalls there would demonstrate a client
-stall of this laptop's path. Stalls there too would confirm the room's side (the
-Durable Object or the edge) on both builds, which the rule sends to a separate
-issue without blocking #165. Either way the operator has to say what the first
+against the two isolated builds. No stalls there would count as a client
+stall of this laptop's path under the operator's rule. Stalls there too would
+point to the room's side (the Durable Object or the edge) without proving it,
+which the rule sends to a separate issue without blocking #165. Either way the operator has to say what the first
 condition means for run 4 if this client cannot print PASSED on any build.
 
 **Gone.** Each temporary Worker's D1 reported 0 rooms before deletion. After
@@ -728,10 +732,14 @@ laptop, and read the result by rules fixed beforehand:
 - stalls only on the laptop's sockets while the remote sockets have the same
   entries on time, in at least 3 of 3 trials: a demonstrated client-path stall
   of this laptop;
-- stalls at both vantages for the same entries: the room's or the edge's side;
+- stalls at both vantages for the same entries: the room's or the edge's side
+  (as the decision was worded; stalls at two sites at once would point there
+  without proving it, since two paths can fail together);
 - anything else: unresolved.
 
-**Result: the first reading, 3 of 3.** With 190 listeners on the laptop and 10
+**Result: the first reading, 3 of 3, which is the operator's operational
+definition of a "demonstrated client-path stall" and not a located cause (see
+"What this does and does not show").** With 190 listeners on the laptop and 10
 on the second machine, the laptop's sockets stalled in all three trials and the
 second machine's sockets had every one of those entries within 1,000 ms. With
 the 190 on the second machine and 10 on the laptop, in the same production
@@ -739,7 +747,8 @@ rooms at the same rate, `appends gate: PASSED` in all three trials. With 100 at
 each, PASSED in all three trials whose record was collected.
 
 **Setup.** The second vantage was Adam's DigitalOcean droplet (SFO1, 1 vCPU,
-Node 24), reached over ssh; like the laptop it reaches Cloudflare at SJC. The
+Node 24), reached over ssh; like the laptop it reported reaching Cloudflare at
+SJC (each machine's own `cdn-cgi/trace`, read once before the runs). The
 laptop created each synthetic room through the API, minted the tickets and ran
 the writer at 49/s; the droplet ran `test/fanout-witness.mjs`, unmodified in
 what it measures, from a temporary directory, received only single-use ticket
@@ -756,25 +765,33 @@ node test/prod-fanout.mjs appends`. Ten runs, about 5 minutes of load, every
 room deleted, no socket closed, no `1013`. All ten outputs, in the order run:
 [`limiter-rerun/second-vantage-trials.tar.gz`](limiter-rerun/second-vantage-trials.tar.gz).
 
-| Trial | Start (UTC) | Listeners, laptop / droplet | Gate | Stall lines, laptop / droplet sockets | Room to socket, laptop: p50 / p99 / max ms | Droplet: p50 / p99 / max ms | Ack, max ms | Laptop loop lag max, ms | Droplet loop lag |
+| Trial | Start (UTC) | Listeners, laptop / droplet | Gate | Stall lines, laptop / droplet sockets | Room to socket, laptop: p50 / p99 / max ms | Droplet: p50 / p99 / max ms | Ack round trip, max ms: laptop writer / droplet writer | Laptop loop lag max, ms | Droplet loop lag |
 |---|---|---|---|---|---|---|---|---|---|
-| pilot | 03:15:13 | 100 / 100 | `NOT PASSED: no witness record` | 0 / 0 | 129 / 315 / 527 | not collected | 210 | 16.6 ms | not collected |
-| 1 | 03:17:27 | 100 / 100 | `PASSED` | 0 / 0 | 156 / 444 / 636 | 153 / 408 / 553 | 419 | 13.6 ms | worst 225 ms |
-| 2 | 03:18:12 | 100 / 100 | `PASSED` | 0 / 0 | 158 / 335 / 436 | 155 / 249 / 319 | 271 | 13.3 ms | worst 199 ms |
-| 3 | 03:18:50 | 10 / 190 | `PASSED` | 0 / 0 | 103 / 229 / 373 | 254 / 658 / 832 | 182 | 9.6 ms | worst 326 ms |
-| 4 | 03:19:26 | 190 / 10 | `NOT PASSED: 981 stalls` | 981 / 0 | 68 / 12915 / 33860 | 52 / 89 / 114 | 299 | 17.8 ms | worst 73 ms |
-| 5 | 03:20:27 | 100 / 100 | `PASSED` | 0 / 0 | 42 / 213 / 749 | 43 / 128 / 370 | 252 | 16.3 ms | worst 243 ms |
-| 6 | 03:21:06 | 10 / 190 | `PASSED` | 0 / 0 | 35 / 180 / 670 | 96 / 296 / 552 | 265 | 13.7 ms | worst 359 ms |
-| 7 | 03:21:42 | 190 / 10 | `NOT PASSED: 987 stalls` | 987 / 0 | 237 / 5365 / 17246 | 211 / 300 / 374 | 393 | 14.0 ms | worst 85 ms |
-| 8 | 03:22:29 | 10 / 190 | `PASSED` | 0 / 0 | 18 / 106 / 245 | 187 / 800 / 931 | 243 | 7.7 ms | worst 387 ms |
-| 9 | 03:23:05 | 190 / 10 | `NOT PASSED: 981 stalls` | 981 / 0 | 199 / 2260 / 11125 | 175 / 224 / 260 | 289 | 13.3 ms | worst 77 ms |
+| pilot | 03:15:13 | 100 / 100 | `NOT PASSED: no witness record` | 0 / unknown | 129 / 315 / 527 | unknown (not collected) | 210 / unknown | 16.6 ms | not collected |
+| 1 | 03:17:27 | 100 / 100 | `PASSED` | 0 / 0 | 156 / 444 / 636 | 153 / 408 / 553 | 419 / 168 | 13.6 ms | worst 225 ms |
+| 2 | 03:18:12 | 100 / 100 | `PASSED` | 0 / 0 | 158 / 335 / 436 | 155 / 249 / 319 | 271 / 336 | 13.3 ms | worst 199 ms |
+| 3 | 03:18:50 | 10 / 190 | `PASSED` | 0 / 0 | 103 / 229 / 373 | 254 / 658 / 832 | 182 / 746 | 9.6 ms | worst 326 ms |
+| 4 | 03:19:26 | 190 / 10 | `NOT PASSED: 981 stalls` | 981 / 0 | 68 / 12915 / 33860 | 52 / 89 / 114 | 299 / 88 | 17.8 ms | worst 73 ms |
+| 5 | 03:20:27 | 100 / 100 | `PASSED` | 0 / 0 | 42 / 213 / 749 | 43 / 128 / 370 | 252 / 348 | 16.3 ms | worst 243 ms |
+| 6 | 03:21:06 | 10 / 190 | `PASSED` | 0 / 0 | 35 / 180 / 670 | 96 / 296 / 552 | 265 / 328 | 13.7 ms | worst 359 ms |
+| 7 | 03:21:42 | 190 / 10 | `NOT PASSED: 987 stalls` | 987 / 0 | 237 / 5365 / 17246 | 211 / 300 / 374 | 393 / 106 | 14.0 ms | worst 85 ms |
+| 8 | 03:22:29 | 10 / 190 | `PASSED` | 0 / 0 | 18 / 106 / 245 | 187 / 800 / 931 | 243 / 803 | 7.7 ms | worst 387 ms |
+| 9 | 03:23:05 | 190 / 10 | `NOT PASSED: 981 stalls` | 981 / 0 | 199 / 2260 / 11125 | 175 / 224 / 260 | 289 / 97 | 13.3 ms | worst 77 ms |
 
 In trials 4, 7 and 9 every stall line is on the room-to-socket leg to laptop
 sockets (981, 987 and 981 lines, the longest 33,860 ms, at most 22 of the 190
 late for one entry), and each of those lines ends "the witness process had it
-within 1000 ms on 10 of 10 sockets, later on 0". The droplet's slowest
-delivery in those three trials was 374 ms over its fastest. Identity was met in
-all nine trials with a record.
+within 1000 ms on 10 of 10 sockets, later on 0", the 19 entries written from
+the droplet included; the harness matches on writer and id. Those are the
+harness's printed per-entry cross-checks, not socket timestamps processed a
+second time. The droplet's slowest delivery in those three trials was 374 ms
+over its fastest. Identity was met in all nine trials with a record (the
+droplet's writer made 20 entries in trial 2 and 19 in the others). The pilot's
+droplet half is unknown: its stalls, closes and acks were not collected. Every
+figure in the two "room to socket" columns is extra time over the fastest
+delivery in that receiving process, not end-to-end latency. No ack of either
+writer reached 1,000 ms; the largest was 803 ms, the droplet's writer in
+trial 8.
 
 **Every run that did not pass, and its disposition.**
 
@@ -784,25 +801,44 @@ all nine trials with a record.
   socket) cut a 100-socket record short. It now exits when the write completes.
   The laptop's 100 sockets showed no stall in that run.
 - *Trials 4, 7 and 9, and run 4 of the rerun above (1,637 stalls):* demonstrated
-  client stalls under the operator's rule, by the reading fixed beforehand. The
-  18 isolated trials and their pilot are the same arrangement (190 listeners on
-  this laptop) and read the same way.
+  client stalls under the operator's rule, by the reading fixed beforehand:
+  that phrase is the operator's operational definition (laptop-only stalls
+  while the remote sockets have the same entries on time, 3 of 3), not a
+  finding of where the fault lies. Run 4 and the 18 isolated trials differ
+  from trials 4, 7 and 9 in one respect: there the witness's 10 sockets were a
+  second process on the laptop, so the laptop held all 200 sockets, not 190.
+  They are read the same way by likeness, not by a remote cross-check of their
+  own. Of the 18, six were on the build before batching, six on the deployed
+  build's legacy wire and six on its batch tickets; the pilot before them, on
+  the old build, is reported from its gate lines only and its full output was
+  not kept, so "every run with its full output" does not hold for that one.
 
-**What this does and does not show.** The room and Cloudflare's edge delivered
-every entry on time to 190 sockets at one address at 9,300 deliveries a second
-when that address was the droplet, and to the droplet's sockets while the
-laptop's were stalling on the same entries. So the delay is on this laptop's
-side of its connections when it holds about 190 of them at that rate: its
-network path (Wi-Fi, home router, access link) or its network stack below the
-event loop, which stayed unblocked. Which of those was not examined. At 100
-sockets the laptop did not stall in four runs. The droplet is not a fast
-vantage: with 190 sockets its own event loop ran up to 387 ms late and its
-slowest delivery was 931 ms over its fastest, inside the 1,000 ms rule but not
-by much. The earlier reading in this file, "unresolved", is superseded by
-this section; the words stay as they were written.
+**What this does and does not show.** Shown: a problem that goes with
+concentrating about 190 connections of one room at this laptop's vantage at
+that rate. It appeared in 3 of 3 such trials and in none of the 6 where the
+laptop held 100 or 10, while 190 sockets at the droplet's one address took the
+same 9,300 deliveries a second without a stall. Ruled out for the stalled
+entries: a delay uniform across recipients, since the droplet's sockets had
+each of them on time. Not shown: that the cause is "not the room's", or where
+it is. Everything specific to those connections remains possible: the room's
+or the edge's per-connection queues, a policy keyed on the source address,
+routing, the residential link (its uplink for acknowledgements included), the
+home router, and the laptop's network stack below its event loop, which stayed
+unblocked. Both machines reported reaching Cloudflare at SJC, which weakens a
+different-colo explanation and does not establish the same path or the same
+edge handling. At 100 sockets the laptop did not stall in four runs. The
+droplet is not a fast vantage: with 190 sockets its own event loop ran up to
+387 ms late (a maximum; no percentile was taken there) and its slowest delivery
+was 931 ms over the fastest delivery in that process, 69 ms inside the rule.
+That is a fragile pass, and no one-second delivery bound is claimed from it.
+The earlier reading in this file, "unresolved", is superseded by this section
+under the operator's ruling; the words stay as they were written.
 
-**Run 4's passing run** (operator ruling, QUALIFICATION.md): trial 3, the
-first with the listeners at the second vantage. Its full output:
+**Run 4's passing appends phase** (operator ruling, QUALIFICATION.md): trial
+3, the first with the listeners at the second vantage. It is an appends phase
+with the same 200 sockets, rate, identity rule and 1,000 ms rule, and with a
+different split (10 and 190) and overrides (`WITNESS=190`, `WITNESS_CMD`); it
+is not a complete run 4. Its full output:
 
 ```text
 2026-12-18T03:18:50.078Z limits: sockets 200/room, appends 50/s, presence 5/s, rooms 0/20
@@ -832,11 +868,15 @@ ok   delete synthetic room (200, then 404)
 2026-12-18T03:19:20.805Z rooms left: 0
 ```
 
-Trials 6 and 8 passed likewise. Those runs are the appends phase alone; run 4's
-other gates (the deck on batches, co-editing, the quiet room) held in run 4 as
-recorded above.
+Trials 6 and 8 passed likewise. Run 4's other phases (the deck on batches,
+co-editing, the quiet room) use rooms of their own and held in run 4 as
+recorded above; run 4 itself stays recorded as not passed, with its
+disposition.
 
-**#165's closing rule, as amended by that ruling, is met:** runs 1, 2 and 5
-each passed as run; run 4's gates other than appends held in its own run and
-its appends gate printed PASSED from the vantage that can observe one; and
+**#165's closing rule, as amended by that ruling, is met.** As first written
+(at `1e5cbb2`) every gate of run 4 had to hold in one run, and that did not
+happen. Under the amendment: runs 1, 2 and 5 each passed as run; run 4's gates
+other than appends held in its own run and are combined with a replacement
+appends phase that printed PASSED at the remote vantage; the split trials
+supplement the isolated comparison, which alone did not place the stalls; and
 every recorded run that did not pass has its disposition above.

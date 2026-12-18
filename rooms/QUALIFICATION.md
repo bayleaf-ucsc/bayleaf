@@ -9,8 +9,8 @@ DESIGN.md, "Presence relay") a 200-socket room at a nominal 5 presence
 messages/s per socket stayed up in production on both wire formats, no socket
 closed, and all 10 sampled receivers ended with every other sender's final state
 ([evidence/presence-batching.md](evidence/presence-batching.md), "Production
-rerun"). **Issue #165 stays open. Two items of the checklist below were not met
-as written:** run 1 returned 53 `presence_rate` refusals against about 10,000
+rerun"). **As of that rerun (historical; superseded below) issue #165 stayed
+open, because two items of the checklist were not met as written:** run 1 returned 53 `presence_rate` refusals against about 10,000
 scheduled updates (the checklist asked for none), and the end-to-end latencies
 of runs 4 and 5 were above the November figures by more than the tick.
 **Operator decision (the lead agent under Adam's delegation, 2026-12-17): the
@@ -31,18 +31,23 @@ runs 1, 2 and 5 met every gate, with no socket closed and no `presence_rate`
 refusal in any of them (one run each). Run 4 met every gate except appends,
 which read `NOT PASSED: 1637 stalls`: every append was acknowledged on time and
 held once by every socket, while a few connections at a time received entries
-up to 23 s late.** The isolated comparison found the same in all 18 trials on
-the build before batching and on the deployed build alike. A second vantage
-then placed it: with 190 listeners on the test laptop and 10 on a datacentre
-machine, the laptop's sockets stalled and the other machine's had the same
-entries on time, 3 trials of 3; with the 190 on the datacentre machine the gate
-read PASSED, 3 of 3. **The stalls are the test laptop's side of its own
-connections, not the room's, and #165's closing rule is met under the operator
-ruling written beside run 4**
+up to 23 s late.** The isolated comparison found stalls in all 18 trials: 6 on
+the build before batching, 12 on the deployed build. A second vantage was then
+measured: with 190 listeners on the test laptop and 10 on a datacentre
+machine, the laptop's sockets stalled while the other machine's had the same
+entries on time, 3 trials of 3; with the 190 on the datacentre machine the
+appends gate read PASSED, 3 of 3. **That meets the operator's operational
+definition of a demonstrated client-path stall, and #165's closing rule is met
+as amended by the operator ruling written under "The rule" below.** What it
+shows is a problem that goes with concentrating about 190 connections at that
+laptop's vantage, and that the delay was not uniform across recipients. It does
+not show that the cause is outside the room or the edge, and it does not
+locate the fault (per-connection queues in the room or at the edge, a policy
+keyed on source address, routing, the residential link, the router and the
+laptop's network stack all remain)
 ([evidence/presence-settling.md](evidence/presence-settling.md), "Limiter rerun
-in production" and "A second vantage"). A full room's fan-out should not be
-judged from one residential client holding every socket: see "Measuring
-fan-out from one client" below. Still pending: the live retirement (it was scheduled for the
+in production" and "A second vantage"). **Untested:** many devices behind one
+campus NAT; see "Measuring fan-out from one client" below. Still pending: the live retirement (it was scheduled for the
 2026-11-13 08:17 UTC retention run; its outcome is not recorded here), the
 phone-on-another-network and dashboard checks, and the fresh-session discovery playtests. Contract: [DESIGN.md](DESIGN.md). Deployment and recovery:
 [OPERATIONS.md](OPERATIONS.md). Exposure decisions: DECISIONS.md item 13 (Adam,
@@ -204,7 +209,8 @@ may be run again, and the earlier run stays in the record: a later run never
 replaces it. #165 closes if and only if both of these hold:
 
 1. each of runs 1, 2, 4 and 5 has a run in which every line marked *gate* for
-   it below holds from the printed output; and
+   it below holds from the printed output (for run 4, as amended on 2026-12-17:
+   see "Amendment" below); and
 2. every recorded run that did not pass has a written disposition beside it,
    one of:
    - *appends (run 4), under the operator's rule* (the lead agent's decision
@@ -224,6 +230,47 @@ replaces it. #165 closes if and only if both of these hold:
    - *anything else* (a closed socket, a `1013`, a bound on delivery not met,
      a refusal beyond its tolerance, an identity failure outside appends): it
      blocks until explained in writing and accepted by the operator.
+
+**Amendment to condition 1 for run 4** (operator ruling: the lead agent under
+Adam's delegation, 2026-12-17 Pacific). This is a change to the rule, and it
+was made after the rule's first test had failed. As merged at `1e5cbb2`,
+condition 1 required every gate of run 4 to hold in one run. Run 4 was then
+run once and its appends gate did not pass; the isolated comparison stalled on
+both builds and did not place the stalls. The amendment was made at that
+point, before any split trial was run and so before their result:
+
+- A passing appends phase must come from a vantage that can observe one.
+  Reason: the laptop's appends phases stalled on every build, the one before
+  this work included, so the rule as first written could not tell a sound
+  room from an unsound one from that client.
+- Run 4 may therefore be met by combining two things: its phases other than
+  appends (the deck on batches, co-editing, the quiet room, each in a room of
+  its own) from its own run, and a **replacement appends phase** in production
+  whose listeners are mostly at a second vantage. The replacement keeps the
+  same 200 sockets in one room, the same 50 appends a second (49 and 1), and
+  the same identity rule and 1,000 ms rule, unchanged. What differs is named:
+  the split of listeners (for example 10 here and 190 there, where run 4 has
+  190 and 10 in two processes on one machine) and the overrides `WITNESS=<n>`
+  and `WITNESS_CMD`, which the "Every run" line below would otherwise exclude.
+- The replacement counts only if the split trials meet the operator's
+  operational definition of a **demonstrated client-path stall**: stalls only
+  on the laptop's sockets while the remote sockets have the same entries
+  within the 1,000 ms rule, in 3 trials of 3 with most listeners on the
+  laptop. That is a definition for this checklist, not a finding of cause.
+  The split trials supplement the isolated comparison, which the disposition
+  rule in condition 2 still requires.
+- The run 4 that failed stays in the record with its disposition.
+- Had the stalls appeared at both vantages for the same entries, that would
+  have pointed to the room or the edge without proving it, the replacement
+  would not have been available on that evidence, and the ruling was that #165
+  would then close on the second branch of the operator's rule, the defect
+  going to its own issue: the build before batching stalled in its 6 trials
+  of the 18 isolated ones (and in one pilot), so the change did not break a
+  passing workload. Had the result been mixed, #165 would have stayed open.
+  Neither case occurred.
+
+Outcome: the first case (`evidence/presence-settling.md`, "A second vantage").
+Trial 3 there is the passing appends phase; it is not a complete run 4.
 
 Lines marked *record* are written down and decide nothing. Each gate belongs
 to the run and phase it is listed under and to no other. Every gate carries one
@@ -287,7 +334,9 @@ Run 2, legacy wire:
 
 Run 4, appends with the witness, the deck on batches, co-editing, a quiet room:
 
-- [x] Gate, workload: `ramp: 190/190 sockets ready in this process, 10/10 in a
+- [x] Gate, workload (run 4 itself; the replacement appends phase reads
+      `10/10 ... in this process, 190/190 in a witness process started by
+      WITNESS_CMD`): `ramp: 190/190 sockets ready in this process, 10/10 in a
       witness process`; `appends: 980 over 20 s (49/s from this process, 1/s
       from the witness)`.
 - [x] Gate, asks (passing workloads): `980 acked`; `0 sockets short; 0 of 190
@@ -295,8 +344,9 @@ Run 4, appends with the witness, the deck on batches, co-editing, a quiet room:
       of this phase: yes" in both phases with `150/150 phones` and the burst
       `by 150 of 150 phones`; co-editing `converged: true`.
 - [x] Gate, tolerance, appends: the line `appends gate: PASSED` (2026-12-18:
-      not from the laptop, 1,637 stalls; PASSED with the listeners at the
-      second vantage, under the ruling below). The harness
+      **not met in run 4 itself**, 1,637 stalls; ticked on the replacement
+      appends phase with the listeners at the second vantage, under the
+      amendment above). The harness
       prints it only when both of these hold, with no exemptions:
   - *identity:* each writer (this process's at 49/s, the witness's at a
     verified 1/s) has exactly one timed ack for every id it sent, and every
@@ -309,29 +359,6 @@ Run 4, appends with the witness, the deck on batches, co-editing, a quiet room:
   threshold is a choice, not a fact about November). Beside each stall the
   harness prints how long that process's event loop was blocked and what the
   other process saw. Both are information. Neither changes the verdict.
-
-  **Operator ruling on the first condition for run 4** (the lead agent under
-  Adam's delegation, 2026-12-17 Pacific, made before the second-vantage runs
-  and so before their result). A passing appends run must come from a vantage
-  that can observe one. Reason: the laptop's appends runs stalled on every
-  build, the one before this work included, so a PASSED line from the laptop
-  alone was not attainable whatever the room did, and the rule as first
-  written could not then tell a sound room from an unsound one.
-  - If a second vantage shows the stalls to be this laptop's path (stalls only
-    on the laptop's sockets while the remote sockets have the same entries on
-    time, 3 of 3 trials), run 4's passing run is one in which the gate prints
-    PASSED with the listeners at the remote vantage, the identity and 1,000 ms
-    rules unchanged, and the laptop's runs keep their disposition as
-    demonstrated client stalls.
-  - If instead the stalls are on the room's or the edge's side on both builds,
-    no vantage can print PASSED, and #165 closes on the second branch of the
-    operator's rule: the build before batching stalled the same way in 18 of
-    18 isolated trials, so the change did not break a passing workload, and
-    the defect goes to its own issue with the comparison as evidence.
-  - If the result is unresolved, #165 stays open.
-
-  The first case is the one that occurred
-  (`evidence/presence-settling.md`, "A second vantage").
 - [x] Record: if the line reads `appends gate: NOT PASSED: ...`, the run with
       every reason on that line and every stall line, and its disposition
       under the rule above.
@@ -361,21 +388,45 @@ Then:
 
 ### Measuring fan-out from one client
 
-Learned on 2026-12-18. A MacBook on a home network holding 190 sockets of one
-room, each receiving 49 entries a second, saw a few of its own connections
-deliver seconds late in every run, on every build, while its event loop stayed
-unblocked and the room acknowledged every append on time. The same 190 sockets
-on a datacentre machine, and 100 on the laptop, did not. So:
+Learned on 2026-12-18. A MacBook on a home network holding 190 or 200 sockets
+of one room, each receiving about 50 entries a second, saw a few of its own
+connections deliver seconds late in every run, on every build, while its event
+loop stayed unblocked and the room acknowledged every append on time. The same
+190 sockets on a datacentre machine did not, and neither did 100 on the laptop.
+What that supports and what it does not:
 
-- Do not read a stall seen only by a client that holds most of a room's
-  sockets as a property of the room. Split the listeners across two vantages
+- A stall seen only by a client that holds most of a room's sockets is not by
+  that fact a property of the room. Split the listeners across two vantages
   (`WITNESS=<n> WITNESS_CMD="ssh <host> node <dir>/fanout-witness.mjs"`; only
-  ticket URLs cross, on stdin) and compare the same entries at both.
-- A stall at both vantages for the same entries is the room's or the edge's. A
-  stall at one vantage only is that vantage's.
+  ticket URLs cross, on stdin) and compare the same entries, matched on writer
+  and id, at both.
+- A stall at one vantage while the other has the same entries on time rules
+  out a delay uniform across recipients. It does not locate the fault: the
+  room's or the edge's per-connection queues, a policy keyed on source
+  address, routing, the access link, the router and the host's network stack
+  all remain. A stall at both vantages points toward the room or the edge and
+  does not prove it either.
+- The times compared are extra over the fastest delivery in each receiving
+  process, not end-to-end latency, and passing the 1,000 ms rule is not a
+  one-second delivery bound.
 - A small machine has its own ceiling: the 1 vCPU droplet used here ran its
-  event loop up to 387 ms late with 190 sockets, and its slowest delivery came
-  within 70 ms of the 1,000 ms rule.
+  event loop up to 387 ms late with 190 sockets, and its slowest delivery was
+  931 ms over its fastest, 69 ms inside the rule. A pass that close is fragile.
+
+**Untested: a classroom behind one campus NAT.** The laptop result is one
+machine at one home address. Many devices behind a shared campus egress or
+access link might meet a per-address or per-link limit of the same kind, and
+that has not been measured. It is recorded here as an open case, not as a
+known defect: the symptom predates batching, and the deployed build passed
+with 190 sockets at one other address. The measurement that would test it:
+
+- [ ] Hold the device count and the workload fixed (the appends phase: one
+      full room, 50 appends a second). Spread 190 sockets across campus
+      devices, no one device holding more than a few. Alternate trials between
+      all devices on one shared egress and the same devices on several. Keep
+      10 independent listeners elsewhere and match every stalled entry there
+      on writer and id. Record the Cloudflare colo each device reaches. That
+      tests the shared-egress risk without concentrating sockets on one host.
 
 ### Browser proof against production
 
