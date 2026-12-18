@@ -14,6 +14,7 @@
 
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import * as Y from "yjs";
+import { gate } from "./presence-rate.js";
 import PROVIDER from "../client/y-bayleaf.js";   // bytes, not a module: see the Text rule in wrangler.jsonc
 
 // ---------------------------------------------------------------------------
@@ -95,6 +96,9 @@ const bearer = (req) => (req.headers.get("Authorization") || "").replace(/^Beare
 const iso = (ms) => (ms == null ? null : new Date(Number(ms)).toISOString());
 const isLabel = (l) => typeof l === "string" && l.length <= 64 && !/[\u0000-\u001f\u007f]/.test(l);
 const limited = async (binding, key) => !(await binding.limit({ key })).success;
+// A JSON body or message is only usable as an envelope if it is an object: `null`,
+// numbers, strings and arrays parse as JSON and have no fields to read.
+const envelope = (v) => (v !== null && typeof v === "object" && !Array.isArray(v) ? v : null);
 
 // ---------------------------------------------------------------------------
 // Telemetry: aggregate counts only, closed vocabularies (DESIGN.md, "Telemetry").
@@ -681,7 +685,7 @@ export class Room extends DurableObject {
       if (!need("append")) { this.countAppend("scope"); return fail(403, "scope", { need: "append" }); }
       const idem = req.headers.get("Idempotency-Key");
       if (!idem) return fail(400, "idempotency_key_required");
-      const body = await req.json().catch(() => null);
+      const body = envelope(await req.json().catch(() => null));
       if (!body || !("data" in body)) return fail(400, "data_required");
       if (!(cred = this.current(cred.id))) return this.stale();
       const r = this.append(cred, idem, body.data);
@@ -690,7 +694,7 @@ export class Room extends DurableObject {
     }
 
     if (path === "/tickets" && req.method === "POST") {
-      const body = await req.json().catch(() => ({}));
+      const body = envelope(await req.json().catch(() => null)) ?? {};
       // Absent: legacy presence frames, one per change, for clients older than batching.
       if (body.presence !== undefined && body.presence !== "batch") return fail(400, "presence_option", { allowed: ["batch"] });
       if (!(cred = this.current(cred.id))) return this.stale();
@@ -709,14 +713,19 @@ export class Room extends DurableObject {
     if (path === "/redact" && req.method === "POST") {
       if (!need("manage")) return fail(403, "scope", { need: "manage" });
       if (this.codec === "yjs") return fail(409, "redact_unavailable_for_codec");
-      const { seq } = await req.json().catch(() => ({}));
+      // An integer, or (as before) a string of plain digits, any number of leading zeros.
+      // No length cap: the deployed build matched and echoed such a string at any length,
+      // and the cost is linear in a body the caller already sent. Other strings SQLite
+      // used to coerce ("1.0", "1e0") are refused on purpose. The reply echoes `seq` as sent.
+      const given = (envelope(await req.json().catch(() => null)) ?? {}).seq;
+      const seq = typeof given === "string" && /^\d+$/.test(given) ? Number(given) : given;
       if (!(cred = this.current(cred.id))) return this.stale();
-      const row = this.sql.exec("SELECT data FROM entries WHERE seq = ?", seq).toArray()[0];
+      const row = Number.isSafeInteger(seq) ? this.sql.exec("SELECT data FROM entries WHERE seq = ?", seq).toArray()[0] : null;
       if (!row) return fail(404, "no_such_entry");
       this.sql.exec("UPDATE entries SET data = 'null', redacted = 1 WHERE seq = ?", seq);
       this.setMeta("bytes", Math.max(0, this.bytes - utf8(row.data ?? "") + 4));
       this.broadcast({ type: "entry", entry: this.read(seq - 1, 1)[0] });
-      return json({ seq, redacted: true });
+      return json({ seq: given, redacted: true });
     }
 
     return fail(404, "not_found");
@@ -899,14 +908,20 @@ export class Room extends DurableObject {
     const cred = this.current(a.cred_id);
     if (!cred) return this.end(ws, this.credEnd(a.cred_id) ?? "expired");
     let msg;
-    try { msg = JSON.parse(raw); } catch { return ws.send(JSON.stringify({ type: "error", status: 400, error: "json" })); }
-    const scope = { append: "append", presence: "presence" }[msg.type];
+    try { msg = envelope(JSON.parse(raw)); } catch { msg = null; }
+    // A message is an object with a string `type`; anything else has nothing to dispatch on.
+    if (!msg || typeof msg.type !== "string") return ws.send(JSON.stringify({ type: "error", status: 400, error: "json" }));
+    const scope = msg.type === "append" || msg.type === "presence" ? msg.type : null;
     if (scope && !cred.scopes.includes(scope)) {
       if (scope === "append") this.countAppend("scope");
       return ws.send(JSON.stringify({ type: "error", idem: msg.idem, status: 403, error: "scope", need: scope }));
     }
     if (msg.type === "append") {
-      if (!msg.idem) return ws.send(JSON.stringify({ type: "error", status: 400, error: "idem_required" }));
+      // A nonempty string, or (as before) a nonzero finite number. Booleans, objects
+      // and arrays are refused on purpose: SQLite coerced them into keys, so distinct
+      // values could collide as one key.
+      if (!msg.idem || (typeof msg.idem !== "string" && !(typeof msg.idem === "number" && Number.isFinite(msg.idem))))
+        return ws.send(JSON.stringify({ type: "error", status: 400, error: "idem_required" }));
       const r = this.append(cred, msg.idem, msg.data);
       ws.send(JSON.stringify(r.error ? { type: "error", idem: msg.idem, status: r.status, error: r.error,
         ...(r.retry_after ? { retry_after: r.retry_after } : {}) } : { type: "ack", idem: msg.idem, seq: r.seq }));
@@ -918,16 +933,16 @@ export class Room extends DurableObject {
         return ws.send(JSON.stringify({ type: "error", status: 413, error: "presence_too_large" }));
       };
       if (utf8(JSON.stringify(state)) > MAX_PRESENCE) return tooLarge();
-      // Virtual schedule: `pts` is when the next message is due. One interval of
-      // slack lets two arrive back to back (the network bunches honest senders)
-      // while the average holds.
-      const every = 1000 / this.L.MAX_PRESENCE_PER_SECOND, due = Math.max(a.pts, now);
-      if (due - now > every) {
+      // A token bucket holding one second of the rate (presence-rate.js). Arrivals
+      // bunch for reasons a sender cannot help, and the relay keeps only the
+      // latest state, so up to a second of messages may arrive together; the
+      // average still holds. A new socket starts full (DESIGN.md, "Presence relay", Rate).
+      const g = gate(a.pts, now, this.L.MAX_PRESENCE_PER_SECOND);
+      if (!g.ok) {
         this.count("room.presence", { outcome: "rate_limited" });
-        return ws.send(JSON.stringify({ type: "error", status: 429, error: "presence_rate",
-          retry_after: Math.max(0.01, Math.ceil((due - now - every) / 10) / 100) }));
+        return ws.send(JSON.stringify({ type: "error", status: 429, error: "presence_rate", retry_after: g.retry_after }));
       }
-      try { ws.serializeAttachment({ ...a, state, pts: due + every }); } catch { return tooLarge(); }
+      try { ws.serializeAttachment({ ...a, state, pts: g.pts }); } catch { return tooLarge(); }
       this.count("room.presence", { outcome: "relayed" });
       this.relay(a.conn, ws, JSON.stringify({ conn: a.conn, cred: a.cred, state }));
     }

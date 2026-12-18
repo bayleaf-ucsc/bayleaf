@@ -11,15 +11,26 @@ closed, and all 10 sampled receivers ended with every other sender's final state
 ([evidence/presence-batching.md](evidence/presence-batching.md), "Production
 rerun"). **Issue #165 stays open. Two items of the checklist below were not met
 as written:** run 1 returned 53 `presence_rate` refusals against about 10,000
-scheduled updates (the checklist asked for none; cause and share of attempts
-unknown), and the end-to-end latencies of runs 4 and 5 were above the November
-figures by more than the tick (cause unknown, no same-day control).
+scheduled updates (the checklist asked for none), and the end-to-end latencies
+of runs 4 and 5 were above the November figures by more than the tick.
 **Operator decision (the lead agent under Adam's delegation, 2026-12-17): the
-batched Worker stays deployed with the latency question open.** The alternative
-closes every socket of a full room within seconds, the worse failure, and the
-deck's slower p99 (335 to 430 ms) is an unexplained measurement, not an
-established regression. This is a decision, not a finding that the comparison
-cleared the deploy. Still pending: the live retirement (it was scheduled for the
+batched Worker stays deployed.** It was taken with the latency question open;
+the alternative closes every socket of a full room within seconds.
+**Since then** ([evidence/presence-settling.md](evidence/presence-settling.md),
+isolated deployments, same day): compared with the pre-batching build from the
+same client, the deck's median was 54 to 69 ms higher with batching and its p99
+met the criterion set beforehand (within 100 ms of the old build in 5 of 6
+paired runs, per phase and wire), with a possible bias in the old build's tail
+and without showing the builds equivalent; the November figures did not
+reproduce on the old build either. Senders whose original messages went out on
+time were refused when those messages were handled in bunches, and the test
+client's retries multiplied the count. The limiter now holds one second of
+credit (DESIGN.md, "Presence relay", Rate). **That change is not deployed and
+not rerun in production; #165 closes on the rerun under "Limiter rerun" below.**
+**Unsettled:** the appends comparison failed its criterion on the legacy wire in
+two of six blocks, with delivery stalls of 3 to 30 s on every build that day,
+the old one included; cause unknown. Appends are back in the rerun (run 4) with
+a gate that excuses no stall. Still pending: the live retirement (it was scheduled for the
 2026-11-13 08:17 UTC retention run; its outcome is not recorded here), the
 phone-on-another-network and dashboard checks, and the fresh-session discovery playtests. Contract: [DESIGN.md](DESIGN.md). Deployment and recovery:
 [OPERATIONS.md](OPERATIONS.md). Exposure decisions: DECISIONS.md item 13 (Adam,
@@ -152,6 +163,157 @@ PRES_MODE=legacy node test/prod-fanout.mjs audience     # 5. the audience deck a
       analytics (`scriptThrewException`, CPU) in `evidence/presence-batching.md`
       under "Production rerun", update the status line at the top of this file,
       and close #165 only if run 1 passes.
+
+### Limiter rerun (closes issue #165)
+
+After the Worker with the one-second presence bucket is deployed, then the API
+(which also publishes the refusal guidance). Run only with Adam's delegation;
+synthetic rooms the script deletes. No overrides other than those shown.
+
+```bash
+cd rooms/worker
+set -a; . ~/.tokens/bayleaf-api; set +a
+node test/prod-fanout.mjs presence                               # run 1: 200 sockets at 5/s, batches
+PRES_MODE=legacy node test/prod-fanout.mjs presence              # run 2: the same storm on the first wire format
+node test/prod-fanout.mjs appends audience coedit quiet          # run 4: appends with the witness, the deck on batches, co-editing, a quiet room
+SEED=165 PRES_MODE=legacy node test/prod-fanout.mjs audience     # run 5: the audience deck as deployed apps run it
+```
+
+**The rule.** Every run that is started is recorded in
+`evidence/presence-settling.md` with its full output, pass or fail. A workload
+may be run again, and the earlier run stays in the record: a later run never
+replaces it. #165 closes if and only if both of these hold:
+
+1. each of runs 1, 2, 4 and 5 has a run in which every line marked *gate* for
+   it below holds from the printed output; and
+2. every recorded run that did not pass has a written disposition beside it,
+   one of:
+   - *appends (run 4), under the operator's rule* (the lead agent's decision
+     under Adam's delegation, 2026-12-17): demonstrated client stalls pass;
+     confirmed room-side stalls on both builds get a separate issue and do not
+     block; new-only or unresolved stalls block. A stall or an identity
+     failure is settled only by the isolated comparison (the appends, with the
+     witness, interleaved against isolated deployments of the build before
+     batching and the deployed build, as in this evidence file), never by
+     running it again;
+   - *a harness process died:* the run failed solely because the witness
+     process died or its record was not collected, shown by the gate line
+     `NOT PASSED: no witness record` with no other reason on it;
+   - *the client voided it:* the run failed solely because this client's own
+     event-loop lag exceeded the tolerance, shown by its `client event-loop
+     lag` line, every other gate for that run holding;
+   - *anything else* (a closed socket, a `1013`, a bound on delivery not met,
+     a refusal beyond its tolerance, an identity failure outside appends): it
+     blocks until explained in writing and accepted by the operator.
+
+Lines marked *record* are written down and decide nothing. Each gate belongs
+to the run and phase it is listed under and to no other. Every gate carries one
+of three labels:
+
+- **asks**: #165's own words (no `1013`; bounded delivery latency; the passing
+  workloads keep passing). Where a number makes "bounded" checkable, that
+  number is an **operator choice** implementing the ask, and says so.
+- **workload**: the output must show the run did what it claims.
+- **tolerance**: a threshold the operator chose for this rerun, with its
+  reason. Not a bound the issue set, and not one a single replay established.
+
+Every run:
+
+- [ ] Gate, workload: the second line reads `this run: production; phases ...`
+      with exactly the overrides in the command above. A run showing
+      `SELFTEST_STALL`, `SELFTEST_WITNESS`, `TRACE`, `ROOMS_BASE` or `ROOMS_API`
+      there is not one of these runs.
+- [ ] Gate, tolerance: client event-loop lag p99 at most 50 ms in each phase
+      of the run that prints it (half a tick; beyond that the client blurs what
+      that phase measures).
+- [ ] Record: the maximum lag of each phase.
+
+Run 1, batches:
+
+- [ ] Gate, workload: `presence (batch wire): 200 of 200 sockets made` at least
+      9,800 states, `interval 200 ms`; the `sends` line ends `(pause)`.
+- [ ] Gate, asks (no `1013`): `closed: 0 of 200 sockets`; `still open 200`.
+- [ ] Gate, asks (bounded delivery, during load): `during the storm each
+      receiver saw each other sender between` two or more `and ... times (0 of
+      1990 pairs fewer than twice)`. That count is taken when the storm stops,
+      before the drain.
+- [ ] Gate, asks (bounded delivery), with operator choices for the numbers: age
+      of a delivered state p99 under 1,000 ms; gap between refreshes of one
+      peer p99 under 2,000 ms (on 2026-12-17 the median was about 600 ms and
+      the largest 989 ms).
+- [ ] Gate, asks, operator choice: `after the storm (drain): ... yes` within
+      2,000 ms, and 0 pairs that never heard from a sender.
+- [ ] Gate, tolerance: `errors` shows no `presence_rate`. The replay of three
+      traced batch runs predicts none, conditional on the same arrivals. One or
+      more is recorded with the `sends` line and keeps the issue open.
+
+Run 2, legacy wire:
+
+- [ ] Gate, workload: `presence (legacy wire): 200 of 200 sockets made` at
+      least 9,800 states, `interval 200 ms`; `(pause)`.
+- [ ] Gate, asks (no `1013`): `closed: 0 of 200 sockets`; `still open 200`.
+- [ ] Gate, asks (bounded delivery, during load): every sampled receiver saw
+      every other sender at least twice during the storm (`0 of 1990 pairs
+      fewer than twice`).
+- [ ] Gate, asks, operator choices: gap between refreshes of one peer p99 under
+      6,000 ms and the drain `yes` within 6,000 ms (the frame budget puts the
+      refresh of a full legacy room near 3,300 ms; on 2026-12-17 the median was
+      3,318 ms and the largest 4,095 ms).
+- [ ] Gate, tolerance: at most 10 `presence_rate` refusals (about 0.1% of the
+      states made). The replay of the one traced legacy storm predicts 4 of
+      9,800; the most of one sender's messages handled together in that trace
+      was five, and a bucket partly spent by earlier bunches can refuse a later
+      bunch of fewer. One run does not establish the figure, so the tolerance
+      sits above it.
+
+Run 4, appends with the witness, the deck on batches, co-editing, a quiet room:
+
+- [ ] Gate, workload: `ramp: 190/190 sockets ready in this process, 10/10 in a
+      witness process`; `appends: 980 over 20 s (49/s from this process, 1/s
+      from the witness)`.
+- [ ] Gate, asks (passing workloads): `980 acked`; `0 sockets short; 0 of 190
+      sockets closed`; the deck reads "projector holds every phone's last tap
+      of this phase: yes" in both phases with `150/150 phones` and the burst
+      `by 150 of 150 phones`; co-editing `converged: true`.
+- [ ] Gate, tolerance, appends: the line `appends gate: PASSED`. The harness
+      prints it only when both of these hold, with no exemptions:
+  - *identity:* each writer (this process's at 49/s, the witness's at a
+    verified 1/s) has exactly one timed ack for every id it sent, and every
+    socket of both processes holds exactly those entries, each once;
+  - *time:* no entry reached the room, reached a socket, or was acknowledged
+    more than 1,000 ms late, on the processes' monotonic clocks.
+
+  One second is the threshold because the stalls in question were 3 to 30 s and
+  the p99 on 2026-11-12 was 138 ms (that day's maximum was not recorded, so the
+  threshold is a choice, not a fact about November). Beside each stall the
+  harness prints how long that process's event loop was blocked and what the
+  other process saw. Both are information. Neither changes the verdict.
+- [ ] Record: if the line reads `appends gate: NOT PASSED: ...`, the run with
+      every reason on that line and every stall line, and its disposition
+      under the rule above.
+- [ ] Record: the append delivery percentiles, both legs, the acks, every
+      stall line, and the `quiet` figures (the day's baseline from this client).
+
+Run 5, the legacy deck, seeded so the taps are the ones checked locally:
+
+- [ ] Gate, workload: `audience (legacy wire, seed 165): 150/150 phones +
+      projector ready`; the burst line reads `by 150 of 150 phones; 0 taps not
+      sent`.
+- [ ] Gate, asks (passing workloads): "projector holds every phone's last tap
+      of this phase: yes" in both phases; the burst cannot say yes unless all
+      150 phones tapped and no socket closed.
+- [ ] Gate, tolerance: `0 presence_rate refusals` in both phases. With this
+      seed the most taps one phone makes inside a second is 3, against a bucket
+      of 5, so a refusal would mean its messages were handled in a bunch after
+      the bucket was already drawn down.
+- [ ] Record: projector latency in both phases, read against run 4's quiet
+      figures and not against an absolute number (JOURNEYS.md,
+      `lecture-hall-signals-hold`).
+
+Then:
+
+- [ ] Record: Worker and API versions and the four outputs in
+      `evidence/presence-settling.md`; update the status line above.
 
 ### Browser proof against production
 

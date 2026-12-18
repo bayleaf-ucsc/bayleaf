@@ -19,14 +19,13 @@ const check = (ok, msg) => { console.log(`${ok ? "ok  " : "FAIL"} ${msg}`); if (
 async function until(pred, ms = 10_000) { const t = Date.now(); while (Date.now() - t < ms) { if (await pred()) return true; await sleep(50); } return false; }
 const acct = (name) => `acct-${name}-${Math.random().toString(36).slice(2, 12)}`;   // OWNER shape: 16-128 [A-Za-z0-9-]
 
-const owner = (who, path, method = "GET", body) => fetch(`${BASE}/owner${path}`, {
-  method, headers: { Authorization: `Bearer ${TOKEN}`, "X-Dev-Owner": who, "Content-Type": "application/json" },
-  body: body && JSON.stringify(body) }).then(async (r) => {
-    const text = await r.text();
-    try { return { status: r.status, body: JSON.parse(text) }; }
-    // The owner shim always answers JSON; anything else is wrangler dev's own page. Name it.
-    catch { console.log(`NONJSON ${method} ${path} -> ${r.status} ${JSON.stringify(text.slice(0, 800))}`); return { status: r.status, body: null }; }
-  });
+// The owner shim always answers JSON. Anything else comes from wrangler dev itself and is named.
+async function owner(who, path, method = "GET", body) {
+  const r = await fetch(`${BASE}/owner${path}`, { method, headers: { Authorization: `Bearer ${TOKEN}`, "X-Dev-Owner": who, "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
+  const text = await r.text();
+  try { return { status: r.status, body: JSON.parse(text) }; }
+  catch { console.log(`NONJSON ${method} ${path} -> ${r.status} ${JSON.stringify(text.slice(0, 300))}`); return { status: r.status, body: null, text }; }
+}
 const part = (room, key, path = "", method = "GET", body, headers = {}) => fetch(`${BASE}/${room}${path}`, {
   method, headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...headers },
   body: body && JSON.stringify(body) });
@@ -35,10 +34,23 @@ const d1 = (sql) => JSON.parse(execFileSync("npx", ["wrangler", "d1", "execute",
 const rows = (roomId) => d1(`SELECT * FROM rooms WHERE room_id = '${roomId}'`);
 
 async function room(who, opts = {}, cred = { role: "write", label: "w" }) {
-  const r = (await owner(who, "/rooms", "POST", opts)).body;
+  let made = await owner(who, "/rooms", "POST", opts);
+  // One answer from the dev server is replayed, in the one place it has been seen: in the
+  // low-limits phase, a create answered 500 with miniflare's own "Network connection lost"
+  // (a stack in entry.worker.js), on the request after one whose body the Worker did not
+  // read. The create may have happened with only the response lost, so look first.
+  if (phase === "low" && made.body === null && made.status === 500 && /^Error: Network connection lost\./.test(made.text) && made.text.includes("entry.worker.js")) {
+    await sleep(300);
+    const fresh = (await owner(who, "/rooms")).body.rooms.filter((x) => !known.has(x.room_id));
+    console.log(`  the dev server lost that create's connection; ${fresh.length ? "the room exists, using it" : "no room was created, sending it once more"}`);
+    made = fresh.length ? { status: 201, body: fresh[0] } : await owner(who, "/rooms", "POST", opts);
+  }
+  const r = made.body;
+  known.add(r.room_id);
   const c = (await owner(who, `/rooms/${r.room_id}/credentials`, "POST", cred)).body.credentials[0];
   return { id: r.room_id, key: c.secret, cred: c, ownerId: who };
 }
+const known = new Set();     // rooms this helper has made
 // `presence: "batch"` asks for batch frames; without it the socket gets the legacy wire.
 async function sock(id, key, presence) {
   const { url } = await (await part(id, key, "/tickets", "POST", { after: 0, presence })).json();
@@ -332,12 +344,80 @@ if (phase === "main") {
     await sleep(300);
     check(!pres(b1).some((f) => (f.peers ?? [f.peer]).some((p) => p.conn === conn(b1))), "a batch never carries the receiver's own change");
 
-    // Rate: two back to back, then the average. A refused message changes nothing.
-    await sleep(500);
-    for (const n of [2, 3, 4]) b1.ws.send(JSON.stringify({ type: "presence", state: { n } }));
-    check(await until(() => b1.frames.some((f) => f.error === "presence_rate" && f.retry_after > 0)), "a third presence message at once is 429 presence_rate with retry_after");
+    // Rate: a bucket holding one second of the rate (5 messages), refilled at 5/s.
+    const refused = () => b1.frames.filter((f) => f.error === "presence_rate").length;
+    const say = (n) => b1.ws.send(JSON.stringify({ type: "presence", state: { n } }));
+    await sleep(1200);
+    for (const n of [2, 3, 4, 5, 6, 7]) say(n);
+    check(await until(() => refused() === 1) && b1.frames.find((f) => f.error === "presence_rate").retry_after > 0,
+      "five presence messages at once pass; the sixth is 429 presence_rate with retry_after");
     await sleep(300);
-    check(view(b2).get(conn(b1))?.n === 3 && view(l1).get(conn(b1))?.n === 3, "two back to back are accepted; peers hold the later one");
+    check(refused() === 1 && view(b2).get(conn(b1))?.n === 6 && view(l1).get(conn(b1))?.n === 6, "a refused message changes nothing: peers hold the last accepted one");
+    // Arrivals an honest 5/s sender can produce when its messages are delayed and bunched.
+    // (1) One message 150 ms late: 0, 350, 400, 600 ms. (2) A stall that delivers three
+    // together, then four together, inside an otherwise steady 200 ms cadence.
+    await sleep(1200);
+    let at = Date.now();
+    for (const ms of [0, 350, 400, 600]) { await sleep(Math.max(0, at + ms - Date.now())); say(10 + ms); }
+    await sleep(1200); at = Date.now();
+    for (const [ms, k] of [[0, 1], [200, 1], [800, 3], [1000, 1], [1800, 4], [2000, 1], [2200, 1]]) {
+      await sleep(Math.max(0, at + ms - Date.now())); for (let j = 0; j < k; j++) say(100 + ms + j);
+    }
+    await sleep(300);
+    check(refused() === 1 && view(b2).get(conn(b1))?.n === 2300, "a late message, and stalls that deliver three and then four messages together, are not refused at 5/s");
+    // The average still holds: 20 messages at 10/s get about half refused once the bucket is spent.
+    await sleep(1200); at = Date.now();
+    for (let k = 0; k < 20; k++) { await sleep(Math.max(0, at + k * 100 - Date.now())); say(3000 + k); }
+    await sleep(300);
+    const over = refused() - 1;
+    check(over >= 4 && over <= 9, `a sender at twice the rate is refused once its second of credit is spent (${over} of 20)`);
+    // JSON that is not an object with a string type used to throw inside the room or be
+    // silently ignored. Each gets a 400 json error; the socket stays open.
+    const seen = b1.frames.filter((f) => f.error === "json").length;
+    const bad = ["null", "5", "\"x\"", "true", "[]", "[{\"type\":\"presence\"}]", "{}", "{\"type\":5}", "{\"type\":null}", "{"];
+    for (const raw of bad) b1.ws.send(raw);
+    check(await until(() => b1.frames.filter((f) => f.error === "json").length === seen + bad.length) && b1.ws.readyState === 1,
+      `null, primitives, arrays, an object without a string type and broken JSON each get a 400 json error (${bad.length}), and the socket stays open`);
+    // An append's idem: a nonempty string, or a nonzero finite number (accepted before, still accepted).
+    // Booleans, objects and arrays are refused on purpose: SQLite used to coerce them into keys.
+    const refusedIdem = [true, false, {}, [], [1], { a: 1 }, "", null, 0];
+    for (const idem of refusedIdem) b1.ws.send(JSON.stringify({ type: "append", idem, data: 1 }));
+    check(await until(() => b1.frames.filter((f) => f.error === "idem_required").length === refusedIdem.length),
+      `an append whose idem is a boolean, an object, an array, empty, null or zero is 400 idem_required (${refusedIdem.length} forms)`);
+    for (const idem of ["k-string", 7, 1.5, -3]) { b1.ws.send(JSON.stringify({ type: "append", idem, data: String(idem) })); b1.ws.send(JSON.stringify({ type: "append", idem, data: String(idem) })); }
+    const acksOf = (idem) => b1.frames.filter((f) => f.type === "ack" && f.idem === idem);
+    check(await until(() => ["k-string", 7, 1.5, -3].every((idem) => acksOf(idem).length === 2)) && ["k-string", 7, 1.5, -3].every((idem) => new Set(acksOf(idem).map((f) => f.seq)).size === 1)
+      && new Set(["k-string", 7, 1.5, -3].map((idem) => acksOf(idem)[0].seq)).size === 4,
+      "a string idem and nonzero numeric idems (7, 1.5, -3) are accepted, each idempotent, each its own key, and the ack echoes the idem as sent");
+    // The same over HTTP: a JSON body that is not an object.
+    const http = async (path, body) => (await fetch(`${BASE}/${b.id}${path}`, { method: "POST", body, headers: { Authorization: `Bearer ${b.key}`, "Content-Type": "application/json", "Idempotency-Key": `h${Math.random()}` } }));
+    const logs = await Promise.all(["5", "\"x\"", "null", "[1]", "true"].map((body) => http("/log", body)));
+    check(logs.every((r) => r.status === 400), `POST /log with a non-object JSON body is 400 data_required (${logs.map((r) => r.status).join(",")})`);
+    const tix = await Promise.all(["null", "5", "[]", "\"x\""].map((body) => http("/tickets", body)));
+    check(tix.every((r) => r.status === 200), `POST /tickets with a non-object JSON body mints a default ticket (${tix.map((r) => r.status).join(",")})`);
+    const mg = (await owner(b.ownerId, `/rooms/${b.id}/credentials`, "POST", { role: "manage", label: "m-json" })).body.credentials[0];
+    const redact = async (body) => { const r = await fetch(`${BASE}/${b.id}/redact`, { method: "POST", body, headers: { Authorization: `Bearer ${mg.secret}`, "Content-Type": "application/json" } }); return { status: r.status, body: await r.json().catch(() => null) }; };
+    // seq: an integer or a string of plain digits (leading zeros allowed). Other strings that
+    // SQLite used to coerce into a match ("1.0", "1e0") are refused on purpose.
+    const seven = acksOf(7)[0].seq;
+    const noRow = await Promise.all(["null", "5", "[]", "{\"seq\":{}}", "{\"seq\":1.5}", "{\"seq\":\"x\"}", "{\"seq\":\"999\"}", "{\"seq\":999}", "{\"seq\":true}",
+      JSON.stringify({ seq: `${seven}.0` }), JSON.stringify({ seq: `${seven}e0` }), JSON.stringify({ seq: ` ${seven}` }), JSON.stringify({ seq: `-${seven}` })].map(redact));
+    check(noRow.every((r) => r.status === 404), `POST /redact with a non-object body, a seq that is not a whole number or plain digits ("${seven}.0", "${seven}e0"), or no such entry is 404 no_such_entry (${noRow.map((r) => r.status).join(",")})`);
+    const asNumber = await redact(JSON.stringify({ seq: seven })), asDigits = await redact(JSON.stringify({ seq: String(seven) })), padded = await redact(JSON.stringify({ seq: String(seven).padStart(16, "0") }));
+    check(asNumber.status === 200 && asNumber.body.seq === seven && asDigits.status === 200 && asDigits.body.seq === String(seven) && padded.status === 200 && padded.body.seq === String(seven).padStart(16, "0"),
+      "a seq given as an integer, as digits or as zero-padded digits redacts, and the reply echoes it as sent");
+    const long33 = String(seven).padStart(33, "0"), long5k = String(seven).padStart(5000, "0"), r33 = await redact(JSON.stringify({ seq: long33 })), r5k = await redact(JSON.stringify({ seq: long5k }));
+    check(r33.status === 200 && r33.body.seq === long33 && r5k.status === 200 && r5k.body.seq === long5k, "a seq padded to 33 digits, and to 5,000, still redacts and is echoed exactly (no length cap, as before)");
+    const huge = await redact(JSON.stringify({ seq: "9".repeat(40) }));
+    check(huge.status === 404, "a digit string too large to be an entry number is 404, not an error");
+    check(b1.ws.readyState === 1 && (await part(b.id, b.key)).status === 200, "the room still answers after all of that");
+    // A new socket starts with a full bucket (a partly empty one never refills at exactly 5/s).
+    const fresh = await sock(b.id, b.key, "batch");
+    for (let n = 0; n < 6; n++) fresh.ws.send(JSON.stringify({ type: "presence", state: { fresh: n } }));
+    await sleep(400);
+    check(fresh.frames.filter((f) => f.error === "presence_rate").length === 1, "a new socket may send five at once; the sixth is refused");
+    fresh.ws.close();
+    await sleep(1200);
 
     // Coalescing: 12 sockets on both wires each send 12 changes, a third leave. Every
     // remaining socket must end with exactly the latest state of every remaining peer.
@@ -481,7 +561,8 @@ if (phase === "low") {
   const u2 = await part(u.id, u.key, "/log", "POST", { data: "é".repeat(1500) }, { "Idempotency-Key": "u2" });
   check(u1.status === 200 && u2.status === 507 && (await owner(w, `/rooms/${u.id}`)).body.bytes === 3002,
     "room bytes are UTF-8: a second 3 KB non-ASCII entry is room_full under a 4 KiB cap");
-  await part(u.id, u.key, "/redact", "POST", { seq: 1 });
+  const noScope = await part(u.id, u.key, "/redact", "POST", { seq: 1 });
+  check(noScope.status === 403 && (await noScope.json()).need === "manage", "redact with a write link is 403, need: manage");
 
   // A full yjs room that is already one merged entry is not recompacted on every refusal.
   const yf = await room(w, { codec: "yjs" });

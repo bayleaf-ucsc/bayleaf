@@ -23,6 +23,12 @@ rmSync(PERSIST, { recursive: true, force: true });
 execFileSync("npx", ["wrangler", "d1", "migrations", "apply", "bayleaf-rooms", "--local", "--persist-to", PERSIST], { stdio: "ignore" });
 
 let failed = 0;
+console.log("\n=== limiter (no server) ===");
+try { execFileSync("node", ["test/limiter.mjs"], { stdio: "inherit" }); } catch { failed++; }
+console.log("\n=== harness pacing (no server) ===");
+try { execFileSync("node", ["test/pacer.mjs"], { stdio: "inherit" }); } catch { failed++; }
+console.log("\n=== appends gate (no server) ===");
+try { execFileSync("node", ["test/append-stalls-test.mjs"], { stdio: "inherit" }); } catch { failed++; }
 for (const p of PHASES) {
   const vars = Object.entries({ ...BASE_VARS, ...p.vars }).flatMap(([k, v]) => ["--var", `${k}:${v}`]);
   const dev = spawn("npx", ["wrangler", "dev", "--local", "--port", "8791", "--local-upstream", "localhost:8791",

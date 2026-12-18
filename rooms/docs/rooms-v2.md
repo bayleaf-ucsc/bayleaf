@@ -99,7 +99,8 @@ All requests: `Authorization: Bearer rk_...`.
   complete `wss://` URL with a single-use 60-second ticket. Never put `rk_` in a
   URL. `presence` is optional and `"batch"` is its only value (see below); another
   value is 400 `presence_option`.
-- `POST /{room}/redact` `{"seq": n}` (manage) → the entry keeps `seq`, `ts`, `cred`;
+- `POST /{room}/redact` `{"seq": n}` (manage; `n` is an integer; a string of
+  plain digits is also taken and echoed back as sent, other strings are 404) → the entry keeps `seq`, `ts`, `cred`;
   `data` becomes `null` with `redacted: true`. Readers see the tombstone.
   Only for self-contained entries: if your entries depend on each other (CRDT
   updates), redacting one corrupts the state for everyone. Use a yjs room for
@@ -108,7 +109,13 @@ All requests: `Authorization: Bearer rk_...`.
 ### Live WebSocket
 
 The server replays every entry after `after`, then sends `ready`, then streams.
-Every accepted append, including your own, arrives as an `entry` frame.
+Every accepted append, including your own, arrives as an `entry` frame. A
+message is a JSON object with a string `type` (anything else gets `error` 400
+`json`); an append's `idem` is a nonempty string, a UUID for instance. A nonzero finite number
+is still accepted, for apps written before the type was stated; a boolean,
+object or array is refused with 400 `idem_required` (earlier they were coerced
+into keys, which could make two different appends look like one retry): use a
+string.
 
 ```js
 const { url } = await (await fetch(`${BASE}/${room}/tickets`, { method: "POST",
@@ -144,16 +151,23 @@ used only for presence, with an empty log, is fine: live signals such as cursors
 hands up or "ready" need nothing stored. Each peer's `cred` is stamped by the
 server, so an app can trust it where `state` is only a claim: e.g. follow slide
 changes only from the credential labelled `projector`. `state` is any JSON up to 1 KiB, at most 5 updates/s per
-connection on average, two may arrive back to back (429 `presence_rate` with
-`retry_after` otherwise): send the latest state, not every change.
+connection on average (429 `presence_rate` with `retry_after` otherwise): send
+the latest state, not every change. The limit is a bucket of 5 messages refilled
+at 5/s: when it is full, up to a second's worth may arrive together without
+being refused (several of your messages can be handled at once even though you
+sent them on time), and a sender faster than 5/s is refused once that credit is
+spent. A new socket starts
+with the bucket full.
 
 **When presence is refused.** A `presence_rate` error carries no `idem` and the
 refused state was dropped, not queued. Stop sending presence, keep only your
 newest state, and send it once `retry_after` seconds later, even if the person
-has stopped moving: otherwise peers are left on an older state. Two messages
-back to back after a pause are allowed; bursts can exceed that one-interval
-allowance, and 250 ms spacing (what the provider uses) gives more margin than
-200 ms. `presence_too_large` (413) is not retried: send less.
+has stopped moving: otherwise peers are left on an older state. Do not keep
+sending on your usual schedule while you wait: the extra message can cause
+another refusal. Sending every 250 ms (the provider's cadence; it does not wait
+for `retry_after`, it simply never sends faster than that) leaves credit to
+spare; every 200 ms uses the whole rate. `presence_too_large` (413)
+is not retried: send less.
 
 **Presence is latest-state, not a stream.** Between batches the room keeps only
 each connection's newest state. Anything that must not be missed belongs in the

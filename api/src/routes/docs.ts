@@ -310,7 +310,8 @@ All requests send Authorization: Bearer rk_.... Base: https://bayleaf-rooms.dev.
 - GET /{room}/export returns JSON lines of every retained entry.
 - POST /{room}/tickets {"after": <seq>, "presence": "batch"} returns {url}: a
   complete wss:// URL with a single-use 60-second ticket. Never put rk_ in a URL.
-- POST /{room}/redact {"seq": n} (manage; JSON rooms only): data becomes null with
+- POST /{room}/redact {"seq": n} (n an integer, or a string of plain digits, echoed
+  back as sent; other strings are 404; manage; JSON rooms only): data becomes null with
   redacted: true; seq, ts and cred stay. Only for self-contained entries.
 - JSON logs are never compacted; they grow until the room size cap. For co-editing,
   use a yjs room, which compacts automatically.
@@ -318,7 +319,12 @@ All requests send Authorization: Bearer rk_.... Base: https://bayleaf-rooms.dev.
 ### Live WebSocket
 
 The server replays every entry after \`after\`, sends ready, then streams. Every
-accepted append, including your own, arrives as an entry frame.
+accepted append, including your own, arrives as an entry frame. A message
+is a JSON object with a string type (anything else gets error 400 json); an
+append's idem is a nonempty string such as a UUID. A nonzero finite number is still
+accepted, for apps written before the type was stated; a boolean, object or array is
+refused with 400 idem_required (earlier they were coerced into keys, which could make
+two different appends look like one retry): use a string.
 
 \`\`\`js
 const BASE = "https://bayleaf-rooms.dev", auth = { Authorization: "Bearer " + key };
@@ -354,14 +360,16 @@ Each peer's cred is stamped by the server, so an app can trust it where state is
 only a claim (follow slide changes only from the credential labelled projector).
 state is any JSON up to 1 KiB, at most 5 updates/s per connection on average
 (429 presence_rate with retry_after): send the latest state, not every change.
+The limit is a bucket of 5 messages refilled at 5/s, so when it is full up to a
+second's worth may arrive together without being refused; a sender faster than 5/s
+is refused once that credit is spent.
 
 When presence is refused: a presence_rate error carries no idem and the refused
 state was dropped, not queued. Stop sending presence, keep only your newest state,
 and send it once retry_after seconds later, even if the person has stopped moving,
-or peers stay on an older state. Two messages back to back after a pause are
-allowed; bursts can exceed that one-interval allowance, and 250 ms spacing (what
-the provider uses) gives more margin than 200 ms. presence_too_large (413) is not
-retried: send less.
+or peers stay on an older state. Do not keep sending on your usual schedule while
+you wait: the extra message can cause another refusal. Sending every 250 ms (the
+provider's cadence) leaves credit to spare; every 200 ms uses the whole rate. presence_too_large (413) is not retried: send less.
 
 Presence is latest-state, not a stream. The room keeps only each peer's newest
 state between batches, so never put an event in presence that must not be missed
