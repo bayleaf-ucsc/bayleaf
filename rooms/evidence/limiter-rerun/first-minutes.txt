@@ -1,0 +1,16 @@
+ok   fresh sockets open on both wires
+ok   presence crosses between the legacy wire and batches
+ok   each append and its retry are acked, the idem echoed as sent (a string, a number)
+ok   a retry reuses its sequence number and the two keys are distinct (seq 1 and 2)
+ok   an HTTP append and its retry return one sequence number, the next in the log (3)
+ok   the other socket received exactly three entries
+ok   a refused request (redact without the scope, 403) is followed by a normal answer (200)
+ok   a zero-padded seq of 33 digits redacts and is echoed as sent
+ok   a seq of "n.0" is 404
+ok   null and an array on a socket each get a 400 json error frame; the socket stays open
+ok   POST /log with body 5 is 400 and POST /tickets with body null is 200 (400, 200)
+ok   six presence messages at once: five accepted (peers hold the fifth), the sixth refused
+ok   after the refusal a normal presence message is relayed
+ok   the room still relays appends and neither socket closed
+ok   delete synthetic room (200, then 404)
+rooms left: 1; all first-minutes checks passed

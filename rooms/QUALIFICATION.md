@@ -1,7 +1,7 @@
 # Rooms qualification
 
-Status as of **2026-12-17**: deployed and open to campus (Worker `a6acbaed`, API
-`1e82ddfb`); launch and post-launch evidence in
+Status as of **2026-12-17**: deployed and open to campus (Worker `9e0dc89d`, API
+`9f029324`); launch and post-launch evidence in
 [evidence/launch.md](evidence/launch.md). The presence defect of 2026-11-12 (a
 room at the published limits was shed by the runtime) **did not reproduce** in
 three monitored storms: with batched latest-state presence (issue #165;
@@ -25,12 +25,22 @@ and without showing the builds equivalent; the November figures did not
 reproduce on the old build either. Senders whose original messages went out on
 time were refused when those messages were handled in bunches, and the test
 client's retries multiplied the count. The limiter now holds one second of
-credit (DESIGN.md, "Presence relay", Rate). **That change is not deployed and
-not rerun in production; #165 closes on the rerun under "Limiter rerun" below.**
-**Unsettled:** the appends comparison failed its criterion on the legacy wire in
-two of six blocks, with delivery stalls of 3 to 30 s on every build that day,
-the old one included; cause unknown. Appends are back in the rerun (run 4) with
-a gate that excuses no stall. Still pending: the live retirement (it was scheduled for the
+credit (DESIGN.md, "Presence relay", Rate). **That change is deployed
+(2026-12-18 02:42 UTC) and rerun in production under "Limiter rerun" below:
+runs 1, 2 and 5 met every gate, with no socket closed and no `presence_rate`
+refusal in any of them (one run each). Issue #165 stays open on one gate: run
+4's appends gate read `NOT PASSED: 1637 stalls`.** Every append was acknowledged
+on time and held once by every socket; a few connections at a time received
+entries up to 23 s late. The isolated comparison the rule requires found the
+same in all 18 trials on the build before batching and on the deployed build
+alike, so stalling is not new with this work (whether it is worse on the
+deployed build, whose legacy arm had the two longest stalls, six trials an arm
+do not show either way); where on those connections
+they arise (the room's side or this one test client's network path) is not
+shown, which under the operator's rule is unresolved and blocks. What would
+settle it is the same run from a second machine on another network
+([evidence/presence-settling.md](evidence/presence-settling.md), "Limiter rerun
+in production"). Still pending: the live retirement (it was scheduled for the
 2026-11-13 08:17 UTC retention run; its outcome is not recorded here), the
 phone-on-another-network and dashboard checks, and the fresh-session discovery playtests. Contract: [DESIGN.md](DESIGN.md). Deployment and recovery:
 [OPERATIONS.md](OPERATIONS.md). Exposure decisions: DECISIONS.md item 13 (Adam,
@@ -170,6 +180,12 @@ After the Worker with the one-second presence bucket is deployed, then the API
 (which also publishes the refusal guidance). Run only with Adam's delegation;
 synthetic rooms the script deletes. No overrides other than those shown.
 
+**Run on 2026-12-18 UTC** (Worker `9e0dc89d`, API `9f029324`), ticked below as
+it came out: every line met or recorded except run 4's appends gate, whose
+disposition is "unresolved, blocks". Outputs and the line-by-line table:
+[evidence/presence-settling.md](evidence/presence-settling.md), "Limiter rerun
+in production".
+
 ```bash
 cd rooms/worker
 set -a; . ~/.tokens/bayleaf-api; set +a
@@ -219,47 +235,47 @@ of three labels:
 
 Every run:
 
-- [ ] Gate, workload: the second line reads `this run: production; phases ...`
+- [x] Gate, workload: the second line reads `this run: production; phases ...`
       with exactly the overrides in the command above. A run showing
       `SELFTEST_STALL`, `SELFTEST_WITNESS`, `TRACE`, `ROOMS_BASE` or `ROOMS_API`
       there is not one of these runs.
-- [ ] Gate, tolerance: client event-loop lag p99 at most 50 ms in each phase
+- [x] Gate, tolerance: client event-loop lag p99 at most 50 ms in each phase
       of the run that prints it (half a tick; beyond that the client blurs what
       that phase measures).
-- [ ] Record: the maximum lag of each phase.
+- [x] Record: the maximum lag of each phase.
 
 Run 1, batches:
 
-- [ ] Gate, workload: `presence (batch wire): 200 of 200 sockets made` at least
+- [x] Gate, workload: `presence (batch wire): 200 of 200 sockets made` at least
       9,800 states, `interval 200 ms`; the `sends` line ends `(pause)`.
-- [ ] Gate, asks (no `1013`): `closed: 0 of 200 sockets`; `still open 200`.
-- [ ] Gate, asks (bounded delivery, during load): `during the storm each
+- [x] Gate, asks (no `1013`): `closed: 0 of 200 sockets`; `still open 200`.
+- [x] Gate, asks (bounded delivery, during load): `during the storm each
       receiver saw each other sender between` two or more `and ... times (0 of
       1990 pairs fewer than twice)`. That count is taken when the storm stops,
       before the drain.
-- [ ] Gate, asks (bounded delivery), with operator choices for the numbers: age
+- [x] Gate, asks (bounded delivery), with operator choices for the numbers: age
       of a delivered state p99 under 1,000 ms; gap between refreshes of one
       peer p99 under 2,000 ms (on 2026-12-17 the median was about 600 ms and
       the largest 989 ms).
-- [ ] Gate, asks, operator choice: `after the storm (drain): ... yes` within
+- [x] Gate, asks, operator choice: `after the storm (drain): ... yes` within
       2,000 ms, and 0 pairs that never heard from a sender.
-- [ ] Gate, tolerance: `errors` shows no `presence_rate`. The replay of three
+- [x] Gate, tolerance: `errors` shows no `presence_rate`. The replay of three
       traced batch runs predicts none, conditional on the same arrivals. One or
       more is recorded with the `sends` line and keeps the issue open.
 
 Run 2, legacy wire:
 
-- [ ] Gate, workload: `presence (legacy wire): 200 of 200 sockets made` at
+- [x] Gate, workload: `presence (legacy wire): 200 of 200 sockets made` at
       least 9,800 states, `interval 200 ms`; `(pause)`.
-- [ ] Gate, asks (no `1013`): `closed: 0 of 200 sockets`; `still open 200`.
-- [ ] Gate, asks (bounded delivery, during load): every sampled receiver saw
+- [x] Gate, asks (no `1013`): `closed: 0 of 200 sockets`; `still open 200`.
+- [x] Gate, asks (bounded delivery, during load): every sampled receiver saw
       every other sender at least twice during the storm (`0 of 1990 pairs
       fewer than twice`).
-- [ ] Gate, asks, operator choices: gap between refreshes of one peer p99 under
+- [x] Gate, asks, operator choices: gap between refreshes of one peer p99 under
       6,000 ms and the drain `yes` within 6,000 ms (the frame budget puts the
       refresh of a full legacy room near 3,300 ms; on 2026-12-17 the median was
       3,318 ms and the largest 4,095 ms).
-- [ ] Gate, tolerance: at most 10 `presence_rate` refusals (about 0.1% of the
+- [x] Gate, tolerance: at most 10 `presence_rate` refusals (about 0.1% of the
       states made). The replay of the one traced legacy storm predicts 4 of
       9,800; the most of one sender's messages handled together in that trace
       was five, and a bucket partly spent by earlier bunches can refuse a later
@@ -268,10 +284,10 @@ Run 2, legacy wire:
 
 Run 4, appends with the witness, the deck on batches, co-editing, a quiet room:
 
-- [ ] Gate, workload: `ramp: 190/190 sockets ready in this process, 10/10 in a
+- [x] Gate, workload: `ramp: 190/190 sockets ready in this process, 10/10 in a
       witness process`; `appends: 980 over 20 s (49/s from this process, 1/s
       from the witness)`.
-- [ ] Gate, asks (passing workloads): `980 acked`; `0 sockets short; 0 of 190
+- [x] Gate, asks (passing workloads): `980 acked`; `0 sockets short; 0 of 190
       sockets closed`; the deck reads "projector holds every phone's last tap
       of this phase: yes" in both phases with `150/150 phones` and the burst
       `by 150 of 150 phones`; co-editing `converged: true`.
@@ -288,31 +304,31 @@ Run 4, appends with the witness, the deck on batches, co-editing, a quiet room:
   threshold is a choice, not a fact about November). Beside each stall the
   harness prints how long that process's event loop was blocked and what the
   other process saw. Both are information. Neither changes the verdict.
-- [ ] Record: if the line reads `appends gate: NOT PASSED: ...`, the run with
+- [x] Record: if the line reads `appends gate: NOT PASSED: ...`, the run with
       every reason on that line and every stall line, and its disposition
       under the rule above.
-- [ ] Record: the append delivery percentiles, both legs, the acks, every
+- [x] Record: the append delivery percentiles, both legs, the acks, every
       stall line, and the `quiet` figures (the day's baseline from this client).
 
 Run 5, the legacy deck, seeded so the taps are the ones checked locally:
 
-- [ ] Gate, workload: `audience (legacy wire, seed 165): 150/150 phones +
+- [x] Gate, workload: `audience (legacy wire, seed 165): 150/150 phones +
       projector ready`; the burst line reads `by 150 of 150 phones; 0 taps not
       sent`.
-- [ ] Gate, asks (passing workloads): "projector holds every phone's last tap
+- [x] Gate, asks (passing workloads): "projector holds every phone's last tap
       of this phase: yes" in both phases; the burst cannot say yes unless all
       150 phones tapped and no socket closed.
-- [ ] Gate, tolerance: `0 presence_rate refusals` in both phases. With this
+- [x] Gate, tolerance: `0 presence_rate refusals` in both phases. With this
       seed the most taps one phone makes inside a second is 3, against a bucket
       of 5, so a refusal would mean its messages were handled in a bunch after
       the bucket was already drawn down.
-- [ ] Record: projector latency in both phases, read against run 4's quiet
+- [x] Record: projector latency in both phases, read against run 4's quiet
       figures and not against an absolute number (JOURNEYS.md,
       `lecture-hall-signals-hold`).
 
 Then:
 
-- [ ] Record: Worker and API versions and the four outputs in
+- [x] Record: Worker and API versions and the four outputs in
       `evidence/presence-settling.md`; update the status line above.
 
 ### Browser proof against production

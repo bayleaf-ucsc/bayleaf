@@ -1,0 +1,20 @@
+2026-12-18T02:46:01.696Z limits: sockets 200/room, appends 50/s, presence 5/s, rooms 0/20
+  this run: production; phases presence; no overrides
+
+ramp: 200/200 sockets ready in this process, 6080 ms
+  socket 201: refused (close 1006)
+  raw upgrade at capacity: 429 {"error":"room_busy","retry_after":5}
+  client event-loop lag during ramp: p50=5.7 p99=12.6 max=27.2 ms
+
+presence (batch wire): 200 of 200 sockets made 9800 states in 10 s (4.90/s each, interval 200 ms)
+  sends: 9800 as made, 0 late after a wait, 0 retries after a refusal; 0 states were made during a wait (pause)
+  closed: 0 of 200 sockets
+  frames received, errors included: 20199 in 10.5 s with the drain (1925/s, 9.6/s per socket); one frame per state to every other socket would be ~1950200
+  10 receivers sampled across the join order (sockets 0, 20, 40, 60, 80, 100, 120, 140, 160, 180): 31589 states observed in all; during the storm each receiver saw each other sender between 12 and 17 times (0 of 1990 pairs fewer than twice)
+  age of a delivered state n=31589 p50=203 p95=399 p99=536 max=641 ms
+  gap between refreshes of one peer n=29599 p50=616 p95=827 p99=918 max=1089 ms
+  after the storm (drain): last state of every sender on every sampled socket: yes, 493 ms after it stopped; pairs that never heard from a sender, drain included: 0
+  client event-loop lag during presence: p50=5.5 p99=7.6 max=18.9 ms
+  errors (all sockets): {}; still open 200
+ok   delete synthetic room (200, then 404)
+2026-12-18T02:46:21.265Z rooms left: 0

@@ -41,10 +41,13 @@ async function room(who, opts = {}, cred = { role: "write", label: "w" }) {
   // read. The create may have happened with only the response lost, so look first.
   if (phase === "low" && made.body === null && made.status === 500 && /^Error: Network connection lost\./.test(made.text) && made.text.includes("entry.worker.js")) {
     await sleep(300);
-    const fresh = (await owner(who, "/rooms")).body.rooms.filter((x) => !known.has(x.room_id));
+    const fresh = ((await owner(who, "/rooms")).body?.rooms ?? []).filter((x) => !known.has(x.room_id));
     console.log(`  the dev server lost that create's connection; ${fresh.length ? "the room exists, using it" : "no room was created, sending it once more"}`);
     made = fresh.length ? { status: 201, body: fresh[0] } : await owner(who, "/rooms", "POST", opts);
   }
+  // No credentials for a room that was not made: a refused or lost create stops here, by name.
+  if (made.status !== 201 || typeof made.body?.room_id !== "string" || !made.body.room_id)
+    throw new Error(`room create failed: status ${made.status}, ${made.body ? JSON.stringify(made.body).slice(0, 200) : "no JSON body"}`);
   const r = made.body;
   known.add(r.room_id);
   const c = (await owner(who, `/rooms/${r.room_id}/credentials`, "POST", cred)).body.credentials[0];
