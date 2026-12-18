@@ -1,11 +1,13 @@
 // Deployed fan-out measurement (QUALIFICATION.md, "Deployed fan-out measurement").
 //   set -a; . ~/.tokens/bayleaf-api; set +a; node test/prod-fanout.mjs [phase...]
-// Phases (default: all): ramp appends presence audience coedit
+// Phases (default: ramp appends presence audience coedit; quiet only when named):
 //   ramp      fill one json room to MAX_SOCKETS_PER_ROOM, then one more (expect 429 room_busy)
 //   appends   one writer at MAX_APPENDS_PER_SECOND over its socket, every socket listening
 //   presence  every socket at the presence limit (5/s); a sample of sockets checks latency and that nothing is lost
 //   audience  the audience-cursor deck: 150 presence-only phones + a read-only projector
 //   coedit    12 y-bayleaf providers, one keystroke each per 500 ms
+//   quiet     two sockets in an otherwise idle room, 30 appends and 30 presence changes at 2/s:
+//             what this client and network cost on their own, to read the other phases against
 // Synthetic rooms labelled "fanout test" with a one-day expiry, all deleted at the end.
 // Latency is send-to-receive in one process (one clock) over the real network:
 // laptop -> Cloudflare edge -> Durable Object -> edge -> laptop. One Node event
@@ -18,7 +20,18 @@
 // PRES_BYTES pads each state; SOCKETS fills the shared room below the socket limit.
 // ROOMS_LOCAL=1 runs the same phases against `npm run dev` (:8791) through the dev
 // owner shim: a measurement of frame counts and of the harness, never deployed
-// evidence. Local workerd has no runtime overload shedding (no 1013).
+// evidence. Local workerd has no runtime overload shedding (no 1013). With
+// ROOMS_BASE it reaches any deployment that has the shim (never production).
+//
+// For comparing two builds: SEED=n replays the same audience tap schedule. Every
+// phase prints the client's event-loop lag, so a slow client is not read as a slow
+// room. TRACE=file records every presence attempt of the storm (socket index,
+// sequence number, resend flag, send time, buffered bytes) and sends index, number
+// and flag beside the state as `trace`, which a Worker ignores unless it was built
+// to time arrivals; if the deployment serves /owner/_trace/{room}, its arrival
+// records are saved in the same file.
+import { writeFileSync } from "node:fs";
+import { monitorEventLoopDelay } from "node:perf_hooks";
 import http from "node:http";
 import https from "node:https";
 import * as Y from "yjs";
@@ -36,6 +49,13 @@ async function until(pred, ms) { const t = Date.now(); while (Date.now() - t < m
 const pct = (xs, p) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : NaN; };
 const summary = (xs) => `n=${xs.length} p50=${pct(xs, 0.5)} p95=${pct(xs, 0.95)} p99=${pct(xs, 0.99)} max=${pct(xs, 1)} ms`;
 const stamp = () => new Date().toISOString();
+// Seeded schedule (mulberry32), so two builds can be given the same taps.
+const SEED = process.env.SEED ? Number(process.env.SEED) : null;
+let seedState = SEED ?? 0;
+const rnd = SEED === null ? Math.random : () => { let z = (seedState += 0x6D2B79F5); z = Math.imul(z ^ (z >>> 15), z | 1); z ^= z + Math.imul(z ^ (z >>> 7), z | 61); return ((z ^ (z >>> 14)) >>> 0) / 4294967296; };
+const loop = monitorEventLoopDelay({ resolution: 5 }); loop.enable();
+const lag = (phase) => { console.log(`  client event-loop lag during ${phase}: p50=${(loop.percentile(50) / 1e6).toFixed(1)} p99=${(loop.percentile(99) / 1e6).toFixed(1)} max=${(loop.max / 1e6).toFixed(1)} ms`); loop.reset(); };
+const TRACE = process.env.TRACE, attempts = [];      // [socket, number, resend 0|1, Date.now(), bufferedAmount]
 
 const owner = async (path, method = "GET", body) => {
   const r = await fetch(`${API}/rooms${path}`, { method, body: body && JSON.stringify(body),
@@ -64,7 +84,7 @@ const ticket = async (id, secret) => {
 // at the end of a run was lost by the room, not refused by the rate limit.
 function connect(url, parse, onFrame) {
   return new Promise((resolve) => {
-    const ws = new WebSocket(url), c = { ws, frames: 0, ready: false, errors: {}, closed: null, state: null };
+    const ws = new WebSocket(url), c = { ws, frames: 0, ready: false, errors: {}, closed: null, state: null, index: null };
     ws.onmessage = (m) => {
       c.frames++;
       if (!parse && c.ready && !m.data.startsWith('{"type":"error"')) return;
@@ -73,7 +93,9 @@ function connect(url, parse, onFrame) {
       else if (f.type === "error") {
         c.errors[f.error] = (c.errors[f.error] ?? 0) + 1;
         if (f.error === "presence_rate" && !c.again) c.again = setTimeout(() => { c.again = null;
-          if (c.state && ws.readyState === 1) ws.send(JSON.stringify({ type: "presence", state: c.state })); }, 1000 * (f.retry_after ?? 0.2) + 20);
+          if (!c.state || ws.readyState !== 1) return;
+          if (TRACE && c.index !== null) attempts.push([c.index, c.state.n, 1, Date.now(), ws.bufferedAmount]);
+          ws.send(JSON.stringify({ type: "presence", state: c.state, ...(TRACE && c.index !== null && { trace: { s: c.index, n: c.state.n, r: 1 } }) })); }, 1000 * (f.retry_after ?? 0.2) + 20);
       }
       else onFrame?.(f, c);
     };
@@ -126,6 +148,7 @@ try {
       console.log(`  raw upgrade at capacity: ${await upgradeStatus(await ticket(id, w.secret))}`);
     }
 
+    lag("ramp");
     if (PHASES.includes("appends")) {
       const writer = full[0], acks = { ack: 0 }, SECONDS = 20;
       writer.ws.addEventListener("message", (m) => { const f = JSON.parse(m.data); if (f.type === "ack") acks.ack++; });
@@ -141,6 +164,7 @@ try {
       console.log(`  delivery ${summary(entryLat)}`);
       console.log(`  per socket: min ${Math.min(...counts)} max ${Math.max(...counts)} of ${acks.ack} acked; ${counts.filter((n) => n < acks.ack).length} sockets short`);
       console.log(`  frames out ${entryLat.length} (${Math.round(entryLat.length / SECONDS)}/s)`);
+      lag("appends");
     }
 
     if (PHASES.includes("presence")) {
@@ -165,8 +189,13 @@ try {
         } }));
       const senders = live.slice(0, N);
       t = Date.now();
-      const timers = senders.map((c, i) => setInterval(() => c.ws.readyState === 1 && c.ws.send(JSON.stringify({ type: "presence",
-        state: (c.state = { x: i, n: (sentN[i] = (sentN[i] ?? 0) + 1), t: Date.now(), ...(pad && { pad }) }) })), EVERY));
+      loop.reset();
+      const timers = senders.map((c, i) => { c.index = i; return setInterval(() => {
+        if (c.ws.readyState !== 1) return;
+        const n = (sentN[i] = (sentN[i] ?? 0) + 1);
+        if (TRACE) attempts.push([i, n, 0, Date.now(), c.ws.bufferedAmount]);
+        c.ws.send(JSON.stringify({ type: "presence", state: (c.state = { x: i, n, t: Date.now(), ...(pad && { pad }) }), ...(TRACE && { trace: { s: i, n, r: 0 } }) }));
+      }, EVERY); });
       await sleep(SECONDS * 1000); timers.forEach(clearInterval);
       // Drain: up to 30 s for every sampled socket to hold every other sender's last state.
       const missing = () => got.reduce((n, g, r) => n + senders.filter((_, i) => i !== r && sentN[i] && g.get(i) !== sentN[i]).length, 0);
@@ -186,6 +215,12 @@ try {
       const never = got.reduce((n, g, r) => n + senders.filter((_, i) => i !== r && sentN[i] && !g.has(i)).length, 0);
       console.log(`  last state of every sender on every sampled socket: ${drained ? `yes, ${drainMs} ms after the storm stopped` : `NO, ${missing()} of ${SAMPLE * senders.length - Math.min(SAMPLE, senders.length)} sender-socket pairs still stale after 30 s`}; pairs that never heard from a sender: ${never}`);
       const errs = live.reduce((e, c) => { for (const [k, v] of Object.entries(c.errors)) e[k] = (e[k] ?? 0) + v; return e; }, {});
+      lag("presence");
+      if (TRACE) {
+        const server = await fetch(`${API}/_trace/${id}`, { headers: { Authorization: `Bearer ${KEY}` } }).then((r) => (r.ok ? r.json() : null), () => null);
+        writeFileSync(TRACE, JSON.stringify({ at: stamp(), mode: MODE ?? "legacy", sockets: senders.length, every: EVERY, seconds: SECONDS, client: attempts, server }));
+        console.log(`  trace: ${attempts.length} attempts recorded${server ? `, ${server.length} arrivals from the deployment` : ", the deployment keeps no arrival record"} -> ${TRACE}`);
+      }
       console.log(`  errors (all sockets; a refused state is sent again): ${JSON.stringify(errs)}; still open ${live.filter((c) => c.ws.readyState === 1).length}`);
     }
     closeAll(full);
@@ -202,7 +237,7 @@ try {
     const projector = await connect(await ticket(aid, proj.secret), true, lat(projLat));
     const phones = await fill(aid, phone.secret, PHONES, { sample: 10, onFrame: lat(phoneLat) });
     console.log(`\naudience: ${phones.filter((p) => p.ready).length}/${PHONES} phones + projector in ${Date.now() - t} ms`);
-    const reset = () => { projLat.length = phoneLat.length = 0; for (const c of [projector, ...phones]) c.frames = 0, c.errors = {}; };
+    const reset = () => { projLat.length = phoneLat.length = 0; loop.reset(); for (const c of [projector, ...phones]) c.frames = 0, c.errors = {}; };
     // Each phone numbers its taps, so a tap that never arrives can be told from one
     // coalesced into the same phone's later tap: the projector must end on each phone's last.
     const tapN = [], held = new Map();
@@ -221,10 +256,32 @@ try {
       console.log(`    projector holds every phone's last tap: ${stale() === 0 ? "yes" : `NO, ${stale()} phones stale`}`);
       console.log(`    phones (10 sampled) ${summary(phoneLat)}`);
       console.log(`    frames out ${out} total, ${Math.round(out / (ms / 1000))}/s`);
+      lag(`audience ${name}`);
     }
-    await run("steady", 20_000, () => { const at = []; for (let s = -Math.log(Math.random()) * 5000; s < 20_000; s += -Math.log(Math.random()) * 5000) at.push(s); return at; });
-    await run("burst", 2_000, () => [Math.random() * 2000]);
+    await run("steady", 20_000, () => { const at = []; for (let s = -Math.log(1 - rnd()) * 5000; s < 20_000; s += -Math.log(1 - rnd()) * 5000) at.push(s); return at; });
+    await run("burst", 2_000, () => [rnd() * 2000]);
     closeAll([projector, ...phones]);
+  }
+
+  // --- quiet room: the client and network on their own -------------------------------
+  if (PHASES.includes("quiet")) {
+    const qid = await room(), [q] = await creds(qid, { role: "write", label: "quiet" });
+    const ack = [], entry = [], pres = [], sent = new Map();
+    const a = await connect(await ticket(qid, q.secret), true), b = await connect(await ticket(qid, q.secret), true,
+      (f) => { if (f.type === "entry" && f.entry.data?.t) entry.push(Date.now() - f.entry.data.t); for (const p of changed(f)) if (p.state?.t) pres.push(Date.now() - p.state.t); });
+    a.ws.addEventListener("message", (m) => { const f = JSON.parse(m.data); if (f.type === "ack") ack.push(Date.now() - sent.get(f.idem)); });
+    loop.reset();
+    for (let k = 0; k < 30; k++) {
+      sent.set(`q${k}`, Date.now()); a.ws.send(JSON.stringify({ type: "append", idem: `q${k}`, data: { t: Date.now() } })); await sleep(250);
+      a.ws.send(JSON.stringify({ type: "presence", state: { t: Date.now() } })); await sleep(250);
+    }
+    await sleep(1000);
+    console.log(`\nquiet: two sockets, 30 appends and 30 presence changes at 2/s`);
+    console.log(`  append ack round trip ${summary(ack)}`);
+    console.log(`  entry to the other socket ${summary(entry)}`);
+    console.log(`  presence to the other socket ${summary(pres)}`);
+    lag("quiet");
+    closeAll([a, b]);
   }
 
   // --- co-editing --------------------------------------------------------------------
