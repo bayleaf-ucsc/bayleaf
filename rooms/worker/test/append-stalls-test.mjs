@@ -83,18 +83,24 @@ run("a send with no time", r, "identity");
 r = record(); r.witness.sent = r.witness.sent.slice(0, 10); r.witness.acks = r.witness.acks.slice(0, 10); for (const p of [r.main, r.witness]) p.obs = p.obs.filter((o) => o[0] === 0 || o[1] <= 10);
 run("the witness's writer at 1/s for the first half only", r, "identity");
 
-// --- no witness record: repeatable only when that is the sole failure
+// --- no witness record: every reason is still named, and what this process saw must agree with itself
 r = record(); r.witness = null;
 const alone = run("the witness's record was not collected, nothing else wrong", r, "harness");
-check(alone.repeatable && !/not among them/.test(alone.lines.join("\n")), "   repeatable, and the witness writer's entries seen here are not counted as extras");
-r = record({ W: 0 }); r.witness = null; check(run("no witness at all, nothing else wrong", r, "harness").repeatable, "   repeatable");
+check(/appends gate: NOT PASSED: no witness record/.test(alone.lines.join("\n")) && !/repeat/i.test(alone.lines.join("\n")) && !/not among them/.test(alone.lines.join("\n")),
+  "   not passed, nothing about repeating, and the witness writer's entries seen here are not counted as extras");
+r = record({ W: 0 }); r.witness = null; run("no witness at all, nothing else wrong", r, "harness");
 r = record(); r.witness = null; r.main.acks[50][1] += 2200;
 const hidden = run("no witness record and a main ack 2,208 ms late (review)", r, "stalled");
-check(!hidden.repeatable && /NOT PASSED, 1 stalls; no witness record/.test(hidden.lines.join("\n")), "   not repeatable: the stall is the verdict and the missing record is named beside it");
+check(/NOT PASSED: 1 stalls; no witness record/.test(hidden.lines.join("\n")), "   both reasons are named");
 r = record(); r.witness = null; r.main.acks.splice(60, 1);
-check(!run("no witness record and a missing main ack (review)", r, "identity").repeatable, "   not repeatable");
+run("no witness record and a missing main ack (review)", r, "identity");
 r = record(); r.witness = null; for (const o of r.main.obs) if (o[0] === 1 && o[1] === 4) o[4] += 3000;
-check(!run("no witness record and one of its entries 3 s late to the sockets here", r, "stalled").repeatable, "   not repeatable: its entries are still judged for time");
+run("no witness record and one of its entries 3 s late to the sockets here", r, "stalled");
+r = record(); r.witness = null; r.main.obs.push([...r.main.obs.find((o) => o[0] === 1 && o[1] === 6 && o[5] === 42)]);
+const dup = run("no witness record and one of its entries delivered twice on one socket here (review)", r, "identity");
+check(/disagree about the witness writer's entries/.test(dup.lines.join("\n")), "   established from this process's record alone");
+r = record(); r.witness = null; r.main.obs = r.main.obs.filter((o) => !(o[0] === 1 && o[1] === 6 && o[5] === 42));
+run("no witness record and one of its entries missing on one socket here while 189 had it (review)", r, "identity");
 r = record(); r.main.acks.splice(60, 1); r.main.acks[10][1] += 1800;
 const two = run("a missing ack and a late ack together", r, "identity");
 check(/identity not met; 1 stalls/.test(two.lines.join("\n")), "   both are named in the gate line");

@@ -53,7 +53,8 @@ and the test then fails with `fetch failed` / `ECONNRESET`. `run.mjs` reports
 of the same thing: the dev server answers one request with 500 `Error: Network
 connection lost.` (miniflare's own text, from its entry worker), usually the
 room create in the low-limits phase that follows a refused `/redact`. The suite
-prints it as `NONJSON ...` and retries that one request once.
+prints it as `NONJSON ...` and, for that create only, uses the room if it was in
+fact made and otherwise sends the create once more.
 
 `npm test` runs `test/spike.mjs` (the spike's checks), `spike.mjs verify` (state
 survives a restart) and `test/prod.mjs` (quota, foreign owners, retirement, kill

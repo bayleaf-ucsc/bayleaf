@@ -19,19 +19,12 @@ const check = (ok, msg) => { console.log(`${ok ? "ok  " : "FAIL"} ${msg}`); if (
 async function until(pred, ms = 10_000) { const t = Date.now(); while (Date.now() - t < ms) { if (await pred()) return true; await sleep(50); } return false; }
 const acct = (name) => `acct-${name}-${Math.random().toString(36).slice(2, 12)}`;   // OWNER shape: 16-128 [A-Za-z0-9-]
 
-// The owner shim always answers JSON. Anything else comes from wrangler dev itself and is
-// named. One such answer is retried once: miniflare's entry worker returning 500 "Network
-// connection lost" (its own text, from entry.worker.js), which it does now and then on the
-// request after one whose body the Worker did not read. Nothing of ours produces it.
-async function owner(who, path, method = "GET", body, again = true) {
+// The owner shim always answers JSON. Anything else comes from wrangler dev itself and is named.
+async function owner(who, path, method = "GET", body) {
   const r = await fetch(`${BASE}/owner${path}`, { method, headers: { Authorization: `Bearer ${TOKEN}`, "X-Dev-Owner": who, "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
   const text = await r.text();
   try { return { status: r.status, body: JSON.parse(text) }; }
-  catch {
-    console.log(`NONJSON ${method} ${path} -> ${r.status} ${JSON.stringify(text.slice(0, 300))}${again && r.status === 500 && text.startsWith("Error: Network connection lost") ? " (wrangler dev's proxy; retrying once)" : ""}`);
-    if (again && r.status === 500 && text.startsWith("Error: Network connection lost")) { await sleep(300); return owner(who, path, method, body, false); }
-    return { status: r.status, body: null };
-  }
+  catch { console.log(`NONJSON ${method} ${path} -> ${r.status} ${JSON.stringify(text.slice(0, 300))}`); return { status: r.status, body: null, text }; }
 }
 const part = (room, key, path = "", method = "GET", body, headers = {}) => fetch(`${BASE}/${room}${path}`, {
   method, headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...headers },
@@ -41,10 +34,23 @@ const d1 = (sql) => JSON.parse(execFileSync("npx", ["wrangler", "d1", "execute",
 const rows = (roomId) => d1(`SELECT * FROM rooms WHERE room_id = '${roomId}'`);
 
 async function room(who, opts = {}, cred = { role: "write", label: "w" }) {
-  const r = (await owner(who, "/rooms", "POST", opts)).body;
+  let made = await owner(who, "/rooms", "POST", opts);
+  // One answer from the dev server is replayed, in the one place it has been seen: in the
+  // low-limits phase, a create answered 500 with miniflare's own "Network connection lost"
+  // (a stack in entry.worker.js), on the request after one whose body the Worker did not
+  // read. The create may have happened with only the response lost, so look first.
+  if (phase === "low" && made.body === null && made.status === 500 && /^Error: Network connection lost\./.test(made.text) && made.text.includes("entry.worker.js")) {
+    await sleep(300);
+    const fresh = (await owner(who, "/rooms")).body.rooms.filter((x) => !known.has(x.room_id));
+    console.log(`  the dev server lost that create's connection; ${fresh.length ? "the room exists, using it" : "no room was created, sending it once more"}`);
+    made = fresh.length ? { status: 201, body: fresh[0] } : await owner(who, "/rooms", "POST", opts);
+  }
+  const r = made.body;
+  known.add(r.room_id);
   const c = (await owner(who, `/rooms/${r.room_id}/credentials`, "POST", cred)).body.credentials[0];
   return { id: r.room_id, key: c.secret, cred: c, ownerId: who };
 }
+const known = new Set();     // rooms this helper has made
 // `presence: "batch"` asks for batch frames; without it the socket gets the legacy wire.
 async function sock(id, key, presence) {
   const { url } = await (await part(id, key, "/tickets", "POST", { after: 0, presence })).json();
@@ -555,7 +561,8 @@ if (phase === "low") {
   const u2 = await part(u.id, u.key, "/log", "POST", { data: "é".repeat(1500) }, { "Idempotency-Key": "u2" });
   check(u1.status === 200 && u2.status === 507 && (await owner(w, `/rooms/${u.id}`)).body.bytes === 3002,
     "room bytes are UTF-8: a second 3 KB non-ASCII entry is room_full under a 4 KiB cap");
-  await part(u.id, u.key, "/redact", "POST", { seq: 1 });
+  const noScope = await part(u.id, u.key, "/redact", "POST", { seq: 1 });
+  check(noScope.status === 403 && (await noScope.json()).need === "manage", "redact with a write link is 403, need: manage");
 
   // A full yjs room that is already one merged entry is not recompacted on every refusal.
   const yf = await room(w, { codec: "yjs" });

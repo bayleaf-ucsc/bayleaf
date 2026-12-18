@@ -29,13 +29,13 @@
 //                                    round trip is ackedAt less that id's own sent time)
 //   obs:  [[writer 0 main | 1 witness, id, t, ts, received, socket], ...]
 //   lag:  [[at, lateMs], ...]        event-loop samples that ran late: blocked from at - lateMs to at
-// Output: { verdict, lines, stalls, faults, repeatable }
+// Output: { verdict, lines, stalls, faults }
 //   verdict: "passed" | "identity" | "stalled" | "harness"
-// Precedence. An identity failure that the record establishes, or any stall, is the
-// verdict whatever else is wrong: neither can be repeated away. "harness" (no witness
-// record) is the verdict, and `repeatable` is true, only when that is the sole failure.
-// With no witness record the witness writer's acks are unknown, not empty: its entries
-// seen here are not judged for identity, and are still judged for time.
+// The gate line reads PASSED or NOT PASSED with every reason. Nothing here says whether a
+// run may be run again: a later run never replaces this one (QUALIFICATION.md).
+// With no witness record the witness writer's sends and acks are unknown, not empty. Its
+// entries seen here are then judged by what this record alone can establish: every socket
+// of this process must hold the same set of them, each once; and they are judged for time.
 const least = (xs) => xs.reduce((m, x) => (x < m ? x : m), Infinity);
 const pct = (xs, p) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : NaN; };
 const summary = (xs) => `n=${xs.length} p50=${Math.round(pct(xs, 0.5))} p95=${Math.round(pct(xs, 0.95))} p99=${Math.round(pct(xs, 0.99))} max=${Math.round(pct(xs, 1))} ms`;
@@ -76,7 +76,15 @@ export function analyze({ STALL = 1000, W, span, main, witness }) {
   for (const proc of [0, 1]) {
     const p = procs[proc]; if (!p) continue;
     for (const wr of [0, 1]) {
-      if (!procs[wr]) continue;                     // no record of that writer: its acked set is unknown, so nothing to compare against
+      if (!procs[wr]) {
+        // No record of that writer, so no acked set to compare with. What this process saw must
+        // still agree with itself: every socket holds the same ids of that writer, each once.
+        const union = new Set(); for (let s = 0; s < p.sockets; s++) for (const id of perSock[proc].get(s)?.[wr].keys() ?? []) union.add(id);
+        let lack = 0, twice = 0, bad = 0;
+        for (let s = 0; s < p.sockets; s++) { const got = perSock[proc].get(s)?.[wr] ?? new Map(); let b = false; for (const id of union) if (!got.has(id)) lack++, b = true; for (const n of got.values()) if (n > 1) twice++, b = true; if (b) bad++; }
+        if (bad) faults.push(`${bad} of ${p.sockets} sockets of ${PROC[proc]} disagree about the ${NAME[wr]}'s entries (${union.size} seen in all; ${lack} missing somewhere, ${twice} delivered twice)`);
+        continue;
+      }
       let missing = 0, extra = 0, twice = 0, bad = 0;
       for (let s = 0; s < p.sockets; s++) {
         const got = perSock[proc].get(s)?.[wr] ?? new Map(); let b = false;
@@ -125,11 +133,10 @@ export function analyze({ STALL = 1000, W, span, main, witness }) {
     if (s.down && procs[other]) { const late = down.get(`${s.writer} ${s.id} ${other}`)?.n ?? 0, had = [...perSock[other].values()].filter((sets) => sets[s.writer].has(s.id)).length; saw = `; ${PROC[other]} had it within ${STALL} ms on ${had - late} of ${n} sockets, later on ${late}`; }
     lines.push(`  stall: ${NAME[s.writer]} entry ${s.id}, ${s.leg}, ${Math.round(s.ms)} ms (for information: the event loop of ${PROC[s.proc]} was blocked for ${Math.round(blocked)} ms of it${saw})`);
   }
-  // An established identity failure or a stall is the verdict whatever else is wrong; a missing
-  // witness record is the verdict only when it is the sole failure, and only then may the run be repeated.
+  // Every reason is named. The verdict word is the first that applies: identity, then stalls, then the missing record.
   const verdict = faults.length ? "identity" : stalls.length ? "stalled" : harness.length ? "harness" : "passed";
   const said = [faults.length && "identity not met", stalls.length && `${stalls.length} stalls`, harness.length && `no witness record (${harness.join("; ")})`].filter(Boolean);
   lines.push(`stalls: ${stalls.length ? `${stalls.length} over ${STALL} ms` : `none over ${STALL} ms on either leg or in any ack`}`);
-  lines.push(`appends gate: ${verdict === "passed" ? "PASSED" : `NOT PASSED, ${said.join("; ")}${verdict === "harness" ? " (the only failure: this run may be repeated once)" : " (not repeatable: record it as it is)"}`}`);
-  return { verdict, lines, stalls, faults: [...harness, ...faults], repeatable: verdict === "harness" };
+  lines.push(`appends gate: ${verdict === "passed" ? "PASSED" : `NOT PASSED: ${said.join("; ")}`}`);
+  return { verdict, lines, stalls, faults: [...harness, ...faults] };
 }

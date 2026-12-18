@@ -179,10 +179,36 @@ node test/prod-fanout.mjs appends audience coedit quiet          # run 4: append
 SEED=165 PRES_MODE=legacy node test/prod-fanout.mjs audience     # run 5: the audience deck as deployed apps run it
 ```
 
-**The rule.** #165 closes if and only if every line marked *gate* below holds
-from the printed output, with the appends line settled by one of the
-dispositions written under run 4. Lines marked *record* are written down and
-decide nothing. Every gate carries one of three labels:
+**The rule.** Every run that is started is recorded in
+`evidence/presence-settling.md` with its full output, pass or fail. A workload
+may be run again, and the earlier run stays in the record: a later run never
+replaces it. #165 closes if and only if both of these hold:
+
+1. each of runs 1, 2, 4 and 5 has a run in which every line marked *gate* for
+   it below holds from the printed output; and
+2. every recorded run that did not pass has a written disposition beside it,
+   one of:
+   - *appends (run 4), under the operator's rule* (the lead agent's decision
+     under Adam's delegation, 2026-12-17): demonstrated client stalls pass;
+     confirmed room-side stalls on both builds get a separate issue and do not
+     block; new-only or unresolved stalls block. A stall or an identity
+     failure is settled only by the isolated comparison (the appends, with the
+     witness, interleaved against isolated deployments of the build before
+     batching and the deployed build, as in this evidence file), never by
+     running it again;
+   - *a harness process died:* the run failed solely because the witness
+     process died or its record was not collected, shown by the gate line
+     `NOT PASSED: no witness record` with no other reason on it;
+   - *the client voided it:* the run failed solely because this client's own
+     event-loop lag exceeded the tolerance, shown by its `client event-loop
+     lag` line, every other gate for that run holding;
+   - *anything else* (a closed socket, a `1013`, a bound on delivery not met,
+     a refusal beyond its tolerance, an identity failure outside appends): it
+     blocks until explained in writing and accepted by the operator.
+
+Lines marked *record* are written down and decide nothing. Each gate belongs
+to the run and phase it is listed under and to no other. Every gate carries one
+of three labels:
 
 - **asks**: #165's own words (no `1013`; bounded delivery latency; the passing
   workloads keep passing). Where a number makes "bounded" checkable, that
@@ -194,16 +220,12 @@ decide nothing. Every gate carries one of three labels:
 Every run:
 
 - [ ] Gate, workload: the second line reads `this run: production; phases ...`
-      with exactly the overrides in the command above. `SELFTEST_STALL`,
-      `SELFTEST_WITNESS`, `TRACE`, `ROOMS_BASE` or `ROOMS_API` appearing there
-      void the run.
-- [ ] Gate, tolerance: client event-loop lag p99 at most 50 ms in every phase
-      that prints it (half a tick; beyond that the client blurs what it
-      measures). A run over it is repeated once, but only if that is its sole
-      failure: a run that also shows a closed socket, a stall, an identity
-      failure, a refusal beyond its tolerance or any other gate not met is
-      recorded as it is and counts against closing. A repeat never erases a
-      failure.
+      with exactly the overrides in the command above. A run showing
+      `SELFTEST_STALL`, `SELFTEST_WITNESS`, `TRACE`, `ROOMS_BASE` or `ROOMS_API`
+      there is not one of these runs.
+- [ ] Gate, tolerance: client event-loop lag p99 at most 50 ms in each phase
+      of the run that prints it (half a tick; beyond that the client blurs what
+      that phase measures).
 - [ ] Record: the maximum lag of each phase.
 
 Run 1, batches:
@@ -266,21 +288,9 @@ Run 4, appends with the witness, the deck on batches, co-editing, a quiet room:
   threshold is a choice, not a fact about November). Beside each stall the
   harness prints how long that process's event loop was blocked and what the
   other process saw. Both are information. Neither changes the verdict.
-- [ ] If the line reads `appends gate: NOT PASSED`, run 4 does not pass.
-  - The line ends `(the only failure: this run may be repeated once)`: the
-    witness process died or its record was not collected, and nothing else is
-    wrong with what this process recorded. Repeat run 4 once, and only for
-    this.
-  - The line ends `(not repeatable: record it as it is)`: an identity failure
-    or a stall, whether or not the witness record is also missing. Record the
-    run with every stall line. It is never repeated to get a better answer. The isolated
-    comparison follows: the appends, with the witness, interleaved against
-    isolated deployments of the build before batching and the deployed
-    build, as in `evidence/presence-settling.md`. The operator's rule for what
-    that shows (the lead agent's decision under Adam's delegation,
-    2026-12-17): demonstrated client stalls pass; confirmed room-side stalls on
-    both builds get a separate issue and do not block; new-only or unresolved
-    stalls block.
+- [ ] Record: if the line reads `appends gate: NOT PASSED: ...`, the run with
+      every reason on that line and every stall line, and its disposition
+      under the rule above.
 - [ ] Record: the append delivery percentiles, both legs, the acks, every
       stall line, and the `quiet` figures (the day's baseline from this client).
 

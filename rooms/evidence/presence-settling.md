@@ -343,19 +343,23 @@ other process's view, then from event-loop lag), and each form was shown in
 review to pass records it should not. It no longer tries: a stall is a stall,
 and the operator's rule in QUALIFICATION.md says what follows one.
 
-A missing witness record is the verdict, and the only case in which the run
-may be repeated, when it is the sole failure. An identity failure the record
-establishes, or any stall, is the verdict whatever else is missing, so a clean
-repeat cannot erase one. With no witness record the witness writer's acks are
-unknown rather than empty: its entries seen here are not judged for identity
-and still are for time. Round trips are measured from the writer's own record
-of each send, never from a time an ack carries, and the main writer is paced
-and timed on the monotonic clock.
+The gate line reads PASSED, or NOT PASSED with every reason: an identity
+failure, the number of stalls, a missing witness record. It says nothing about
+running again: a later run never replaces an earlier one, and what a failed run
+means is decided in QUALIFICATION.md. With no witness record the witness
+writer's sends and acks are unknown rather than empty, so its entries seen in
+this process are judged by what this process's record alone establishes: every
+socket here must hold the same set of them, each once, and none may be late.
+Round trips are measured from the writer's own record of each send, never from
+a time an ack carries, and the main writer is paced and timed on the monotonic
+clock.
 
-The gate is checked on synthetic records (`test/append-stalls-test.mjs`, 33
-cases, in `npm test`): one clean record passes and 32 do not. Among the 32 are
-a missing witness record together with a main ack 2,208 ms late, and together
-with a missing main ack (neither repeatable), and
+The gate is checked on synthetic records (`test/append-stalls-test.mjs`, 35
+cases, in `npm test`): one clean record passes and 34 do not. Among the 34 are
+a missing witness record together with a main ack 2,208 ms late, with a
+missing main ack, with one of the witness writer's entries delivered twice on
+one socket here, and with one missing on one socket while the other 189 had it,
+and
 every reproduction from review: a complete witness whose writer's entry reached
 the room 2,100 ms late; a 1,500 ms stall with lag that ended before the send,
 and with lag overlapping it by 100 ms; a duplicate entry standing in for a
@@ -377,5 +381,8 @@ miniflare's `entry.worker.js`. That is the local dev server's own text, not a
 response of the Rooms Worker, on the request after one whose body the Worker did
 not read (a `/redact` refused for scope). It came in 4 of 6 consecutive runs
 and then in none of the next 4; how often it happens seems to depend on the
-machine's load, which was not controlled. The suite now retries that one answer
-once and says so. Whether production has an analogue was not tested.
+machine's load, which was not controlled. The suite now handles that one answer in
+that one place (the low-limits phase's room create): it first looks whether the
+room was created with only the response lost, and sends the create again only
+if not, saying which. The refused `/redact` before it is now asserted (403) and
+its body read. Whether production has an analogue was not tested.
