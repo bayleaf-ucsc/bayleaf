@@ -42,6 +42,7 @@ const IDEM_MS = DAY;                  // idempotency keys are honored for 24 hou
 // In yjs rooms it is an opaque base64 y-protocols Awareness update. Measured in
 // UTF-8 bytes of its JSON; the other half of the cap is headroom for conn, cred, pts.
 const MAX_PRESENCE = 1024;
+const PRESENCE_BURST_MS = 1000;       // the presence rate bucket holds one second of the rate (5 messages at 5/s)
 const BATCH = "presence:batch";       // socket tag: this socket asked for batch frames (never a credential id)
 const BURST_TICKS = 5;                // the room's frame budget saves up at most this many ticks' worth
 
@@ -918,14 +919,19 @@ export class Room extends DurableObject {
         return ws.send(JSON.stringify({ type: "error", status: 413, error: "presence_too_large" }));
       };
       if (utf8(JSON.stringify(state)) > MAX_PRESENCE) return tooLarge();
-      // Virtual schedule: `pts` is when the next message is due. One interval of
-      // slack lets two arrive back to back (the network bunches honest senders)
-      // while the average holds.
-      const every = 1000 / this.L.MAX_PRESENCE_PER_SECOND, due = Math.max(a.pts, now);
-      if (due - now > every) {
+      // A token bucket kept as a virtual schedule: `pts` is when the next message
+      // is due, and a message may run ahead of it by `slack`, one second's worth
+      // less one. So up to a second of messages (5) may arrive together and the
+      // average still holds. Arrivals bunch for reasons a sender cannot help (the
+      // network, or this room handling its inbox late while it is busy sending),
+      // and the relay keeps only the latest state, so a burst costs peers nothing.
+      // A new socket starts full: a partly empty start never refills for a sender
+      // at exactly the rate (DESIGN.md, "Presence relay", Rate).
+      const every = 1000 / this.L.MAX_PRESENCE_PER_SECOND, slack = Math.max(every, PRESENCE_BURST_MS) - every, due = Math.max(a.pts, now);
+      if (due - now > slack) {
         this.count("room.presence", { outcome: "rate_limited" });
         return ws.send(JSON.stringify({ type: "error", status: 429, error: "presence_rate",
-          retry_after: Math.max(0.01, Math.ceil((due - now - every) / 10) / 100) }));
+          retry_after: Math.max(0.01, Math.ceil((due - now - slack) / 10) / 100) }));
       }
       try { ws.serializeAttachment({ ...a, state, pts: due + every }); } catch { return tooLarge(); }
       this.count("room.presence", { outcome: "relayed" });

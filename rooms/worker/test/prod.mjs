@@ -332,12 +332,40 @@ if (phase === "main") {
     await sleep(300);
     check(!pres(b1).some((f) => (f.peers ?? [f.peer]).some((p) => p.conn === conn(b1))), "a batch never carries the receiver's own change");
 
-    // Rate: two back to back, then the average. A refused message changes nothing.
-    await sleep(500);
-    for (const n of [2, 3, 4]) b1.ws.send(JSON.stringify({ type: "presence", state: { n } }));
-    check(await until(() => b1.frames.some((f) => f.error === "presence_rate" && f.retry_after > 0)), "a third presence message at once is 429 presence_rate with retry_after");
+    // Rate: a bucket holding one second of the rate (5 messages), refilled at 5/s.
+    const refused = () => b1.frames.filter((f) => f.error === "presence_rate").length;
+    const say = (n) => b1.ws.send(JSON.stringify({ type: "presence", state: { n } }));
+    await sleep(1200);
+    for (const n of [2, 3, 4, 5, 6, 7]) say(n);
+    check(await until(() => refused() === 1) && b1.frames.find((f) => f.error === "presence_rate").retry_after > 0,
+      "five presence messages at once pass; the sixth is 429 presence_rate with retry_after");
     await sleep(300);
-    check(view(b2).get(conn(b1))?.n === 3 && view(l1).get(conn(b1))?.n === 3, "two back to back are accepted; peers hold the later one");
+    check(refused() === 1 && view(b2).get(conn(b1))?.n === 6 && view(l1).get(conn(b1))?.n === 6, "a refused message changes nothing: peers hold the last accepted one");
+    // Arrivals an honest 5/s sender can produce when its messages are delayed and bunched.
+    // (1) One message 150 ms late: 0, 350, 400, 600 ms. (2) A stall that delivers three
+    // together, then four together, inside an otherwise steady 200 ms cadence.
+    await sleep(1200);
+    let at = Date.now();
+    for (const ms of [0, 350, 400, 600]) { await sleep(Math.max(0, at + ms - Date.now())); say(10 + ms); }
+    await sleep(1200); at = Date.now();
+    for (const [ms, k] of [[0, 1], [200, 1], [800, 3], [1000, 1], [1800, 4], [2000, 1], [2200, 1]]) {
+      await sleep(Math.max(0, at + ms - Date.now())); for (let j = 0; j < k; j++) say(100 + ms + j);
+    }
+    await sleep(300);
+    check(refused() === 1 && view(b2).get(conn(b1))?.n === 2300, "a late message, and stalls that deliver three and then four messages together, are not refused at 5/s");
+    // The average still holds: 20 messages at 10/s get about half refused once the bucket is spent.
+    await sleep(1200); at = Date.now();
+    for (let k = 0; k < 20; k++) { await sleep(Math.max(0, at + k * 100 - Date.now())); say(3000 + k); }
+    await sleep(300);
+    const over = refused() - 1;
+    check(over >= 4 && over <= 9, `a sender at twice the rate is refused once its second of credit is spent (${over} of 20)`);
+    // A new socket starts with a full bucket (a partly empty one never refills at exactly 5/s).
+    const fresh = await sock(b.id, b.key, "batch");
+    for (let n = 0; n < 6; n++) fresh.ws.send(JSON.stringify({ type: "presence", state: { fresh: n } }));
+    await sleep(400);
+    check(fresh.frames.filter((f) => f.error === "presence_rate").length === 1, "a new socket may send five at once; the sixth is refused");
+    fresh.ws.close();
+    await sleep(1200);
 
     // Coalescing: 12 sockets on both wires each send 12 changes, a third leave. Every
     // remaining socket must end with exactly the latest state of every remaining peer.

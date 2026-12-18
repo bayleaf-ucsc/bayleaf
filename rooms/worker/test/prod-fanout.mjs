@@ -56,6 +56,18 @@ const rnd = SEED === null ? Math.random : () => { let z = (seedState += 0x6D2B79
 const loop = monitorEventLoopDelay({ resolution: 5 }); loop.enable();
 const lag = (phase) => { console.log(`  client event-loop lag during ${phase}: p50=${(loop.percentile(50) / 1e6).toFixed(1)} p99=${(loop.percentile(99) / 1e6).toFixed(1)} max=${(loop.max / 1e6).toFixed(1)} ms`); loop.reset(); };
 const TRACE = process.env.TRACE, attempts = [];      // [socket, number, resend 0|1, Date.now(), bufferedAmount]
+const PAUSE = process.env.PRES_RESEND !== "cadence";
+// One presence send for socket c. While c waits to resend after a refusal the state is
+// only remembered. `skipped` counts those: states a paused sender never put on the wire.
+let skipped = 0;
+function present(c, state, resend = 0) {
+  c.state = state;
+  if (c.ws.readyState !== 1) return;
+  if (PAUSE && c.again && !resend) { skipped++; return; }
+  const trace = TRACE && c.index !== null ? { s: c.index, n: state.n, r: resend } : null;
+  if (trace) attempts.push([c.index, state.n, resend, Date.now(), c.ws.bufferedAmount]);
+  c.ws.send(JSON.stringify({ type: "presence", state, ...(trace && { trace }) }));
+}
 
 const owner = async (path, method = "GET", body) => {
   const r = await fetch(`${API}/rooms${path}`, { method, body: body && JSON.stringify(body),
@@ -79,9 +91,12 @@ const ticket = async (id, secret) => {
 };
 
 // A socket that counts every frame and parses only when `parse` is set (the sample),
-// except errors, which every socket counts. Like an honest client it sends a refused
-// presence state again after retry_after (`c.state` is its latest), so a state missing
-// at the end of a run was lost by the room, not refused by the rate limit.
+// except errors, which every socket counts. After a `presence_rate` refusal it does
+// what the guide tells builders: it stops sending presence, keeps its newest state
+// (`c.state`), and sends that once after retry_after. PRES_RESEND=cadence restores the
+// behaviour of the 2026-12-17 records instead: the resend goes out but the regular
+// sends never pause, which puts a refused socket above the rate and was most of the
+// refusals counted then.
 function connect(url, parse, onFrame) {
   return new Promise((resolve) => {
     const ws = new WebSocket(url), c = { ws, frames: 0, ready: false, errors: {}, closed: null, state: null, index: null };
@@ -92,10 +107,7 @@ function connect(url, parse, onFrame) {
       if (f.type === "ready") { c.ready = true; resolve(c); }
       else if (f.type === "error") {
         c.errors[f.error] = (c.errors[f.error] ?? 0) + 1;
-        if (f.error === "presence_rate" && !c.again) c.again = setTimeout(() => { c.again = null;
-          if (!c.state || ws.readyState !== 1) return;
-          if (TRACE && c.index !== null) attempts.push([c.index, c.state.n, 1, Date.now(), ws.bufferedAmount]);
-          ws.send(JSON.stringify({ type: "presence", state: c.state, ...(TRACE && c.index !== null && { trace: { s: c.index, n: c.state.n, r: 1 } }) })); }, 1000 * (f.retry_after ?? 0.2) + 20);
+        if (f.error === "presence_rate" && !c.again) c.again = setTimeout(() => { c.again = null; if (c.state) present(c, c.state, 1); }, 1000 * (f.retry_after ?? 0.2) + 20);
       }
       else onFrame?.(f, c);
     };
@@ -189,12 +201,10 @@ try {
         } }));
       const senders = live.slice(0, N);
       t = Date.now();
-      loop.reset();
+      loop.reset(); skipped = 0;
       const timers = senders.map((c, i) => { c.index = i; return setInterval(() => {
         if (c.ws.readyState !== 1) return;
-        const n = (sentN[i] = (sentN[i] ?? 0) + 1);
-        if (TRACE) attempts.push([i, n, 0, Date.now(), c.ws.bufferedAmount]);
-        c.ws.send(JSON.stringify({ type: "presence", state: (c.state = { x: i, n, t: Date.now(), ...(pad && { pad }) }), ...(TRACE && { trace: { s: i, n, r: 0 } }) }));
+        present(c, { x: i, n: (sentN[i] = (sentN[i] ?? 0) + 1), t: Date.now(), ...(pad && { pad }) });
       }, EVERY); });
       await sleep(SECONDS * 1000); timers.forEach(clearInterval);
       // Drain: up to 30 s for every sampled socket to hold every other sender's last state.
@@ -221,7 +231,7 @@ try {
         writeFileSync(TRACE, JSON.stringify({ at: stamp(), mode: MODE ?? "legacy", sockets: senders.length, every: EVERY, seconds: SECONDS, client: attempts, server }));
         console.log(`  trace: ${attempts.length} attempts recorded${server ? `, ${server.length} arrivals from the deployment` : ", the deployment keeps no arrival record"} -> ${TRACE}`);
       }
-      console.log(`  errors (all sockets; a refused state is sent again): ${JSON.stringify(errs)}; still open ${live.filter((c) => c.ws.readyState === 1).length}`);
+      console.log(`  errors (all sockets): ${JSON.stringify(errs)}; after a refusal the sender ${PAUSE ? `paused and then sent its newest state once (${skipped} states were never put on the wire)` : "kept its cadence and also resent (PRES_RESEND=cadence)"}; still open ${live.filter((c) => c.ws.readyState === 1).length}`);
     }
     closeAll(full);
   }
@@ -242,8 +252,7 @@ try {
     // coalesced into the same phone's later tap: the projector must end on each phone's last.
     const tapN = [], held = new Map();
     projector.ws.addEventListener("message", (m) => { for (const p of changed(JSON.parse(m.data))) if (p.state?.t) held.set(p.state.k, p.state.n); });
-    const tap = (p, i) => p.ws.readyState === 1 && p.ws.send(JSON.stringify({ type: "presence",
-      state: (p.state = { x: Math.random(), y: Math.random(), k: i, n: (tapN[i] = (tapN[i] ?? 0) + 1), t: Date.now() }) }));
+    const tap = (p, i) => p.ws.readyState === 1 && present(p, { x: Math.random(), y: Math.random(), k: i, n: (tapN[i] = (tapN[i] ?? 0) + 1), t: Date.now() });
     const stale = () => phones.filter((_, i) => tapN[i] && held.get(i) !== tapN[i]).length;
     async function run(name, ms, schedule) {
       reset();
@@ -252,7 +261,7 @@ try {
       const out = projector.frames + phones.reduce((n, p) => n + p.frames, 0);
       const limited = [projector, ...phones].reduce((n, c) => n + (c.errors.presence_rate ?? 0), 0);
       console.log(`  ${name}: ${timers.length} taps in ${ms / 1000} s`);
-      console.log(`    projector ${summary(projLat)} (${projLat.length}/${timers.length} delivered, ${limited} presence_rate refusals, each sent again)`);
+      console.log(`    projector ${summary(projLat)} (${projLat.length}/${timers.length} delivered, ${limited} presence_rate refusals)`);
       console.log(`    projector holds every phone's last tap: ${stale() === 0 ? "yes" : `NO, ${stale()} phones stale`}`);
       console.log(`    phones (10 sampled) ${summary(phoneLat)}`);
       console.log(`    frames out ${out} total, ${Math.round(out / (ms / 1000))}/s`);
