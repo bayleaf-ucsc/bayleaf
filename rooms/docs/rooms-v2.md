@@ -144,16 +144,21 @@ used only for presence, with an empty log, is fine: live signals such as cursors
 hands up or "ready" need nothing stored. Each peer's `cred` is stamped by the
 server, so an app can trust it where `state` is only a claim: e.g. follow slide
 changes only from the credential labelled `projector`. `state` is any JSON up to 1 KiB, at most 5 updates/s per
-connection on average, two may arrive back to back (429 `presence_rate` with
-`retry_after` otherwise): send the latest state, not every change.
+connection on average (429 `presence_rate` with `retry_after` otherwise): send
+the latest state, not every change. The limit is a bucket of 5 messages refilled
+at 5/s: up to a second's worth may arrive together without being refused (the
+network, or a busy room, can deliver several of your messages at once), and a
+sender faster than 5/s is refused once that credit is spent. A new socket starts
+with the bucket full.
 
 **When presence is refused.** A `presence_rate` error carries no `idem` and the
 refused state was dropped, not queued. Stop sending presence, keep only your
 newest state, and send it once `retry_after` seconds later, even if the person
-has stopped moving: otherwise peers are left on an older state. Two messages
-back to back after a pause are allowed; bursts can exceed that one-interval
-allowance, and 250 ms spacing (what the provider uses) gives more margin than
-200 ms. `presence_too_large` (413) is not retried: send less.
+has stopped moving: otherwise peers are left on an older state. Do not keep
+sending on your usual schedule while you wait: the extra message puts you over
+the rate and you are refused again. 250 ms spacing (what the provider uses)
+leaves credit to spare; 200 ms uses the whole rate. `presence_too_large` (413)
+is not retried: send less.
 
 **Presence is latest-state, not a stream.** Between batches the room keeps only
 each connection's newest state. Anything that must not be missed belongs in the

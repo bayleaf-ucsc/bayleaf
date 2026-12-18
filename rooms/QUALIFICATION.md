@@ -11,15 +11,21 @@ closed, and all 10 sampled receivers ended with every other sender's final state
 ([evidence/presence-batching.md](evidence/presence-batching.md), "Production
 rerun"). **Issue #165 stays open. Two items of the checklist below were not met
 as written:** run 1 returned 53 `presence_rate` refusals against about 10,000
-scheduled updates (the checklist asked for none; cause and share of attempts
-unknown), and the end-to-end latencies of runs 4 and 5 were above the November
-figures by more than the tick (cause unknown, no same-day control).
+scheduled updates (the checklist asked for none), and the end-to-end latencies
+of runs 4 and 5 were above the November figures by more than the tick.
 **Operator decision (the lead agent under Adam's delegation, 2026-12-17): the
-batched Worker stays deployed with the latency question open.** The alternative
-closes every socket of a full room within seconds, the worse failure, and the
-deck's slower p99 (335 to 430 ms) is an unexplained measurement, not an
-established regression. This is a decision, not a finding that the comparison
-cleared the deploy. Still pending: the live retirement (it was scheduled for the
+batched Worker stays deployed.** It was taken with the latency question open;
+the alternative closes every socket of a full room within seconds.
+**Since then** ([evidence/presence-settling.md](evidence/presence-settling.md),
+isolated deployments, same day): compared with the pre-batching build from the
+same client, batching added 54 to 69 ms to the deck's median and its p95 and p99
+were no worse, and the November figures did not reproduce on the old build
+either; the refusals were on-time senders whose messages were handled in bunches,
+multiplied by the test client's resend. The limiter now holds one second of
+credit (DESIGN.md, "Presence relay", Rate). **That change is not deployed and
+not rerun in production; #165 closes on the rerun under "Limiter rerun" below.**
+Unexplained and not a Rooms finding so far: delivery stalls of 3 to 30 s in the
+appends phase on every build that day, the old one included. Still pending: the live retirement (it was scheduled for the
 2026-11-13 08:17 UTC retention run; its outcome is not recorded here), the
 phone-on-another-network and dashboard checks, and the fresh-session discovery playtests. Contract: [DESIGN.md](DESIGN.md). Deployment and recovery:
 [OPERATIONS.md](OPERATIONS.md). Exposure decisions: DECISIONS.md item 13 (Adam,
@@ -152,6 +158,41 @@ PRES_MODE=legacy node test/prod-fanout.mjs audience     # 5. the audience deck a
       analytics (`scriptThrewException`, CPU) in `evidence/presence-batching.md`
       under "Production rerun", update the status line at the top of this file,
       and close #165 only if run 1 passes.
+
+### Limiter rerun (closes issue #165)
+
+After the Worker with the one-second presence bucket is deployed, then the API
+(which also publishes the refusal guidance). Run only with Adam's delegation;
+synthetic rooms the script deletes.
+
+```bash
+cd rooms/worker
+set -a; . ~/.tokens/bayleaf-api; set +a
+node test/prod-fanout.mjs presence                      # run 1: 200 sockets at 5/s, batches
+PRES_MODE=legacy node test/prod-fanout.mjs presence     # run 2: the same storm on the first wire format
+PRES_MODE=legacy node test/prod-fanout.mjs audience     # run 5: the audience deck as deployed apps run it
+```
+
+#165 closes if and only if all of these hold; anything else is recorded and
+the issue stays open.
+
+- [ ] First line: `sockets 200/room` and `presence 5/s`.
+- [ ] Run 1: no socket closed, `still open 200`; "last state of every sender on
+      every sampled socket: yes" with 0 pairs that never heard from a sender;
+      `errors` shows no `presence_rate` (replaying the limiter over the three
+      traced batch runs of 2026-12-17 predicts none).
+- [ ] Run 2: no socket closed, `still open 200`; the same final-state line says
+      yes; `presence_rate` refusals at most 10 against about 10,000 scheduled
+      updates (the replay over the traced legacy storm predicts 4 in 9,800:
+      a saturated legacy room can still handle six of one sender's messages
+      together).
+- [ ] Run 5: "projector holds every phone's last tap: yes" in both phases; no
+      `presence_rate` refusal in either. Latency is recorded, not judged
+      against an absolute figure (JOURNEYS.md, `lecture-hall-signals-hold`).
+- [ ] The harness's client event-loop lag is reported with each run; a p99
+      above 50 ms voids that run as a measurement of the room.
+- [ ] Record Worker and API versions and the three outputs in
+      `evidence/presence-settling.md`, and update the status line above.
 
 ### Browser proof against production
 

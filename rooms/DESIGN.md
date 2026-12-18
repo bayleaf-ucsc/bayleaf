@@ -134,10 +134,42 @@ this way: departures cost a few bytes each and ride in the next batch.
 torn down, so a timer that fires while the alarm is still asking D1 relays no
 presence from an expired room.
 
-**Rate.** `MAX_PRESENCE_PER_SECOND` (5) per connection, as a virtual-schedule
-limiter kept in the attachment: two messages may arrive back to back, the
-average holds. The earlier fixed 200 ms gap refused honest 5/s senders whenever
-the network bunched their messages; coalescing makes a burst of two harmless.
+**Rate.** `MAX_PRESENCE_PER_SECOND` (5) per connection, as a token bucket that
+holds one second of the rate (5 messages) and refills at the rate. It is kept
+as one number in the socket attachment (`pts`, when the next message is due; a
+message may run ahead of it by one second less one interval), so it survives
+hibernation with the rest of the attachment and needs no storage of its own.
+
+- *Why a second.* The limiter reads the time a message is handled, not the time
+  it was sent, and arrivals bunch for reasons a sender cannot help. Traced on
+  2026-12-17 (`evidence/presence-settling.md`): a sender at exactly 5/s had
+  three or four messages handled inside one interval a few times in ten thousand,
+  and in a room saturated with legacy frames the room's own backlog handled
+  every connection's messages late and together, up to five inside one
+  interval. The earlier limiter allowed two back to back and so refused senders
+  who had sent on time. Replayed over those traces, a one-second bucket refuses
+  none of the batch runs' on-time messages and 4 of 9,800 in the legacy storm.
+- *What it does not change.* The published rate is still 5/s on average; a
+  sender above it is refused once its second of credit is spent. The byte and
+  frame budgets are as before, and the relay still keeps only each connection's
+  latest state, so a burst of five costs peers one entry in one batch.
+- *A new socket starts full.* A bucket that starts partly empty never fills for
+  a sender at exactly the rate (replayed: 603 refusals instead of 4 in the
+  legacy storm with a two-message start).
+- *Reconnecting to mint credit.* Each new socket therefore brings five messages
+  of credit, where it used to bring two. A client cycling sockets pays a ticket
+  request and an upgrade for every five messages, and tickets spend the room's
+  `ACCEPT_LIMIT` (1,000 authenticated requests a minute, shared by the whole
+  room). That bounds the gain at 5,000 extra messages a minute for a room,
+  about 83/s against the 1,000/s a full room may send, and the cycling drains
+  the budget every other participant needs to reconnect, which the ticket limit
+  already made possible before this change. No per-credential bucket: 150
+  phones on one projected link share a credential.
+- *Worst case inbound.* 200 sockets may send 5 at once: 1,000 messages in an
+  instant, once, then at most 1,000/s. Production has carried 1,000/s for ten
+  seconds without shedding (2026-12-17); the instantaneous case is measured
+  only locally (three bursts of 1,000: none refused, no socket closed, every
+  final state delivered in about 0.55 s). Outbound is unaffected by a burst.
 
 **The whole room at the limits**, in frames/s out: entries 50 × 200 = 10,000 and
 batches 200 × 10 = 2,000, which together are the frame budget; legacy presence
@@ -150,7 +182,9 @@ most production has carried is 250/s, so the production rerun in
 so the operator can move them without a code change.
 
 **Provider.** `y-bayleaf` keeps the `@1` major: its JavaScript interface is
-unchanged. It asks for batches and reads both wire forms, so a new provider
+unchanged. Its presence pacing is unchanged too: one send per 250 ms at most,
+always the latest state, and after a refusal it folds the retry into that same
+timer, so it never sends above its cadence. It asks for batches and reads both wire forms, so a new provider
 works against an old Worker version during a deploy and a cached old provider
 gets legacy frames from the new Worker.
 

@@ -354,14 +354,17 @@ Each peer's cred is stamped by the server, so an app can trust it where state is
 only a claim (follow slide changes only from the credential labelled projector).
 state is any JSON up to 1 KiB, at most 5 updates/s per connection on average
 (429 presence_rate with retry_after): send the latest state, not every change.
+The limit is a bucket of 5 messages refilled at 5/s, so up to a second's worth may
+arrive together without being refused; a sender faster than 5/s is refused once
+that credit is spent.
 
 When presence is refused: a presence_rate error carries no idem and the refused
 state was dropped, not queued. Stop sending presence, keep only your newest state,
 and send it once retry_after seconds later, even if the person has stopped moving,
-or peers stay on an older state. Two messages back to back after a pause are
-allowed; bursts can exceed that one-interval allowance, and 250 ms spacing (what
-the provider uses) gives more margin than 200 ms. presence_too_large (413) is not
-retried: send less.
+or peers stay on an older state. Do not keep sending on your usual schedule while
+you wait: the extra message puts you over the rate and you are refused again.
+250 ms spacing (what the provider uses) leaves credit to spare; 200 ms uses the
+whole rate. presence_too_large (413) is not retried: send less.
 
 Presence is latest-state, not a stream. The room keeps only each peer's newest
 state between batches, so never put an event in presence that must not be missed

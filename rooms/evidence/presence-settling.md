@@ -151,7 +151,8 @@ all five runs.
   connection above 5/s; the limiter then refuses it again and again. That is
   58, 189 and 169 of the refusals on batches, and why they sit on 8 or 9
   connections. A client that pauses its regular sends until the resend, as the
-  guide now says, would not do this; the harness does not pause.
+  guide now says, would not do this; the harness did not pause in these runs
+  (it does now, unless `PRES_RESEND=cadence`).
 - **At 250 ms there were none**, and no three arrivals inside an interval.
 - **On the legacy wire the compression is the room's own.** Refusals came on
   all 200 connections, in steps of about 200 per second of the run; median extra
@@ -177,3 +178,51 @@ all five runs.
 
 Not run, by decision: the check of whether a deploy reaches a room whose sockets
 stay open.
+
+## The limiter change, checked locally (2026-12-17)
+
+Following the trace, the presence rate limiter was changed from "two back to
+back" to a bucket holding one second of the rate (5 messages), refilled at 5/s,
+full on a new socket (DESIGN.md, "Presence relay", Rate), and the harness now
+pauses its regular sends after a refusal until it resends
+(`PRES_RESEND=cadence` restores the behaviour the tables above were made with).
+None of this is deployed or rerun in production.
+
+**Replay of the five traced runs.** The limiter, with different capacities,
+over the arrival times of the original attempts only (resends left out, since
+they answered refusals the new limiter would not have made):
+
+| Run | Originals | Capacity 2 (as traced) | Capacity 3 | Capacity 4 | Capacity 5, full start (as built) | Capacity 5, starting with 2 | Largest bunch of one sender inside 200 ms |
+|---|---|---|---|---|---|---|---|
+| Batches, 200 ms, a | 9,800 | 9 | 1 | 0 | 0 | 0 | 4 |
+| Batches, 200 ms, b | 9,800 | 11 | 3 | 3 | 0 | 3 | 3 |
+| Batches, 200 ms, c | 9,800 | 8 | 0 | 0 | 0 | 0 | 3 |
+| Batches, 250 ms | 7,800 | 0 | 0 | 0 | 0 | 0 | 2 |
+| Legacy wire, 200 ms | 9,800 | 1,398 | 797 | 605 | 4 | 603 | 5 |
+
+A replay assumes the same arrivals would have occurred, which is not certain:
+fewer refusals mean fewer error frames and resends on the wire. The row for a
+partly empty start is why a new socket starts full: at exactly the rate a
+bucket never refills.
+
+**Local runs of the built limiter** (local workerd, the harness pausing after a
+refusal): the legacy storm (200 sockets at 5/s) and the batch storm each
+returned no `presence_rate` refusal, closed no socket, and delivered every
+sender's final state to the 10 sampled receivers (3.2 s and 0.5 s after the
+storm); the legacy audience deck held every final tap with no refusal. Local
+runs did not show refusals under the earlier limiter in most cases either, so
+this shows the change does no harm locally, not that it cures the production
+case; the replay above is the evidence for that, and the production rerun the
+test.
+
+**A synchronized burst**, the new worst case: 200 batch sockets each sending 5
+messages in the same instant (1,000 at once), three times, locally. None
+refused, no socket closed, and a listener held all 199 final states about
+0.55 s later each time. The instantaneous case has not been measured in
+production; sustained 1,000 messages/s has.
+
+**Contract suite:** all phases pass, with new checks that five at once pass and
+the sixth is refused, that a refusal changes nothing, that a late message (the
+arrivals 0, 350, 400, 600 ms) and stalls delivering three and then four messages
+together are not refused at 5/s, that a sender at twice the rate is refused once
+its credit is spent (6 of 20), and that a new socket starts full.
