@@ -124,7 +124,8 @@ ws.onmessage = (m) => {
   }
   if (f.type === "left") peers.delete(f.conn); // the older wire
   if (f.type === "ack") settle(f.idem, f.seq);
-  if (f.type === "error") retryOrFail(f.idem, f.status, f.retry_after);  // 400, 409 read_only, 413, 429
+  if (f.type === "error" && f.error?.startsWith("presence")) presenceRefused(f);    // no idem: see below
+  else if (f.type === "error") retryOrFail(f.idem, f.status, f.retry_after);         // 400, 409 read_only, 413, 429
   if (f.type === "end") onEnd(f.reason);       // revoked | deleted | expired: stop; otherwise reconnect
 };
 ws.onopen = () => {                           // sending while CONNECTING throws
@@ -146,6 +147,14 @@ changes only from the credential labelled `projector`. `state` is any JSON up to
 connection on average, two may arrive back to back (429 `presence_rate` with
 `retry_after` otherwise): send the latest state, not every change.
 
+**When presence is refused.** A `presence_rate` error carries no `idem` and the
+refused state was dropped, not queued. Stop sending presence, keep only your
+newest state, and send it once `retry_after` seconds later, even if the person
+has stopped moving: otherwise peers are left on an older state. Two messages
+back to back after a pause are allowed; bursts can exceed that one-interval
+allowance, and 250 ms spacing (what the provider uses) gives more margin than
+200 ms. `presence_too_large` (413) is not retried: send less.
+
 **Presence is latest-state, not a stream.** Between batches the room keeps only
 each connection's newest state. Anything that must not be missed belongs in the
 log. A batch also has a byte budget, shared by the room (512 KiB per tick divided
@@ -153,16 +162,20 @@ by its sockets), so keep state small: in a large room what does not fit waits fo
 a later batch, oldest waiting first, newest state only. With cursor-sized states
 (under 100 bytes) every change arrives within a tick up to about 100 sockets; at
 200 sockets each peer is refreshed about every 0.6 s when all move at once.
-States near 1 KiB take about 2 s per peer at 100 sockets and 10 s at 200. The
-last state before a pause always arrives.
+States near 1 KiB take about 2 s per peer at 100 sockets and 10 s at 200. A
+state the room accepted waits in its queue until a batch carries it, unless you
+replace it first (with a newer state, or by disconnecting: peers then get your
+departure instead) or the room ends. For a refused state, see "When presence is
+refused" above.
 
 **Older wire.** A ticket minted without `"presence":"batch"` gets the frames every
 client used before December 2026: `{"type":"presence","peer":{conn, cred, state}}`
 for one change and `{"type":"left","conn"}` for one departure. They still work and
 are still latest-state, but each change is its own frame, so the room paces them
 under a frame budget (12,000 frames/s, with half a second saved up for bursts).
-A room under that rate sees no pacing; a full room in a storm refreshes each
-peer every few seconds. If such a room falls too far behind, it sends these
+A room under that rate sees no pacing; a full room in a sustained storm
+refreshes each peer about every 3 s with small states, about every 10 s near
+1 KiB. If such a room falls too far behind, it sends these
 sockets `end` with reason `resync` and closes them: reconnect, as for any `end`
 that is not `revoked`, `deleted` or `expired`, and `ready` brings a fresh
 snapshot. New code should ask for batches and still handle the older frames, as
