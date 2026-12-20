@@ -56,9 +56,11 @@ room create in the low-limits phase that follows a refused `/redact`. The suite
 prints it as `NONJSON ...` and, for that create only, uses the room if it was in
 fact made and otherwise sends the create once more.
 
-`npm test` runs `test/spike.mjs` (the spike's checks), `spike.mjs verify` (state
-survives a restart) and `test/prod.mjs` (quota, foreign owners, retirement, kill
-switch, limits, expiry by alarm, cron backstop, telemetry export to a local stub,
+`npm test` first runs the no-server checks (`test/limiter.mjs`,
+`test/pacer.mjs`, `test/append-stalls-test.mjs`), then under wrangler dev:
+`test/spike.mjs` (the spike's checks), `spike.mjs verify` (state survives a
+restart) and `test/prod.mjs` (quota, foreign owners, retirement, kill switch,
+limits, expiry by alarm, cron backstop, telemetry export to a local stub,
 public surfaces). It inspects D1 with `wrangler d1 execute --local`.
 
 ## Config notes
