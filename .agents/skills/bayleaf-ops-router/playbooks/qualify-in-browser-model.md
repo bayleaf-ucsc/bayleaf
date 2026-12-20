@@ -38,8 +38,8 @@ recipe too, and a recipe edit re-qualifies the model.
   after intake (step 1). Check `df -h ~` first. Transformers.js keeps a second
   copy of the weights in the browser profile's Cache Storage, so plan for about
   2x the weights. The `/tmp` profile is deleted after each run.
-- Shipping (step 8) is a Pouch deploy: Adam's go-ahead, deploy first, commit
-  later, never push unasked (root `AGENTS.md`).
+- Shipping (step 8) is a Pouch release: Adam's go-ahead, then commit, tag,
+  attest and deploy (`pouch/RELEASES.md`); never push unasked (root `AGENTS.md`).
 
 ## Steps
 
