@@ -19,7 +19,7 @@
 //   <!-- wt:shot ID --> ... <!-- /wt -->        image, story tags, caption
 //   <!-- wt:status A5 D25 --> ... <!-- /wt -->  live statuses from JOURNEYS.md
 //   <!-- wt:coverage --> ... <!-- /wt -->       illustrated vs not yet
-import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync, rmSync, mkdtempSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir, homedir } from 'node:os';
 import { createServer } from 'node:http';
@@ -96,7 +96,6 @@ export class TinfoilAI {
     plugins: [{ name: 'walkthrough-fakes', setup(b) {
       b.onResolve({ filter: /^tinfoil$/ }, () => ({ path: 'fake', namespace: 'fixture' }));
       b.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: stub, loader: 'js', resolveDir: root }));
-      b.onResolve({ filter: /local\/engine\.ts$/ }, () => ({ path: join(root, 'walkthrough/fake-local.js') }));
     } }] });
   let html = readFileSync(join(root, 'pouch.html'), 'utf8').replace('<script>/*APP*/</script>', () => '<script>' + bundled.outputFiles[0].text.replaceAll('</script', '<\\/script') + '</script>');
   html = html.replace('__SCRIPT_HASHES__', [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(([, s]) => `'sha256-${createHash('sha256').update(s).digest('base64')}'`).join(' '))

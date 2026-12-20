@@ -389,7 +389,7 @@ Your draft stays.
 <!-- /wt -->
 
 Transformers.js runs a small model in this browser and sends nothing. Here the WebGPU
-model is replaced by a scripted stand-in, `walkthrough/fake-local.js`, so this is a
+model is replaced by a scripted stand-in, so this is a
 reenactment. The real provider still parses its tool calls and runs the tools.
 Switching providers is always explicit. The offline copy and installing (F3, F5) need a
 served service worker and are not illustrated yet.
