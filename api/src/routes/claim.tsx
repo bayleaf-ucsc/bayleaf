@@ -437,25 +437,6 @@ claimRoutes.get('/curl/url', async (c) => {
   return c.body(null, 204);
 });
 
-claimRoutes.get('/curl/instructions/:platform', async (c) => {
-  const platform = c.req.param('platform');
-  if (platform !== 'windows' && platform !== 'unix') return c.body(null, 404);
-
-  const deviceCode = (getCookie(c, CURL_DEVICE_COOKIE) ?? '').trim();
-  if (!isWellFormedDeviceCode(deviceCode)) return c.body(null, 404);
-  const record = await getClaimByDevice(c, deviceCode);
-  if (!record) return c.body(null, 404);
-  if (record.curl_platform !== platform) return c.body(null, 404);
-
-  const baseUrl = absoluteBaseUrl(new URL(c.req.url));
-  c.header('Cache-Control', 'no-store');
-  return c.text(
-    `\nOpen this URL to approve access:\n${baseUrl}/auth/claim?c=${encodeURIComponent(record.user_code)}` +
-    `\n\nRequest code: ${record.user_code}\nWaiting for approval...` +
-    `\nAfter approval, restart OpenCode to access BayLeaf.\n\n`,
-  );
-});
-
 claimRoutes.get('/curl/poll', async (c) => {
   const deviceCode = (getCookie(c, CURL_DEVICE_COOKIE) ?? '').trim();
   if (!isWellFormedDeviceCode(deviceCode)) {

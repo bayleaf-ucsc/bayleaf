@@ -56,11 +56,6 @@ for (const mode of ['standard']) {
       assert.ok(cookie.includes(attribute), attribute);
     }
     assert.equal(record.client, mode === 'sealed' ? 'OpenCode for BayLeaf Sealed' : 'OpenCode for BayLeaf');
-    const instructions = await claimRoutes.request(`https://api.example/curl/instructions/${platform === 'unix' ? 'unix' : 'windows'}`, {
-      headers: { Cookie: cookie.split(';')[0] },
-    }, { DB });
-    assert.equal(instructions.status, 200);
-    assert.ok((await instructions.text()).includes(url));
     // The reused-connection URL transfer repeats the header without a new claim.
     const before = records.length;
     const repeat = await claimRoutes.request('https://api.example/curl/url', { headers: { Cookie: cookie.split(';')[0] } }, { DB });
