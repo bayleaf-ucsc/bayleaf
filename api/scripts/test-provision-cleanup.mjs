@@ -78,7 +78,8 @@ async function scenario(failure, cleanupFailure = '') {
       return keys.has(hash) ? Response.json({ data: keys.get(hash) }) : new Response(null, { status: 404 });
     }
     assert.equal(url.origin, 'http://localhost:8799');
-      if (url.pathname === '/key') {
+    if (url.pathname === '/key') {
+      assert.equal(options.headers.Origin, url.origin);
       owner = JSON.parse(Buffer.from(options.headers.Cookie.split('.')[1], 'base64url')).email;
       runId = /^provision-(.*)-1@/.exec(owner)[1];
       if (options.method === 'DELETE') return new Response(null, { status: 404 });
@@ -117,7 +118,7 @@ async function scenario(failure, cleanupFailure = '') {
   };
   let finalFailure;
   try {
-    await runProvision({ fetch, d1, console, sessionSecret: 'inert-session', admin: 'inert-admin', backendFlags: {} });
+    await runProvision({ fetch, d1, console, sessionSecret: 'inert-session', admin: 'inert-admin', backendFlags: { SPENDING_LIMIT_DOLLARS: '5' } });
     assert.fail('Scenario should reject');
   } catch (error) { finalFailure = error; }
   if (failure !== 'primary-lookup') assert.equal(finalFailure, originalFailure, 'Original failure object preserved');
@@ -199,7 +200,7 @@ async function concurrentMintFailure() {
   const mint = row => {
     row.or_key_hash = `hash-${++keyNumber}`;
     row.or_key_secret = 'inert';
-    keys.set(row.or_key_hash, { hash: row.or_key_hash, name: `BayLeaf API for ${row.email}`, limit: 5 });
+    keys.set(row.or_key_hash, { hash: row.or_key_hash, name: `BayLeaf API for ${row.email}`, limit: 50 });
   };
   const provision = email => {
     const row = rows.get(email) ?? { email, or_key_hash: null, or_key_secret: null };
@@ -223,6 +224,7 @@ async function concurrentMintFailure() {
     }
     assert.equal(url.origin, 'http://localhost:8799');
     if (url.pathname === '/key') {
+      assert.equal(options.headers.Origin, url.origin);
       const email = cookieEmail(options); firstEmail ??= email;
       const row = rows.get(email);
       if (options.method === 'DELETE') {
@@ -258,6 +260,7 @@ async function concurrentMintFailure() {
     }
     if (url.pathname === '/auth/claim') return new Response('<input name="token" value="inert-csrf">');
     if (url.pathname === '/auth/claim/approve') {
+      assert.equal(options.body.get('confirm_origin'), 'yes');
       const claim = [...claims.values()].find(claim => claim.user_code === options.body.get('code'));
       const email = cookieEmail(options);
       claim.key = (rows.get(email) ?? provision(email)).bayleaf_token;
@@ -272,7 +275,7 @@ async function concurrentMintFailure() {
     assert.fail('Unexpected synthetic HTTP path');
   };
   try {
-    await assert.rejects(runProvision({ fetch, d1, sessionSecret: 'inert-session', admin: 'inert-admin', backendFlags: {},
+    await assert.rejects(runProvision({ fetch, d1, sessionSecret: 'inert-session', admin: 'inert-admin', backendFlags: { SPENDING_LIMIT_DOLLARS: '50' },
       console: { log: line => logs.push(line), error: line => logs.push(line) } }), error => error === original);
   } finally {
     // Drain fixture work even when the runner rejects early or the identity

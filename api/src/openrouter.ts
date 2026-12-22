@@ -153,10 +153,10 @@ export async function getModelInfo(modelId: string): Promise<ModelInfo | null> {
   // openrouter: prefix or bare slug — both query OpenRouter's /models endpoint.
   const orSlug = modelId.startsWith('openrouter:') ? modelId.slice('openrouter:'.length) : modelId;
 
-  const response = await fetch(`${OPENROUTER_API}/models`);
-  if (!response.ok) return null;
+  const response = await fetch(`${OPENROUTER_API}/models`).catch(() => null);
+  if (!response?.ok) return null;
 
-  const result = await response.json() as {
+  const result = await response.json().catch(() => null) as {
     data: {
       id: string;
       name: string;
@@ -168,10 +168,12 @@ export async function getModelInfo(modelId: string): Promise<ModelInfo | null> {
       };
     }[];
   };
-  const model = result.data.find((m) => m.id === orSlug);
-  if (!model) return null;
+  if (!Array.isArray(result?.data)) return null;
+  const model = result.data.find((m) => m?.id === orSlug);
+  if (!model || typeof model.name !== 'string' || !model.pricing || typeof model.pricing !== 'object' || Array.isArray(model.pricing)) return null;
 
   const p = model.pricing;
+  if ([p.prompt, p.completion, p.input_cache_read, p.input_cache_write].some(v => v != null && typeof v !== 'string')) return null;
   return {
     name: model.name,
     cost: {

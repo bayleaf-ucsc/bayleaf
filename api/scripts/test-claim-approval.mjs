@@ -7,6 +7,8 @@
  * revoke hint and the per-IP claim-creation limit.
  */
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { build } from 'esbuild';
 
 const bundle = await build({
@@ -39,38 +41,19 @@ assert.equal(describeOrigin(o(null, 'US', 1, 'Comcast Cable')), 'Comcast Cable i
 assert.equal(describeOrigin(o(null, null, null, null)), 'an unknown network');
 
 // ── In-memory D1 fake ───────────────────────────────────────────────
-const claims = [];
+const db = new DatabaseSync(':memory:');
+for (const file of readdirSync('migrations').filter(f => f.endsWith('.sql')).sort())
+  db.exec(readFileSync(`migrations/${file}`, 'utf8'));
+const claim = code => db.prepare('SELECT * FROM claim_codes WHERE user_code = ?').get(code);
 const TOKEN = 'sk-bayleaf-' + '0'.repeat(32);
 const DB = {
-  withSession() { return this; },
+  withSession(mode) { assert.equal(mode, 'first-primary'); return this; },
   prepare(sql) {
+    const stmt = db.prepare(sql);
     return { bind(...v) {
       return {
-        async run() {
-          if (sql.includes('INSERT OR IGNORE INTO claim_codes')) {
-            const [device_code, user_code, client, created_at, expires_at, initiator_ip, initiator_country,
-              curl_platform, initiator_asn, initiator_network] = v;
-            claims.push({ device_code, user_code, client, created_at, expires_at, initiator_ip, initiator_country,
-              curl_platform, initiator_asn, initiator_network, status: 'pending', approved_by: null });
-            return { meta: { changes: 1 } };
-          }
-          if (sql.startsWith('DELETE FROM claim_codes WHERE expires_at')) return { meta: { changes: 0 } };
-          if (sql.includes("UPDATE claim_codes SET status = 'approved'") || sql.includes("UPDATE claim_codes SET status = 'denied'")) {
-            const row = claims.find((r) => r.device_code === v[1] && r.status === 'pending');
-            if (!row) return { meta: { changes: 0 } };
-            row.status = sql.includes("'approved'") ? 'approved' : 'denied';
-            row.approved_by = v[0];
-            return { meta: { changes: 1 } };
-          }
-          return { meta: { changes: 0 } };
-        },
-        async first() {
-          if (sql.includes('FROM claim_codes WHERE user_code')) return claims.find((r) => r.user_code === v[0]) ?? null;
-          if (sql.includes('FROM claim_codes WHERE device_code')) return claims.find((r) => r.device_code === v[0]) ?? null;
-          if (sql.includes('FROM user_keys')) return { email: v[0], bayleaf_token: TOKEN, revoked: 0 };
-          if (sql.includes('FROM users')) return { last_active_at: Math.floor(Date.now() / 1000) };
-          return null;
-        },
+        async run() { return { meta: stmt.run(...v) }; },
+        async first() { return stmt.get(...v) ?? null; },
       };
     } };
   },
@@ -78,6 +61,9 @@ const DB = {
 const SECRET = 'test-oidc-secret-not-real';
 const env = { DB, OIDC_CLIENT_SECRET: SECRET };
 const EMAIL = 'student@ucsc.edu';
+db.prepare('INSERT INTO users(email, created_at, last_active_at) VALUES (?, 1, unixepoch())').run(EMAIL);
+const seed = () => db.prepare('INSERT OR REPLACE INTO user_keys(email, bayleaf_token, account_generation) VALUES (?, ?, ?)').run(EMAIL, TOKEN, crypto.randomUUID());
+seed();
 const sessionCookie = `bayleaf_session=${await sign({ email: EMAIL, name: 'Student', exp: Math.floor(Date.now() / 1000) + 3600 }, SECRET)}`;
 
 /** A request carrying Cloudflare edge facts, as the Worker would see it. */
@@ -123,7 +109,7 @@ async function submit(userCode, origin, fields) {
 
 // ── Initiate records the network ────────────────────────────────────
 const phish = await initiate(ATTACKER, 'CMPM 121 Autograder');
-const stored = claims.find((r) => r.user_code === phish.user_code);
+const stored = claim(phish.user_code);
 assert.equal(stored.initiator_asn, 14061);
 assert.equal(stored.initiator_network, 'DigitalOcean');
 assert.equal(stored.initiator_country, 'US');
@@ -131,10 +117,10 @@ assert.equal(stored.initiator_country, 'US');
 // The stored country is normalized and falls back to request.cf.country, so a
 // missing header cannot turn a cross-border approval into same-network.
 const noHeader = await initiate({ ...HOME, ip: '73.9.9.9', country: 'DE', countryHeader: false }, 'fallback');
-assert.equal(claims.find((r) => r.user_code === noHeader.user_code).initiator_country, 'DE');
+assert.equal(claim(noHeader.user_code).initiator_country, 'DE');
 assert.match(await page(noHeader.user_code, HOME), /different country than the one you are in now/);
 const tor = await initiate({ ...ATTACKER, country: 'T1' }, 'tor');
-assert.equal(claims.find((r) => r.user_code === tor.user_code).initiator_country, null);
+assert.equal(claim(tor.user_code).initiator_country, null);
 
 // ── Phishing scenario: different network needs explicit confirmation ─
 const phishPage = await page(phish.user_code, HOME);
@@ -149,7 +135,7 @@ assert.match(phishPage, /name="confirm_origin" value="yes" required/);
 const approveTok = tokenFrom(phishPage, 'approve');
 const blocked = await submit(phish.user_code, HOME, { action: 'approve', token: approveTok });
 assert.equal(blocked.status, 400);
-assert.equal(stored.status, 'pending', 'unconfirmed cross-network approval must not approve');
+assert.equal(claim(phish.user_code).status, 'pending', 'unconfirmed cross-network approval must not approve');
 // The 400 is a fresh approval form (a stale page may have had no checkbox).
 const blockedPage = await blocked.text();
 assert.match(blockedPage, /Approval needs one more step/);
@@ -157,12 +143,12 @@ assert.match(blockedPage, /name="confirm_origin" value="yes" required/);
 assert.ok(tokenFrom(blockedPage, 'approve') && tokenFrom(blockedPage, 'deny'), 'fresh form carries both actions');
 const wrongValue = await submit(phish.user_code, HOME, { action: 'approve', token: approveTok, confirm_origin: 'on' });
 assert.equal(wrongValue.status, 400);
-assert.equal(stored.status, 'pending');
+assert.equal(claim(phish.user_code).status, 'pending');
 
 // Deny never needs the confirmation.
 const denied = await submit(phish.user_code, HOME, { action: 'deny', token: tokenFrom(phishPage, 'deny') });
 assert.equal(denied.status, 200);
-assert.equal(stored.status, 'denied');
+assert.equal(claim(phish.user_code).status, 'denied');
 
 // ── Legitimate cross-device approval (Pouch QR) still works when confirmed ─
 const qr = await initiate(HOME, 'BayLeaf Pouch');
@@ -172,7 +158,7 @@ assert.match(qrPage, /confirm_origin/);
 const confirmed = await submit(qr.user_code, phone, { action: 'approve', token: tokenFrom(qrPage, 'approve'), confirm_origin: 'yes' });
 assert.equal(confirmed.status, 200);
 assert.match(await confirmed.text(), /Revoke your key now/);
-assert.equal(claims.find((r) => r.user_code === qr.user_code).status, 'approved');
+assert.equal(claim(qr.user_code).status, 'approved');
 
 // ── Same machine (IPv4 terminal, IPv6 browser): no extra step ────────
 const local = await initiate(HOME, 'OpenCode for BayLeaf');
@@ -182,7 +168,7 @@ assert.ok(!localPage.includes('class="origin origin-mismatch"'), 'same network m
 assert.match(phishPage, /class="origin origin-mismatch"/);
 const quick = await submit(local.user_code, HOME_V6, { action: 'approve', token: tokenFrom(localPage, 'approve') });
 assert.equal(quick.status, 200);
-assert.equal(claims.find((r) => r.user_code === local.user_code).status, 'approved');
+assert.equal(claim(local.user_code).status, 'approved');
 
 // ── Unknown origin (no edge facts) fails safe to "confirm" ───────────
 const anon = await initiate({}, 'my-tool');
@@ -200,4 +186,36 @@ assert.equal(seen[0], 'claim:2601:600:0:0', 'IPv6 keyed by /64');
 const overCurl = await claimRoutes.request(edgeRequest('https://api.example/curl/start/standard/unix', HOME), undefined, limitedEnv);
 assert.equal(overCurl.status, 429);
 
-console.log('claim approval phishing defences: all assertions passed');
+const jsonPoll = d => claimRoutes.request(`/poll?d=${d}`, {}, env);
+const curlPoll = d => claimRoutes.request('/curl/poll', { headers: { Cookie: `bayleaf_claim_device=${d}` } }, env);
+assert.equal((await jsonPoll(phish.device_code)).status, 410);
+assert.equal((await curlPoll(phish.device_code)).status, 404);
+assert.equal(await (await curlPoll(qr.device_code)).text(), TOKEN);
+assert.deepEqual(await (await jsonPoll(local.device_code)).json(), { status: 'approved', key: TOKEN });
+const account = () => db.prepare('SELECT * FROM user_keys WHERE email = ?').get(EMAIL);
+for (const poll of [jsonPoll, curlPoll]) {
+  for (const change of ['revoke', 'rotate', 'remove', 'legacy', 'race']) {
+    seed();
+    const { device_code: device, user_code: code } = await initiate(HOME, 'test');
+    const token = tokenFrom(await page(code, HOME), 'approve');
+    assert.equal((await submit(code, HOME, { action: 'approve', token })).status, 200);
+    assert.ok(!JSON.stringify(claim(code)).includes(TOKEN));
+    if (change === 'race') {
+      const responses = await Promise.all([poll(device), poll(device)]);
+      assert.deepEqual(responses.map(r => r.status).sort(), [200, 404]);
+      continue;
+    }
+    if (change === 'revoke') db.prepare('UPDATE user_keys SET revoked = 1 WHERE email = ?').run(EMAIL);
+    if (change === 'rotate') db.prepare('UPDATE user_keys SET bayleaf_token = ? WHERE email = ?').run(TOKEN + '1', EMAIL);
+    if (change === 'remove') db.prepare('DELETE FROM user_keys WHERE email = ?').run(EMAIL);
+    if (change === 'legacy') db.prepare('UPDATE claim_codes SET approved_token_hash = NULL WHERE user_code = ?').run(code);
+    const before = account();
+    const response = await poll(device);
+    assert.equal(response.status, 404, `${poll.name}: ${change}`);
+    assert.doesNotMatch(await response.text(), /sk-bayleaf-/);
+    assert.deepEqual(account(), before, 'poll cannot provision or change a user key');
+    assert.equal(claim(code), undefined);
+  }
+}
+db.close();
+console.log('claim approval phishing defences and one-shot token binding: all assertions passed');
