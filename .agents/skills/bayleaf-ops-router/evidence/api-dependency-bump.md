@@ -3,6 +3,8 @@
 Dated record of past runs of [`api-dependency-bump.md`](../playbooks/api-dependency-bump.md), newest first unless noted.
 Consult for diagnosis; current procedure lives in the linked file.
 
+- 2026-12-21: The Probe's scoped Miniflare override left Puppeteer's hoisted `ws` at 8.21.0. Sharing 8.23.4 across both parents cleared that copy. All ten tracked npm lockfiles passed `npm audit` locally. Wrangler dry runs before and after the changes produced byte-identical deployable files for API, Probe, Inboxes and Rooms.
+
 - 2026-11-20: The SDK allows either major of `@hono/node-server`; GitHub's suggested patch on the old major did not address all advisories, and npm caught additional affected 2.x versions. The CLI/MCP checks passed with 2.1.6. For a repo-wide sweep, finish parent installs before running nested qualification suites that import from the parent's `node_modules`. Deployed API `438b3c1a-0262-437b-aa29-592743b25b65`; public JSON, Campus Pass identity and catalog, and owner-only grant denial passed. On campus, a request without a bearer is not necessarily anonymous.
 
 - 2026-11-04 (Nanobot retirement): The Nanobot asset/build instructions in the
