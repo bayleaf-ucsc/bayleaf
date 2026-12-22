@@ -2,7 +2,7 @@
 
 Live at **https://pouch.bayleaf.dev/**, also **/pouch.html**. Releases are tags
 (`pouch-v<N>`) recorded with Sigstore, and a deploy is tied to one: [RELEASES.md](RELEASES.md)
-has the ritual and what the record proves. The live site serves release `pouch-v3`
+has the ritual and what the record proves. The live site serves release `pouch-v4`
 ("Current artifact" below); artifacts before `pouch-v1` were unreleased previews built from
 `main`. A checksum served by the same operator identifies bytes but is not independent
 evidence of their provenance: the release record is, for a copy someone checks.
@@ -257,6 +257,30 @@ cache headers. README "Install and the offline copy" has the policy.
 
 ## Current artifact
 
+### 2026-12-22 Pacific: release `pouch-v4`
+
+- [GitHub release](https://github.com/bayleaf-ucsc/bayleaf/releases/tag/pouch-v4),
+  commit `d3fbd97b2ebc70f2b14e73c11512be259de18c0f`, build label
+  `d3fbd97b2ebc 2026-12-22` (UTC).
+  [Workflow 51171966579, attempt 6](https://github.com/bayleaf-ucsc/bayleaf/actions/runs/51171966579/attempts/6),
+  [attestation](https://github.com/bayleaf-ucsc/bayleaf/attestations/85470594),
+  Rekor index `4552685055`. The initial Linux build rejected a zlib hash mismatch;
+  the next passed with the original pin. GitHub could not allocate a macOS runner for
+  attempts 1–5. On attempt 6 both operating systems produced identical builds.
+- Tinfoil 2.1.0 verifies V3 documents in the browser. Router discovery, fallback
+  attestation and encrypted inference all use the BayLeaf Sealed proxy. Existing
+  offline copies need an explicit update.
+- HTML SHA-256: `b8a82638f34bb567018cdc513a389c2c37e4b02ad803c808d3d2f6544fe916e6`.
+  `SHA256SUMS` SHA-256: `a81b226aac9b0d644d442639ea492d76dd9e819bf8c1379c6b31b778e646d750`.
+- Cloudflare version `756f6318-cb38-4de1-834b-dadef76a24c0`. A clean tag
+  build matched the attestation. Both HTML URLs, the manifest, seven shell files
+  and 35 runtime parts verified. `node release.mjs live --tag pouch-v4` passed.
+  Fresh Chromium loaded the exact HTML at both URLs, showed `/work` and verified
+  V3 policy for normal discovery and forced fallback, with two scripts and no
+  page errors. Post-deploy checks used no inference.
+
+## Earlier artifacts
+
 ### 2026-12-21 Pacific: release `pouch-v3` (#224, #225, #227)
 
 - [GitHub release](https://github.com/bayleaf-ucsc/bayleaf/releases/tag/pouch-v3),
@@ -271,8 +295,6 @@ cache headers. README "Install and the offline copy" has the policy.
   URLs, the manifest, seven shell files and 35 runtime parts verified.
   `node release.mjs live --tag pouch-v3` passed. Fresh Chromium showed `/work`
   and the build ID without page errors.
-
-## Earlier artifacts
 
 ### 2026-12-21 Pacific: release `pouch-v2` (#226)
 
