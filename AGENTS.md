@@ -332,17 +332,19 @@ transcript of the development session.
 
 ## Review Bots
 
-CodeRabbit reviews every PR, including incremental pushes (tuning: issue #136,
-`.coderabbit.yaml`). Greptile is no longer used (too expensive); don't wait for it.
+Detail runs scheduled scans. Triage reports against the current code with
+`detail bugs list --sort priority` and `detail bugs show <id>`. Check consent,
+privacy and data loss independently of the scanner's priority and security labels.
+Leave findings open until the fix is verified and closure is authorized.
+CodeRabbit is available by mention when a PR would benefit from another review
+(`.coderabbit.yaml`). Neither service is a merge gate. Greptile is retired.
 
 - Fix plausible findings; don't change code just to please a bot. The PR's author
   decides when to stop fix rounds, and cosmetic suggestions alone never justify one.
   Docs that misstate permissions, consent, behavior, or evidence are not cosmetic.
-- CodeRabbit's review gates merging; a later re-review after fix pushes does not.
-  No review licenses ignoring a known substantive finding.
-- Before merging, read CodeRabbit's summary, threads, and outside-diff findings,
-  not just those since the last push.
-- After merging, check for late findings. Fix, dismiss with a reason, or propose a
+- Address known substantive findings before merging. If a review was requested,
+  read available summaries, threads and outside-diff findings across all pushes.
+- After merging a reviewed PR, check for late findings. Fix, dismiss with a reason, or propose a
   follow-up (ask before opening it). If review is still running, say so in the handoff.
 
 ## Commit Style

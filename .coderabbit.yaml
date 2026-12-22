@@ -3,8 +3,8 @@
 reviews:
   profile: chill
   auto_review:
-    enabled: true
-    auto_incremental_review: true
+    enabled: false
+    auto_incremental_review: false
   # No path exclusions: tests and consent/privacy documentation have caught real bugs.
   high_level_summary: false
   changed_files_summary: false
