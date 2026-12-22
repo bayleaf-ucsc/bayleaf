@@ -45,6 +45,10 @@ change that alters request handling in a way that could touch the ZOA posture
    installed copy with `npm ls <pkg>` and run `npm audit`; regenerate the
    lockfile and inspect it for unrelated changes. A nested override scoped to
    Wrangler does not necessarily cover a directly installed Miniflare.
+   A scoped override can install a patched nested copy while leaving a
+   vulnerable hoisted copy for another parent. Check both parents with
+   `npm ls <pkg> --all` after a clean install. Use a shared override only
+   when the parents can use the same patched major.
    Check the patched resolution against `npm audit` again: the registry can
    report advisories or affected ranges that GitHub has not yet indexed.
    In `inbox/`, keep the undici override nested under `miniflare`: a global one
