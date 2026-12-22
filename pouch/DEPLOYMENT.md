@@ -2,8 +2,8 @@
 
 Live at **https://pouch.bayleaf.dev/**, also **/pouch.html**. Releases are tags
 (`pouch-v<N>`) recorded with Sigstore, and a deploy is tied to one: [RELEASES.md](RELEASES.md)
-has the ritual and what the record proves. The live site serves release `pouch-v2`
-("Current artifact" below); artifacts before it were unreleased previews built from
+has the ritual and what the record proves. The live site serves release `pouch-v3`
+("Current artifact" below); artifacts before `pouch-v1` were unreleased previews built from
 `main`. A checksum served by the same operator identifies bytes but is not independent
 evidence of their provenance: the release record is, for a copy someone checks.
 
@@ -257,6 +257,23 @@ cache headers. README "Install and the offline copy" has the policy.
 
 ## Current artifact
 
+### 2026-12-21 Pacific: release `pouch-v3` (#224, #225, #227)
+
+- [GitHub release](https://github.com/bayleaf-ucsc/bayleaf/releases/tag/pouch-v3),
+  commit `d0fd07b0e57175296ee38d78ad225bfb7ed9557d`, build label
+  `d0fd07b0e571 2026-12-22` (UTC). Workflow `50952734451`, Rekor index `4536795461`.
+- Updates dependency locks, removes unused snapshot helpers and restores the
+  scripted Transformers.js walkthrough. The walkthrough fixture stays out of the release build.
+- HTML SHA-256: `01382d0e8530d77bd64bf39d2f9fe1dc1fdab0b4c7aff9529137498f9420ef7a`.
+  `SHA256SUMS` SHA-256: `a8d680fd35c821884ad236c16b738505d0aa67d5ed9d8a996c1c92fb1b201aa0`.
+- Cloudflare version `22da23f3-c08f-499c-8794-8a204f0d95be`. The clean build
+  matched the attestation. After three propagation retries on `/`, both HTML
+  URLs, the manifest, seven shell files and 35 runtime parts verified.
+  `node release.mjs live --tag pouch-v3` passed. Fresh Chromium showed `/work`
+  and the build ID without page errors.
+
+## Earlier artifacts
+
 ### 2026-12-21 Pacific: release `pouch-v2` (#226)
 
 - [GitHub release](https://github.com/bayleaf-ucsc/bayleaf/releases/tag/pouch-v2),
@@ -271,8 +288,6 @@ cache headers. README "Install and the offline copy" has the policy.
   matched the attestation. `deploy.mjs` verified both HTML URLs, the manifest,
   seven shell files and 35 runtime parts. `node release.mjs live --tag pouch-v2`
   passed. Fresh Chromium showed `/work` and the build ID without page errors.
-
-## Earlier artifacts
 
 ### 2026-12-17: release `pouch-v1`, the first recorded release (#138)
 
