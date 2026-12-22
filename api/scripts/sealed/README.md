@@ -85,7 +85,7 @@ python3 -B api/scripts/test-sealed-opencode-check.py
 The first exercises real client verification failures and EHBP sealing with
 a synthetic verified key. The second mocks OpenCode. Neither spends allowance.
 For live checks see [TESTING.md](../../TESTING.md). The optional OpenCode
-check targets the `opencode-tinfoil@0.5.0` candidate. Before publication,
+check defaults to `opencode-tinfoil@0.5.0`. To test an unpublished build,
 set `SEALED_PLUGIN` to the trusted local plugin entry's file URL for that
 check. It requires a successful inference control before a nonce mismatch
 can count as a verifier refusal.

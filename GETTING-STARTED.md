@@ -254,7 +254,7 @@ Your API account has one inference allowance, shared by standard and Sealed mode
 
 With Sealed, your client checks the server's identity and encrypts your prompt before it reaches BayLeaf. BayLeaf still sees metadata such as timing and message sizes. For background, see my [post on “military-grade encryption” for LLM inference](https://blog.bayleaf.dev/p/military-grade-encryption) and the [security assessment](politics/SECURITY.md).
 
-**Desktop users:** check the [OpenChamber setup guide](OPENCHAMBER.md) for the current plugin version. BayLeaf's API supports Tinfoil V3 verification. You'll need to update your pinned plugin when the new version is released, before January 16, 2027. If verification fails, stop and check your setup. Switching to standard BayLeaf would let the relay read the conversation. Without the extension, point your agent to [the API guide](https://api.bayleaf.dev/llms.txt) for Sealed setup.
+**Desktop users:** check the [OpenChamber setup guide](OPENCHAMBER.md) for the current plugin version. BayLeaf's API supports Tinfoil V3 verification. Pin `opencode-tinfoil@0.5.0` before January 16, 2027. If verification fails, stop and check your setup. Switching to standard BayLeaf would let the relay read the conversation. Without the extension, point your agent to [the API guide](https://api.bayleaf.dev/llms.txt) for Sealed setup.
 
 ### Alternate Harnesses and, uh, Surfaces, or Cockpits
 

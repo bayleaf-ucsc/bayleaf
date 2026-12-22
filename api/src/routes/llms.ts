@@ -410,17 +410,18 @@ ${SEALED_PLUGIN_RELEASED ? `0. **Check which OpenCode runs** (see [Which OpenCod
    This needs npm (part of Node.js); without it, check the provenance panel on
    https://www.npmjs.com/package/opencode-tinfoil instead, or ask the person to install
    Node.js first.
-2. **Pin it**, once: ${bt}opencode plugin add ${SEALED_PLUGIN}${bt}. That writes the exact
-   version into the person's global ${bt}opencode.json${bt}. Keep exactly one
-   ${bt}opencode-tinfoil${bt} entry: remove any other version with
-   ${bt}opencode plugin remove opencode-tinfoil@<version>${bt}. No ${bt}opencode${bt} command?
+2. **Pin it before January 16, 2027.** If upgrading, remove the old pin first with
+   ${bt}opencode plugin remove opencode-tinfoil@<version>${bt}, using the installed version.
+   Run ${bt}opencode plugin add ${SEALED_PLUGIN}${bt}. Keep exactly one
+   ${bt}opencode-tinfoil${bt} entry in the person's global ${bt}opencode.json${bt}.
+   No ${bt}opencode${bt} command?
    Look for ${bt}~/.opencode/bin/opencode${bt} first (an agent's shell may not load the
    person's PATH), else install it: ${bt}curl -fsSL https://opencode.ai/v2/install | bash${bt}.
 3. **With the BayLeaf OpenChamber extension**, that is all: the BayLeaf Sealed models
    appear under ${bt}bayleaf-sealed-remote${bt}, usually within a minute (otherwise
    Settings, General, Restart server). The extension's
-   ${bt}bayleaf_doctor${bt} tool reports the pinned version, and its
-   ${bt}{"sealed": true}${bt} test sends one fixed sentence through Sealed.
+   ${bt}bayleaf_doctor${bt} tool reports the pinned version. Ask before running its
+   ${bt}{"sealed": true}${bt} test: it sends one sentence and spends inference allowance.
 4. **Without the extension** (OpenCode in a terminal), add this provider to
    ${bt}opencode.json${bt} as well, with the person's BayLeaf API key available as
    ${bt}BAYLEAF_API_KEY${bt} (Campus Pass also works on campus):
@@ -435,7 +436,7 @@ ${fence}json
         "baseURL": "https://api.bayleaf.dev/sealed/v1/",
         "apiKey": "{env:BAYLEAF_API_KEY}",
         "tinfoil": {
-          "attestationBundleURL": "https://api.bayleaf.dev/sealed",
+          "proxyURL": "https://api.bayleaf.dev/sealed",
           "transport": "ehbp"
         }
       },
@@ -445,6 +446,9 @@ ${fence}json
 }
 ${fence}
 
+The plugin uses the same ${bt}proxyURL${bt} for EHBP and both V3 attestation relays.
+Existing ${bt}attestationBundleURL${bt} settings naming that same mount still work.
+Never change the mount to include ${bt}/v1/${bt}; only ${bt}baseURL${bt} includes it.
 The pinned plugin points these models at its own encryption code. Keep it pinned: in a
 hand-written setup, if the plugin is missing or fails to load, OpenCode loads
 ${bt}opencode-tinfoil/provider${bt} from npm's ${bt}latest${bt} instead (still verifying and

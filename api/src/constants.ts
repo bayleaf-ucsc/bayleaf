@@ -62,10 +62,8 @@ export const OPENCHAMBER_VIDEO = 'openchamber/connect-bayleaf-f52c8908a416';
 export const SEALED_PLUGIN = 'opencode-tinfoil@0.5.0';
 // Enable the install recipe only after publication, provenance checks and
 // deployment of both V3 relays. Bump the Sealed skill version at that point.
-export const SEALED_PLUGIN_RELEASED = false;
-export const SEALED_PLUGIN_NOTICE = `${SEALED_PLUGIN} is the V3 release candidate. Do not install it yet.
-Wait for a published, verified release and updated BayLeaf setup instructions.
-Older pins depend on legacy attestation scheduled to retire January 16, 2027.
+export const SEALED_PLUGIN_RELEASED = true;
+export const SEALED_PLUGIN_NOTICE = `Sealed plugin setup is paused. Wait for verified BayLeaf setup instructions.
 Never switch to plaintext to work around an attestation failure.`;
 export const SEALED_PYTHON_PACKAGE = 'tinfoil[openai]==0.16.1';
 export function sealedPythonExample(model: string): string {

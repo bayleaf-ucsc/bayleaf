@@ -277,8 +277,8 @@ BayLeaf sees caller identity, timing, byte sizes, request counts, and non-stream
 verified fresh evidence and completed a keyed, encrypted stream in production
 ([qualification](evidence/2026-12-22-sealed-v3.md)). Health checks V3 router
 reachability only. Migrate remaining clients before January 16, 2027.
-Desktop users should wait for the [verified plugin release](../OPENCHAMBER.md)
-before changing their pin.
+Desktop users should [pin `opencode-tinfoil@0.5.0`](../OPENCHAMBER.md)
+for V3. Older pins still use legacy attestation.
 
 Follow [Tinfoil's proxy guide](https://docs.tinfoil.sh/guides/proxy-server.md)
 with one HTTPS mount, `https://api.bayleaf.dev/sealed`, for all three settings.

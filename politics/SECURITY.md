@@ -157,8 +157,7 @@ BayLeaf applies ZDR everywhere and pursues ZOA where practical.
     replaces it, so a leftover login loads nothing, and the login can no
     longer be set up. No BayLeaf remote config names Sealed's encryption code.
   - **Supported: a pinned `opencode-tinfoil`.** The user pins the encryption
-    plugin in their own OpenCode config (deployed legacy setup: `0.4.2`;
-    pending V3 pin: `0.5.0`), either for the OpenChamber extension or with a
+    plugin in their own OpenCode config (`opencode-tinfoil@0.5.0` for V3), either for the OpenChamber extension or with a
     hand-written provider (`llms.txt` and the `bayleaf-sealed` skill give the
     recipe, from a public, content-free model catalog at `/sealed/catalog`).
     The extension never ships or chooses that code: it registers Sealed models

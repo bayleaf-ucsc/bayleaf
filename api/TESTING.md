@@ -96,8 +96,8 @@ qualification gates. The harness does not prove those gates.
 **V3:** both [attestation relays](README.md#sealed-v3-migration) are live
 ([production checks](evidence/2026-12-22-sealed-v3.md)). The legacy bundle service
 cannot qualify them. Get approval before any live inference, even through a
-local Worker. For OpenCode, use an isolated build or wait for the candidate
-plugin to be published and verified.
+local Worker. For OpenCode, use the verified `opencode-tinfoil@0.5.0` release or an
+isolated test build.
 
 Use the operator's own `sk-bayleaf-` key. The relay checks are
 identity-independent, and a run consumes the keyed Sealed
@@ -125,9 +125,9 @@ SEALED_CA="$TMPDIR/sealed-tls/dev-cert.pem" SEALED_BASE=https://api.bayleaf.dev/
 For an unpublished build set `SEALED_PLUGIN` to the isolated local plugin URL
 and supply `SEALED_AUTH` off campus. Require a genuine V3 positive control followed
 by a verifier rejection through the same isolated standalone configuration.
-The checker in `scripts/sealed_opencode_check.py` targets the candidate.
-Only switch the public `SEALED_PLUGIN` in `src/constants.ts` after publication
-and qualification. The positive
+The checker in `scripts/sealed_opencode_check.py` defaults to the published pin.
+For future upgrades, change the public `SEALED_PLUGIN` in `src/constants.ts`
+only after publication and qualification. The positive
 control requires `SEALED_AUTH` or eligible Campus Pass and consumes allowance.
 Only recognizable verifier refusal after successful genuine inference is PASS.
 Startup/plugin/auth/network failures and unknown diagnostics are INCONCLUSIVE,

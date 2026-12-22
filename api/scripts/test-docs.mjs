@@ -151,7 +151,7 @@ try {
       { name: 'bayleaf-platform', version: '9-inboxes-rooms', files: ['bayleaf-platform.md'] },
       { name: 'bayleaf-inboxes', version: '5', files: ['bayleaf-inboxes.md'] },
       { name: 'bayleaf-rooms', version: '2', files: ['bayleaf-rooms.md'] },
-      { name: 'bayleaf-sealed', version: '4', files: ['bayleaf-sealed.md'] },
+      { name: 'bayleaf-sealed', version: '5', files: ['bayleaf-sealed.md'] },
     ]);
     const roomSkill = await (await get(catalogBase + 'bayleaf-rooms/bayleaf-rooms.md')).text();
     assert.match(roomSkill, /^---\nname: bayleaf-rooms\ndescription: .+\n---\n/);
@@ -273,14 +273,16 @@ try {
    {
      const sealedSkill = await (await get(catalogBase + 'bayleaf-sealed/bayleaf-sealed.md')).text();
      assert.match(sealedSkill, /^---\nname: bayleaf-sealed\ndescription: .+\n---\n/);
-     assert.doesNotMatch(sealedSkill, /(?:npm install|plugin add) opencode-tinfoil@/);
-     for (const phrase of ['opencode-tinfoil@0.5.0', 'Do not install it yet', 'configRepo', 'opencode auth logout https://api.bayleaf.dev/sealed']) {
+     assert.doesNotMatch(sealedSkill, /setup is paused|Do not install it yet|release candidate|opencode-tinfoil@0\.4\./);
+     for (const phrase of ['npm install opencode-tinfoil@0.5.0', 'npm audit signatures', 'opencode plugin add opencode-tinfoil@0.5.0', 'configRepo', 'opencode auth logout https://api.bayleaf.dev/sealed']) {
        assert.ok(sealedSkill.includes(phrase), `Sealed skill must carry the pinned recipe: ${phrase}`);
      }
    }
   const llms = await (await get('/llms.txt')).text();
-  assert.doesNotMatch(llms, /(?:npm install|plugin add) opencode-tinfoil@|TinfoilAI|attestation_bundle_url/);
-  for (const phrase of ['tinfoil[openai]==0.16.1', 'EHBP(proxy_url=proxy)', 'AttestationRelay(proxy)', 'RouterAttestationRelay(proxy)', 'Do not install it yet']) {
+  assert.doesNotMatch(llms, /setup is paused|Do not install it yet|release candidate|opencode-tinfoil@0\.4\.|TinfoilAI|attestation_bundle_url/);
+  for (const phrase of ['tinfoil[openai]==0.16.1', 'EHBP(proxy_url=proxy)', 'AttestationRelay(proxy)', 'RouterAttestationRelay(proxy)',
+    'opencode plugin add opencode-tinfoil@0.5.0', 'npm audit signatures', '"proxyURL": "https://api.bayleaf.dev/sealed"',
+    '"baseURL": "https://api.bayleaf.dev/sealed/v1/"', '"transport": "ehbp"']) {
     assert.ok(llms.includes(phrase), phrase);
   }
   const router = spec.paths['/sealed/router-attestation'].get;

@@ -161,17 +161,17 @@ The extension effectively does the same thing. Both give you the same `bayleaf-r
 
 The extension also gives you **BayLeaf Sealed**, the encrypted option, with the same sign-in, once you add its encryption plugin to your own OpenCode settings. Sealed needs OpenCode 2.4.5 or later; if the OpenChamber you have bundles an older one, the doctor says so and Sealed stays off until OpenChamber updates.
 
-**Desktop update pending:** BayLeaf's API now supports [Tinfoil V3](api/README.md#sealed-v3-migration). The published `0.4.2` plugin uses the older verification service and will need replacing before January 16, 2027. `0.5.0` is a release candidate. Wait for the verified release and updated instructions here before changing your pin for V3. If verification fails, keep the conversation on Sealed and check the doctor. Standard BayLeaf has different privacy terms.
+**Upgrade before January 16, 2027.** BayLeaf's API supports [Tinfoil V3](api/README.md#sealed-v3-migration). Pin `opencode-tinfoil@0.5.0` to use it. Older pins depend on the retiring attestation service. If verification fails, stop and check the doctor. Switching to standard BayLeaf would expose the conversation to the relay.
 
-For the current legacy service, run this once in a terminal:
+Verify the [published plugin](https://www.npmjs.com/package/opencode-tinfoil/v/0.5.0) first. In a new empty directory run `npm install opencode-tinfoil@0.5.0` and `npm audit signatures`. Require verified attestations from `github.com/rndmcnlly/opencode-tinfoil` and its `publish.yml` workflow. Without npm, check the package's provenance panel. Stop if verification fails.
+
+If upgrading, remove your old pin first, for example `opencode plugin remove opencode-tinfoil@0.4.2` (substitute your installed version). Then run:
 
 ```sh
-opencode plugin add opencode-tinfoil@0.4.2
+opencode plugin add opencode-tinfoil@0.5.0
 ```
 
-If your terminal has no `opencode` command, install it first with `curl -fsSL https://opencode.ai/v2/install | bash` and open a new terminal window. OpenChamber usually notices the plugin within a minute; if the Sealed models don't appear, use **Settings → General → Restart server**. To remove Sealed later, run `opencode plugin remove opencode-tinfoil@0.4.2`.
-
-**If you set Sealed up with `opencode-tinfoil@0.4.1`**, the version this guide named before 0.4.2: it doesn't work on OpenChamber's built-in OpenCode ([#193](https://github.com/bayleaf-ucsc/bayleaf/issues/193)): the Sealed models appear, but every message fails with *Invalid bayleaf-sealed-remote/chat-completions stream event*. Nothing is sent unencrypted. Replace the pin with `opencode plugin remove opencode-tinfoil@0.4.1`, then the `opencode plugin add` command above, and restart the server. The doctor tells you if this applies.
+Keep exactly one plugin entry. If your terminal has no `opencode` command, install it first with `curl -fsSL https://opencode.ai/v2/install | bash` and open a new terminal window. OpenChamber usually notices the plugin within a minute; if the Sealed models don't appear, use **Settings → General → Restart server**. To remove Sealed later, run `opencode plugin remove opencode-tinfoil@0.5.0`.
 
 That setting matters because there can be two OpenCodes on your computer. OpenChamber runs its own built-in copy by default, while the `opencode` command in a terminal is a separate program that may be a different version (`opencode --version` only tells you about the terminal one). Both use the same settings file and sign-ins, so the `opencode plugin add` command above reaches OpenChamber either way.
 

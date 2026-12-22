@@ -58,7 +58,7 @@ docsRoutes.get('/opencode/skills/index.json', (c) => c.json({
     ...(c.env.INBOXES_ENABLED === 'true' ? [{ name: 'bayleaf-inboxes',
       version: c.env.INBOXES_PILOT_OWNER ? '2-pilot' : '5', files: ['bayleaf-inboxes.md'] }] : []),
     ...(c.env.ROOMS_ENABLED === 'true' ? [{ name: 'bayleaf-rooms', version: '2', files: ['bayleaf-rooms.md'] }] : []),
-    ...(c.env.SEALED_ENABLED === 'true' ? [{ name: 'bayleaf-sealed', version: '4', files: ['bayleaf-sealed.md'] }] : []),
+    ...(c.env.SEALED_ENABLED === 'true' ? [{ name: 'bayleaf-sealed', version: '5', files: ['bayleaf-sealed.md'] }] : []),
   ],
 }));
 
@@ -110,7 +110,7 @@ description: Set up, check or repair BayLeaf Sealed, encrypted LLM inference tha
 
 Sealed's promise is only as strong as the code that encrypts on this computer, so it runs
 only on an encryption plugin the person pins themselves. Follow "BayLeaf Sealed in
-OpenCode" in https://api.bayleaf.dev/llms.txt for release status.
+OpenCode" in https://api.bayleaf.dev/llms.txt for the full recipe.
 
 ${SEALED_PLUGIN_RELEASED ? `0. Find out which OpenCode serves this chat: OpenChamber's built-in copy (its own
    version, not the one opencode --version reports) or the opencode command's shared
@@ -119,11 +119,14 @@ ${SEALED_PLUGIN_RELEASED ? `0. Find out which OpenCode serves this chat: OpenCha
 1. Verify the release: in a new empty directory, npm install ${SEALED_PLUGIN}, then
    npm audit signatures must report verified attestations (no npm: check the provenance
    panel on npmjs.com/package/opencode-tinfoil, or ask the person to install Node.js).
-2. Pin it: opencode plugin add ${SEALED_PLUGIN}. Keep exactly one opencode-tinfoil entry
-   in opencode.json; remove others with opencode plugin remove opencode-tinfoil@<version>.
+2. Replace older pins before January 16, 2027. Remove only the installed old version
+   with opencode plugin remove opencode-tinfoil@<version>, then run
+   opencode plugin add ${SEALED_PLUGIN}. Keep exactly one entry in opencode.json.
+   The V3 plugin uses explicit EHBP and both attestation relays at
+   https://api.bayleaf.dev/sealed. Never switch to plaintext after a failure.
    No opencode command? Try ~/.opencode/bin/opencode before concluding it is missing.
 3. With the BayLeaf OpenChamber extension, restart OpenChamber and run its bayleaf_doctor
-   tool, then {"sealed": true} to test. Otherwise add the bayleaf-sealed provider llms.txt
+   tool. Ask before testing with {"sealed": true}: it spends inference allowance. Otherwise add the bayleaf-sealed provider llms.txt
    shows, with models from https://api.bayleaf.dev/sealed/catalog.` : SEALED_PLUGIN_NOTICE}
 
 If the Sealed test fails, report its message to the person and stop: do not
