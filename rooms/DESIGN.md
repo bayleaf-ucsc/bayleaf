@@ -52,6 +52,11 @@ As in `rooms-v2.md`, plus:
 - The provider stores `{room, key, base}` together under one page-stable
   `storageKey`, so a page reloaded without a fragment finds its link, and a
   stored key is always read back with the room and base it was issued for.
+- The Yjs provider keeps each batch buffered until it enters the outbox with
+  a stable idempotency key. If `crypto.randomUUID()` is unavailable or throws,
+  use 16 bytes from `crypto.getRandomValues()`. If neither works or the key
+  would overwrite a pending batch, report `diverged` (`idem_unavailable`)
+  and stop appending. A missing update would stall later edits on every peer.
 
 ## Presence relay (issue #165; DECISIONS.md item 15)
 
