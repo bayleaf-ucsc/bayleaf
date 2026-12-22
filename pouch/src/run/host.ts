@@ -1,8 +1,8 @@
 // Ported from experiments/quickjs. Host side: snapshot files out of a vfs, run them in a disposable worker,
 // and apply the proposed changes back with conflict detection. Nothing the
 // guest does reaches the filesystem except through applyChanges().
-import { DEFAULT_LIMITS, CODES, normalize, sha256 } from './core.ts';
-import type { AppliedChange, Change, ChangeConflict, RunLimits, RunRequest, RunResult, RunStatus, SnapshotFile } from './core.ts';
+import { DEFAULT_LIMITS, CODES, sha256 } from './core.ts';
+import type { AppliedChange, Change, ChangeConflict, RunRequest, RunResult, RunStatus } from './core.ts';
 import type { RunLoaded, RunMessage, RunWorkerMessage } from './protocol.ts';
 
 // The slice of Pouch's vfs API a snapshot and its write-back use.
@@ -18,19 +18,6 @@ export interface RunWorker {
 export interface RunOptions {
   signal?: AbortSignal; graceMs?: number; loadMs?: number; applyMs?: number; ns?: MessagePort;
   onPhase?: (...a: ['loaded', RunLoaded] | ['ran', { type: 'ran' }]) => void; onStop?: (status: RunStatus) => void;
-}
-
-// Read a bounded snapshot from a vfs-shaped object (readFileBuffer). paths are
-// chosen by the caller (e.g. the agent's `run` tool arguments), not discovered.
-export async function snapshot(fs: Pick<RunFs, 'readFileBuffer'>, paths: string[], limits: RunLimits = DEFAULT_LIMITS) {
-  if (paths.length > limits.maxFiles) throw new Error(`more than ${limits.maxFiles} files`);
-  const files: SnapshotFile[] = [];
-  for (const p of paths) {
-    const bytes = new Uint8Array(await fs.readFileBuffer(p));
-    if (bytes.byteLength > limits.maxFileBytes) throw new Error(`${p} exceeds maxFileBytes`);
-    files.push({ path: normalize(p), bytes, hash: await sha256(bytes) });
-  }
-  return files;
 }
 
 const exitCodes: Partial<Record<RunStatus, number>> = CODES;
@@ -120,18 +107,4 @@ export async function applyChanges(fs: RunFs, changes: Change[], { atomic = fals
     applied.push({ path: c.path, op: c.op });
   }
   return { applied, conflicts };
-}
-
-// An in-memory stand-in with the slice of Pouch's vfs API used above.
-export class MemFS implements RunFs {
-  declare files: Map<string, Uint8Array>;
-  constructor(entries: Record<string, string | Uint8Array> = {}) {
-    this.files = new Map();
-    for (const [p, v] of Object.entries(entries)) this.files.set(normalize(p), typeof v === 'string' ? new TextEncoder().encode(v) : v);
-  }
-  async exists(p: string) { return this.files.has(normalize(p)); }
-  async readFileBuffer(p: string) { const b = this.files.get(normalize(p)); if (!b) throw new Error(`ENOENT: ${p}`); return b.slice(); }
-  async readFile(p: string) { return new TextDecoder().decode(await this.readFileBuffer(p)); }
-  async writeFile(p: string, content: string | Uint8Array) { this.files.set(normalize(p), typeof content === 'string' ? new TextEncoder().encode(content) : new Uint8Array(content)); }
-  async rm(p: string) { if (!this.files.delete(normalize(p))) throw new Error(`ENOENT: ${p}`); }
 }
