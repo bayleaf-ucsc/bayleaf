@@ -219,7 +219,7 @@ export function createQueuesRegion(app: App): QueuesRegion {
   // Send the current session's follow-up once the model's turn is over.
   function pump() {
     const key = curKey(), q = followUps.get(key);
-    if (!q || q.paused || busy() || submitting.has(key) || deleting.has(key) || holdingFollowUp || !(app.providers.offSealed(q.turnModel) ? app.state.agent : app.state.agent && app.connection.verified && !app.connection.offline)) return;
+    if (!q || q.paused || busy() || stopping.has(key) || submitting.has(key) || deleting.has(key) || holdingFollowUp || !(app.providers.offSealed(q.turnModel) ? app.state.agent : app.state.agent && app.connection.verified && !app.connection.offline)) return;
     followUps.delete(key);
     announce('Follow-up sent: it starts the next turn.', false);
     dispatch(key, () => q);
@@ -234,7 +234,14 @@ export function createQueuesRegion(app: App): QueuesRegion {
     // A first message's session is made inside send(): from then on this send
     // belongs to it, so "new" is free for the next New (New, then Enter).
     const adopted = (id: SessionId) => { submitting.delete(k); k = String(id); submitting.add(k); };
-    try { q = await prepare(); if (q) await app.send.send(q.text, q.attached, q.turnModel, runEnded, adopted); }
+    try {
+      q = await prepare();
+      if (q && !q.turnModel) {
+        followUps.set(key, { ...q, paused: true });
+        return app.state.status('No saved model. Cancel the paused message to edit it and choose a model.', 'bad');
+      }
+      if (q) await app.send.send(q.text, q.attached, q.turnModel, runEnded, adopted);
+    }
     catch (e) {
       // The watched view can say idle a moment before pi-durable's run ends:
       // then the follow-up waits and goes on the next try.
@@ -315,7 +322,10 @@ export function createQueuesRegion(app: App): QueuesRegion {
       if (!list.length) steers.delete(key);
       app.state.composer?.renderTray(); updateSend();
       if (/^Steering/.test($('status').textContent)) app.state.status(''); // critique 8: it was read
-      if (!p && !s.withdrawing) return unplaced(key, s);
+      if (!p && !s.withdrawing) {
+        if (s.child) { putBack(s.text); return app.state.status(`${s.name} ended before it read your message; it is back in the box.`, 'bad'); }
+        return app.harness.unplacedMain(sid, s.text);
+      }
       if (!p) return;
       const who = s.child ? s.name : 'Pouch';
       if (!p.late) { app.transcript.scheduleRender(); return announce(`Steering delivered to ${who}.`, false); }
@@ -323,15 +333,6 @@ export function createQueuesRegion(app: App): QueuesRegion {
       const agent = app.state.agent;
       if (!s.child && agent) app.subagents.drive(sid, () => agent.waitFor(sid, s.id));
     }, () => {});
-  }
-  // A steer that raced the run's end and was never placed (nor withdrawn):
-  // it becomes the follow-up and goes as the next turn, never lost.
-  function unplaced(key: string, s: SteerItem) {
-    if (s.child) { putBack(s.text); return app.state.status(`${s.name} ended before it read your message; it is back in the box.`, 'bad'); }
-    const q = followUps.get(key);
-    followUps.set(key, { attached: noFiles(), turnModel: $<HTMLSelectElement>('model').value, at: Date.now(), ...q, text: [q?.text, s.text].filter(Boolean).join('\n\n'), paused: false });
-    announce('Pouch had just finished, so your message is a follow-up and goes as the next turn.');
-    app.state.composer?.renderTray(); updateSend(); queueMicrotask(pump);
   }
   // Steering messages travelling from the tray into the transcript.
   const arrivals = new Map<SubmissionId, Arrival>();

@@ -127,8 +127,8 @@ export function localApi(worker: LocalWorker, { onHint }: { onHint?: (kind: Loca
           // A plain request (a title) may ask for fewer new tokens; the tool recipe keeps MAX_NEW.
           maxNew: withTools ? MAX_NEW : Math.min(MAX_NEW, options.maxTokens ?? MAX_NEW) }, { onDelta, signal: options.signal });
       } catch (e) { return fail(options.signal?.aborted ? 'aborted' : 'error', String(typeof e === 'object' && e && 'message' in e ? e.message ?? e : e)); }
-      if (r.trimmed) onHint?.('context');
-      if (r.over) { onHint?.('context'); return fail('error', `This message alone is longer than the Transformers.js model's ${BUDGET}-token context (${r.input_tokens} tokens). Shorten it, or switch to BayLeaf Sealed.`); }
+      if (r.trimmed || r.over) onHint?.('context');
+      if (r.over) return fail('error', `This turn needs ${r.input_tokens} tokens including instructions and any tool calls and results. The Transformers.js model can fit ${BUDGET}. Try a smaller task or ask for less tool output.`);
       msg.usage = { ...zero(), input: r.input_tokens, output: r.output_tokens, totalTokens: r.input_tokens + r.output_tokens };
       // Stored with the reply, so the context meter (src/context.ts) can say the model did not see everything.
       if (r.trimmed) msg.contextTrimmed = r.trimmed;

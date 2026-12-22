@@ -10,7 +10,8 @@
 // (src/run/over9p.ts says why it is still snapshot-in / diff-out). Every
 // write lands through the same serialized fs as every other tool, one path at
 // a time, attributed to `run` (for watches). Stop or `echo kill >
-// /task/<id>/ctl` flushes the 9P server first, so nothing lands after it.
+// /task/<id>/ctl` flushes the 9P server first. Storage operations already
+// started can still finish, even after the tool returns.
 // The engine is behind runInWorker's message protocol, so another runtime
 // (Pyodide) could sit behind the same tool later.
 import { InMemoryFs } from 'just-bash';
@@ -44,6 +45,7 @@ export interface RunCallContext { signal?: AbortSignal; caller?: ConversationId;
 
 // What the agent may ask for; it can lower these, never raise them.
 const CAPS = { timeMs: 5000, memoryMB: 64, outputKB: 64 };
+const COMMIT_GRACE_MS = 250;
 
 // WORKER_SRC is the bundled src/run/worker-browser.ts (build.mjs defines it).
 // A blob: worker inherits the page CSP: connect-src api.bayleaf.dev only, and
@@ -114,31 +116,61 @@ export function runTool({ vfs, Type, CWD, abs, fsFor, sidOf = () => null, oneAtA
           maxOutputBytes: clamp(limits.outputKB, CAPS.outputKB) << 10 },
       } satisfies RunRequest;
       // Serve the namespace over 9P; writes take their turn per path and are recorded.
-      const landed: { path: string; op: 'write' | 'remove' }[] = [];
+      type Commit = { path: string; op: 'write' | 'remove' };
+      const landed: Commit[] = [];
+      const pending = new Map<Commit, Promise<unknown>>();
+      let closed = false, reported = false;
       const { port1, port2 } = new MessageChannel();
       const server = serve(port1, runNs, {
-        commit: (p, b, op) => oneAtATime(p, () => (op === 'remove' ? runNs.rm(p) : b ? runNs.writeFile(p, b) : Promise.reject(new Error(`EIO: no bytes to write to ${p}`)))),
-        onCommit: (p, op) => landed.push({ path: p, op }),
+        commit: (p, b, op) => oneAtATime(p, async () => {
+          // A clunk can be waiting behind another writer when the port closes.
+          if (closed) throw new Error('EINTR: run ended before write-back');
+          const write = op === 'remove' ? runNs.rm(p) : b ? runNs.writeFile(p, b) : Promise.reject(new Error(`EIO: no bytes to write to ${p}`));
+          if (scratch && within(p, '/tmp')) return write;
+          const change = { path: p, op };
+          pending.set(change, write);
+          try {
+            await write;
+            landed.push(change);
+            if (reported) vfs.changed(); // a slow mount finished after the grace period
+          } finally { pending.delete(change); }
+        }),
       });
       const ac = new AbortController();
       let killed = false;
       const stop = () => ac.abort();
       signal?.addEventListener('abort', stop, { once: true });
+      if (signal?.aborted) stop();
       const task = vfs.tasks.add({ kind: 'run', key: callId, sid: sidOf(caller), label: path != null ? filename : (source.split('\n').find((l) => l.trim()) ?? '').trim().slice(0, 60),
         ns: runNs.describe(), kill: () => { killed = true; ac.abort(); } });
       let r;
       try {
         r = await runInWorker(makeWorker, request, { signal: ac.signal, ns: port2,
           onPhase: (phase, m) => task.note(phase === 'loaded' ? `read ${m.files} file(s), ${kb(m.bytes)}, over 9P` : 'guest finished; writing changes back'),
-          onStop: () => server.flushAll(`EINTR: the run was ${killed ? 'killed' : 'stopped'}`) });
-      } finally { signal?.removeEventListener('abort', stop); server.close(); }
-      const outside = landed.filter((c) => !(scratch && within(c.path, '/tmp')));
-      if (outside.length) vfs.changed();
-      const listOf = (xs: typeof landed) => xs.slice(0, 20).map((c) => `${c.op === 'remove' ? 'deleted' : 'wrote'} ${c.path}`).join(', ') + (xs.length > 20 ? `, and ${xs.length - 20} more` : '');
+          onStop: () => {
+            closed = true;
+            server.flushAll(`EINTR: the run was ${killed ? 'killed' : 'stopped'}`);
+          } });
+      } finally { closed = true; signal?.removeEventListener('abort', stop); server.close(); }
+      // Flush ends the RPC immediately. Only wait for storage operations that
+      // actually started, and never let a stalled mount hold Stop indefinitely.
+      if (pending.size) {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([Promise.allSettled(pending.values()), new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, COMMIT_GRACE_MS);
+        })]);
+        clearTimeout(timer);
+      }
+      reported = true;
+      if (landed.length) vfs.changed();
+      const list = <T>(xs: T[], f: (x: T) => string) => xs.slice(0, 20).map(f).join(', ') + (xs.length > 20 ? `, and ${xs.length - 20} more` : '');
+      // Host failures have no worker result listing applied changes.
+      let already = !r.applied && landed.length ? ` ${landed.length} change(s) had already been written: ` +
+        list(landed, (c) => `${c.op === 'remove' ? 'deleted' : 'wrote'} ${c.path}`) + '.' : '';
+      if (pending.size) already += ` Still pending, may finish later: ${list([...pending.keys()], (c) => `${c.op} ${c.path}`)}.`;
       if (r.phase === 'load') { task.end('failed', r.message); throw new Error(r.message ?? 'reading the files over 9P failed'); }
       if (r.status === 'cancelled') {
         task.end(killed ? 'killed' : 'stopped');
-        const already = outside.length ? ` ${outside.length} change(s) had already been written: ${listOf(outside)}.` : '';
         if (killed) throw new Error(`Killed through /task/${task.id}/ctl.${already}`);
         if (signal?.aborted) throw new Error('Stopped.' + already);
       }
@@ -157,7 +189,7 @@ export function runTool({ vfs, Type, CWD, abs, fsFor, sidOf = () => null, oneAtA
       if (r.truncated) text += `\n[output truncated at ${request.limits.maxOutputBytes >> 10} KB]`;
       if (!r.stdout && !r.stderr && !r.message) text += '\n(no output)';
       // At most 20 names per list, so a script that writes hundreds of files stays readable.
-      const list = <T>(xs: T[], f: (x: T) => string) => xs.slice(0, 20).map(f).join(', ') + (xs.length > 20 ? `, and ${xs.length - 20} more` : '');
+      if (already) text += '\n' + already.trim();
       if (applied.length) text += `\nchanges applied (${applied.length}): ` + list(applied, (c) => { const n = sizes.get(c.path); return `${verb[c.op]} ${c.path}${n != null ? ` (${kb(n)})` : ''}`; });
       if (conflicts.length) text += `\nconflicts, not applied (${conflicts.length}): ` + list(conflicts, (c) => `${c.path} (${c.reason}${c.error ? ': ' + c.error : ''})`) + '. Read the file again and rerun.';
       if (scratchWrites) text += `\n(${scratchWrites} scratch file(s) under /tmp, discarded with the run)`;

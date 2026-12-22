@@ -95,6 +95,14 @@ await ok('stream: tool call, hints, usage', async () => {
   assert.equal(done.message.usage.input, 900);
   assert.deepEqual(hints.sort(), ['context', 'edit-failed']);
 });
+await ok('stream: mid-turn overflow accounts for tools and hints once', async () => {
+  const hints = [];
+  const engine = { generate: async () => ({ over: true, input_tokens: 4300, trimmed: 1 }) };
+  const ev = await collect(localApi(engine, { onHint: (k) => hints.push(k) }).stream(model,
+    tooled([user('read'), asst([['read', { path: 'a' }]]), res('read', 'x'.repeat(5000))]), {}));
+  assert.match(ev.at(-1).error.errorMessage, /turn needs 4300 tokens.*tool calls.*4096/);
+  assert.deepEqual(hints, ['context']);
+});
 await ok('stream: step cap stops without generating', async () => {
   const hints = [], calls = Array.from({ length: STEP_CAP }, () => [asst([['read', { path: 'a' }]]), res('read', 'x')]).flat();
   const ev = await collect(localApi({ generate: () => assert.fail('generated past the cap') }, { onHint: (k) => hints.push(k) }).stream(model, tooled([user('x'), ...calls]), {}));

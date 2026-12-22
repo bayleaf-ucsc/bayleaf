@@ -25,6 +25,22 @@ const base = `http://127.0.0.1:${server.address().port}/`;
 const browser = await chromium.launch();
 let passed = 0;
 try {
+  {
+    const ctx = await browser.newContext({ serviceWorkers: 'block' });
+    await ctx.route((url) => !url.href.startsWith(base), (r) => r.abort());
+    await ctx.addInitScript(() => {
+      indexedDB.open = () => { throw new DOMException('Storage disabled', 'SecurityError'); };
+    });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(base);
+    await page.locator('#log').getByText(/Allow site storage/).waitFor({ timeout: 5000 });
+    await page.locator('#tree .row[data-path="/work"]').waitFor();
+    assert.deepEqual(errors, []);
+    console.log('ok blocked IndexedDB: files accessible and recovery explained');
+    await ctx.close();
+  }
   for (const panel of ['files', 'usage', 'trust', 'settings', 'terminal']) {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
     await ctx.route((url) => !url.href.startsWith(base), (r) => r.fulfill({ status: 503, body: 'offline in test' }));

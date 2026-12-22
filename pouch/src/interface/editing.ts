@@ -183,8 +183,11 @@ export function createEditingRegion(app: App): EditingRegion {
       setReviewBar(null); setConflict(null);
       editor.load(path, new TextDecoder().decode(bytes));
       setView(want ?? (p ? rememberedMode(p.kind) : 'raw'));
-    } else if (want && (want !== fileView || (mode && wantScripts !== scripts))) {
-      if (mode) scripts = wantScripts;
+    } else if (want && (want !== fileView || wantScripts !== scripts)) {
+      // A reply link is a fresh opening, even in Preview. Stop the old
+      // report before showing Static while the saved bytes load.
+      if (scripts && !wantScripts) preview.clear();
+      scripts = wantScripts;
       setView(want);
     }
     showEditor(path);

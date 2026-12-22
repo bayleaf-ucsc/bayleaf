@@ -115,7 +115,7 @@ export function createBootRegion(app: App): BootRegion {
   (async () => {
     app.state.usage.subscribe(async (st) => { await app.state.ledger.observe(requestsLeft(st)); app.state.meter(); if (app.state.layout.current() === 'usage') app.meters.renderUsagePanel(); if (!app.auth.key && app.connection.verified && /^Not signed in/.test($('status').textContent)) app.state.status(app.auth.campusLine(st)); });
     if (location.hash === '#erased') { history.replaceState(null, '', location.pathname + location.search); $('erased').hidden = false; }
-    navigator.storage.persist?.().catch(() => {});
+    navigator.storage?.persist?.().catch(() => {});
     // This build's shared lock, for the page's lifetime: another tab's sweep waits while it is open.
     app.install.shellCopy.pinned().catch(() => null).then((hash) => app.sessionList.build.hold(hash));
     // Not awaited: the offline copy must never hold up files or the agent.
@@ -124,9 +124,20 @@ export function createBootRegion(app: App): BootRegion {
     try { await app.state.vfs.init(); } catch (e) { app.state.status('Storage problem: ' + messageOf(e), 'bad'); }
     app.tree.offerDefaults();
     app.tree.renderTree();
-    $('welcome').hidden = !!(await store.getSetting('welcomed').catch(() => true));
-    await app.auth.restoreKey();
-    await app.providers.restoreLocalhost();
+    try {
+      $('welcome').hidden = !!(await store.getSetting('welcomed'));
+      await app.auth.restoreKey();
+      await app.providers.restoreLocalhost();
+    } catch (e) {
+      // /work is already mounted. Keep it available for editing and export,
+      // without starting a session that cannot save its transcript.
+      $('welcome').hidden = true;
+      agentError = 'Pouch cannot read browser storage. You can still use Files and download /work. Allow site storage and reload after saving your work.';
+      app.state.status(agentError + ' ' + messageOf(e), 'bad');
+      app.transcript.renderLog();
+      agentReady();
+      return;
+    }
     app.auth.renderAuth();
     app.state.usage.refresh();
     await app.providers.checkLocalSupport();
@@ -200,7 +211,13 @@ export function createBootRegion(app: App): BootRegion {
     agentReady();
     watches.boot().catch((e) => console.warn('Pouch watches:', e));
     await app.connection.connect();
-  })();
+  })().catch((error) => {
+    // Storage can also fail later, e.g. while restoring the session list.
+    agentError = 'Pouch could not finish starting. Download your work before reloading. ' + messageOf(error);
+    agentReady();
+    app.state.status(agentError, 'bad');
+    if (!app.state.agent) app.transcript.renderLog();
+  });
 
   return {
     get agentError() { return agentError; },

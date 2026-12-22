@@ -145,7 +145,7 @@ one schema) has three actions: `watch({ paths, by, once, note })` returns an id 
 
 - **paths**: files, folders (watched recursively) or globs (`*`, `?`, `**`, `[abc]`),
   resolved in the caller's namespace: a subagent can only watch inside its own mounts, and
-  `/task` cannot be watched.
+  `/task` is excluded even when watching the whole tree with `/`.
 - **by**: `"user"` (default), `"agent"` or `"any"`. Writes are attributed where they
   enter the tree: every writer gets its own tagged view of the namespace (`vfs.as(source)`):
   the editor's Save, uploads, drops, unpack, rename, delete, chat attachments and Undo are
@@ -784,7 +784,9 @@ namespace wherever it crosses a boundary:
 
 - `run`: the worker gets its namespace only as a 9P port. It reads its
   snapshot through the port, and writes the guest's changes back through the
-  port. It stays snapshot-in / diff-out because the guest's fs API is
+  port. Stop cancels queued writes. A write already in progress can finish
+  later: `run` waits up to 250 ms, then lists any paths still pending.
+  It stays snapshot-in / diff-out because the guest's fs API is
   synchronous, and a synchronous call cannot wait on a reply without
   SharedArrayBuffer (cross-origin isolation) or an asyncify QuickJS build
   (another wasm binary).
@@ -1266,6 +1268,9 @@ when the relay answers it re-verifies the enclave, re-enables Send and refreshes
 without a reload. The draft in the composer is kept throughout.
 
 The hosted page also loads with no network, from its offline copy (below).
+If the browser blocks IndexedDB at startup, Files still lets you work in
+`/work`. Download your work before reloading, especially if Files says
+“memory only”. Allow site storage and reload to use sessions again.
 
 A saved copy of `pouch.html` opened from disk (`file://`) starts offline and works, with
 one caveat: Chromium refuses OPFS to `file://` pages, so `/work` falls back to memory

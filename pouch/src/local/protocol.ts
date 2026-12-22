@@ -9,7 +9,7 @@ export interface LocalToolSchema { type: 'function'; function: { name: string; d
 
 // head (system prompt, few-shot turn) always stays; history is trimmed to budget tokens.
 export interface LocalGenerateRequest { head: LocalChatMessage[]; history: LocalChatMessage[]; tools: readonly LocalToolSchema[]; budget?: number; maxNew?: number }
-// over: the latest message alone does not fit; nothing was generated.
+// over: instructions and the current turn still exceed the budget after trimming.
 export type LocalGenerateResult = { over: true; input_tokens: number; trimmed: number } | {
   over?: undefined; text: string; input_tokens: number; output_tokens: number; trimmed: number; interrupted: boolean; length: boolean;
   ttft_ms: number | null; ms: number;

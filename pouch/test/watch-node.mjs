@@ -89,6 +89,32 @@ function harness({ files = {} } = {}) {
   return { ns, reg, user, agentFs, run, log, state, saved, deps, end: () => release?.(), init: async () => { for (const [p, t] of Object.entries(files)) { await ns.mkdir(p.replace(/\/[^/]*$/, ''), { recursive: true }); await ns.writeFile(p, t); } } };
 }
 {
+  const h = harness({ files: { '/work/data/a': 'one', '/task/1/status': 'running' } });
+  await h.init();
+  const w = await h.reg.add('1', 'a1', 'main', { paths: ['/'] });
+  assert.deepEqual(w.paths, ['/**']);
+  assert.deepEqual(Object.keys(w.files), ['/work/data/a']);
+  assert.equal(h.reg.wants('/task/1/status'), false);
+  await h.user.writeFile('/work/data/a', 'two');
+  await until(() => h.log.length === 1);
+  h.end();
+  ok('root watch snapshots and wakes for nested files, excluding /task');
+}
+{
+  const h = harness({ files: { '/work/a': 'one' } });
+  await h.init();
+  await h.reg.add('1', 'a1', 'main', { paths: ['/'] });
+  Object.assign(h.saved.get('1')[0], { paths: ['//**'], files: {} });
+  const restored = createWatches(h.deps);
+  await restored.boot();
+  assert.deepEqual(h.saved.get('1')[0].paths, ['/**']);
+  assert.deepEqual(h.log, []);
+  await attribute(h.ns, 'user', restored).writeFile('/work/a', 'two');
+  await until(() => h.log.length === 1);
+  h.end();
+  ok('previously broken root watches resume without a spurious wake');
+}
+{
   const h = harness({ files: { '/work/essay.md': 'one\ntwo\n' } });
   await h.init();
   const w = await h.reg.add('1', 'a1', 'main', { paths: ['essay.md'], note: 'offer to re-run the panel' });
