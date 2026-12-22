@@ -20,6 +20,7 @@ import { getModelInfo } from '../openrouter';
 import type { ModelCost, ModelCostRaw } from '../openrouter';
 import {
   parseModelList, ALT_BACKENDS, isBackendEnabled, SEALED_PLUGIN,
+  SEALED_PLUGIN_NOTICE, SEALED_PLUGIN_RELEASED, SEALED_PYTHON_PACKAGE, sealedPythonExample,
   OPENCHAMBER_EXTENSION_REPO, OPENCHAMBER_EXTENSION_ZIP, OPENCHAMBER_MIN_VERSION,
 } from '../constants';
 
@@ -329,8 +330,8 @@ The Sealed login (${bt}opencode auth login https://api.bayleaf.dev/sealed${bt}) 
 BayLeaf now serves it an empty configuration, so it loads nothing. Remove a leftover registration with
 ${bt}opencode auth logout https://api.bayleaf.dev/sealed${bt}. To remove Sealed entirely, also
 remove the ${bt}opencode-tinfoil${bt} entry from ${bt}opencode.json${bt} (it lives under
-OpenCode's npm cache, ${bt}~/.cache/opencode/npm/${bt}) and Tinfoil's prompt-cache namespace
-secret at ${bt}~/.tinfoil/user_cache_secret${bt}.
+OpenCode's npm cache, ${bt}~/.cache/opencode/npm/${bt}). Older SDKs may also have left a
+prompt-cache namespace secret at ${bt}~/.tinfoil/user_cache_secret${bt}.
 
 To keep using BayLeaf without any startup fetch, first configure the hand-authored
 ${bt}bayleaf${bt} provider below and make
@@ -400,14 +401,8 @@ and stop if any check below fails. Do not choose another version, package, URL o
 ${bt}tinfoil${bt} setting than these, and never add ${bt}configRepo${bt} or ${bt}enclaveURL${bt}:
 they decide which enclave the verifier accepts.
 
-0. **Check which OpenCode runs** (see [Which OpenCode is running](#which-opencode-is-running)).
-   Sealed needs OpenCode 2.4.5 or later. OpenChamber's built-in OpenCode also needs
-   ${bt}opencode-tinfoil${bt} 0.4.2 or later
-   ([#193](https://github.com/bayleaf-ucsc/bayleaf/issues/193)): with 0.4.1 there, Sealed
-   models are listed but every request fails with
-   ${bt}Invalid bayleaf-sealed-remote/chat-completions stream event${bt} (nothing is sent
-   unencrypted). Fix it by replacing the pin: ${bt}opencode plugin remove opencode-tinfoil@0.4.1${bt},
-   then step 2 below.
+${SEALED_PLUGIN_RELEASED ? `0. **Check which OpenCode runs** (see [Which OpenCode is running](#which-opencode-is-running)).
+   Sealed needs OpenCode 2.4.5 or later and the exact V3 pin below.
 1. **Check the release.** In a new empty directory, run
    ${bt}npm install ${SEALED_PLUGIN}${bt} then ${bt}npm audit signatures${bt}; it must report
    verified attestations. Its provenance names
@@ -458,7 +453,7 @@ gap: it offers no Sealed models unless the pin is loaded. Add more models from t
 https://api.bayleaf.dev/sealed/catalog (IDs, names and prices); a hand-written list does
 not refresh itself. The model field is encrypted, so BayLeaf cannot rewrite a prefixed
 slug: select models as ${bt}bayleaf-sealed/${sealedModel}${bt}. To update, repeat steps 1
-and 2 with the new version deliberately.
+and 2 with the new version deliberately.` : SEALED_PLUGIN_NOTICE}
 
 What the person still trusts BayLeaf for: the extension, if used, runs inside OpenCode
 with access to chats, so a malicious release could read prompts before encryption.
@@ -923,8 +918,8 @@ Read [the generated contract](https://api.bayleaf.dev/docs#tag/decisions) and
 [qualification notes](https://github.com/bayleaf-ucsc/bayleaf/blob/main/api/DECISIONS.md).
 ${sealedEnabled ? `
 For decisions over content BayLeaf should not be able to read, use Sealed instead:
-a Tinfoil SDK (Python ${bt}tinfoil>=0.15.0${bt}, JavaScript ${bt}tinfoil>=1.3.0${bt}) with
-${bt}client.decisions.create${bt} against https://api.bayleaf.dev/sealed and a
+a verified Tinfoil RouterHTTPClient (Python 0.16.1, JavaScript 2.1.0) with EHBP and
+both relays as below. POST to ${bt}v1/decisions${bt} relative to its proxy base with a
 ${bt}decision-small${bt}, ${bt}decision-medium${bt} or ${bt}decision-large${bt} model. Sealed
 uses Tinfoil's native schema (${bt}input${bt}; a ${bt}questions${bt} list of
 ${bt}predicate${bt}, ${bt}choice${bt} and ${bt}score${bt}), because BayLeaf cannot translate a
@@ -1000,13 +995,12 @@ token usage.
 - **Complete live catalog:** https://api.bayleaf.dev/sealed/models
 
 Generic OpenAI clients are not sufficient because they do not perform attestation or EHBP
-encryption. OpenCode and OpenChamber users set Sealed up with a pinned
-${bt}${SEALED_PLUGIN}${bt}, which verifies attestation before its first inference and has no
-plaintext fallback: see [BayLeaf Sealed in OpenCode](#bayleaf-sealed-in-opencode). It reuses
+encryption. Check [BayLeaf Sealed in OpenCode](#bayleaf-sealed-in-opencode) for the
+OpenCode and OpenChamber plugin's release status. Sealed reuses
 your BayLeaf credential, while BayLeaf substitutes the Tinfoil credential server-side.
 The earlier ${bt}opencode auth login https://api.bayleaf.dev/sealed${bt} route is retired
 because its remote config let BayLeaf change the encryption setup at every start. To also
-remove Tinfoil's local prompt-cache namespace secret, delete
+remove a legacy Tinfoil SDK's local prompt-cache namespace secret, delete
 ${bt}~/.tinfoil/user_cache_secret${bt}.
 
 That secret matters: BayLeaf holds the Tinfoil credential your requests use, and without a
@@ -1014,7 +1008,8 @@ secret only you know, a credential holder could test whether a guessed prompt pr
 your prompt cache. No BayLeaf-supplied configuration sets one. Never use a cache secret BayLeaf
 supplies. If you write your own EHBP client, generate one random ${bt}user_cache_secret${bt} per
 user and send that stable value in every sealed request body, which isolates your cache
-and keeps cache hits (Tinfoil's SDKs persist one by default; see
+and keeps cache hits (the V3 router SDKs below default to a random secret shared
+within a process or browser page, so multi-user apps must supply their own per user; see
 [Tinfoil's prompt-caching guide](https://docs.tinfoil.sh/sdk/prompt-caching)). Encryption
 protects content, not delivery: BayLeaf can still replay, truncate, or withhold an exchange
 and sees sizes, timing and the model used.
@@ -1049,27 +1044,21 @@ This proxy is a generic compatibility bridge. OpenCode and OpenChamber do not ne
 their managed plugin runs the verified transport in-process, with no localhost plaintext
 hop or sidecar lifecycle.
 
-Python applications can instead install the Tinfoil SDK and configure both BayLeaf
-Sealed URLs directly:
+For Tinfoil V3, set the EHBP proxy and both attestation relays to
+${bt}https://api.bayleaf.dev/sealed${bt}. The SDK verifies both initial discovery
+(${bt}/sealed/router-attestation${bt}) and refresh
+(${bt}/sealed/.well-known/tinfoil-attestation${bt}) locally. The OpenAI adapter
+adds ${bt}/v1/${bt}. In JavaScript (tinfoil 2.1.0), use RouterHTTPClient.create with
+${bt}transport: { kind: "ehbp", proxyURL }${bt}, ${bt}fetchAttestation: attestationRelay(proxyURL)${bt}
+and ${bt}fetchRouterAttestation: routerAttestationRelay(proxyURL)${bt}. In Python, set
+${bt}BAYLEAF_API_KEY${bt} in the environment and use:
 
 ${fence}bash
-pip install tinfoil
+pip install '${SEALED_PYTHON_PACKAGE}'
 ${fence}
 
 ${fence}python
-from tinfoil import TinfoilAI
-
-client = TinfoilAI(
-    api_key="YOUR_BAYLEAF_API_KEY",
-    base_url="https://api.bayleaf.dev/sealed/v1/",
-    attestation_bundle_url="https://api.bayleaf.dev/sealed",
-)
-
-response = client.chat.completions.create(
-    model="${sealedModel}",
-    messages=[{"role": "user", "content": "Hello!"}],
-)
-print(response.choices[0].message.content)
+${sealedPythonExample(sealedModel)}
 ${fence}
 
 Sealed model IDs are bare (for example ${bt}${sealedModel}${bt}), because the dedicated

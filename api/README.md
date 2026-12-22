@@ -261,13 +261,46 @@ so it shares no path or middleware with the plaintext proxy.
 | Endpoint | Method | Description |
 |----------|--------|-------------|
 | `/sealed/health` | GET | Kill-switch state and upstream attestation reachability. Carries no user content. |
-| `/sealed/attestation` | GET, POST | Relay of the signed Tinfoil attestation bundle. Both verbs are required: the client re-verifies with POST after an enclave key rotation. |
+| `/sealed/attestation` | GET, POST | Deployed legacy bundle relay, including POST for re-verification. |
+| `/sealed/router-attestation?nonce=…` | GET | V3: candidate router and its attestation from Tinfoil ATC. Optional `exclude` lists hosts to skip. Exposes `Tinfoil-Router-Host` to browsers. |
+| `/sealed/.well-known/tinfoil-attestation?nonce=…&enclave=…` | GET | V3: fresh attestation from the named Tinfoil enclave, including for re-verification. |
 | `/sealed/models` | GET | Sealed catalog with **bare** model IDs (no prefix), because the `model` field lives inside the encrypted body and cannot be rewritten by the relay. (BayLeaf can still read which model ran from Tinfoil's plaintext usage header.) |
 | `/sealed/v1/*` | POST | EHBP ciphertext relay. POST only; anything else is 405. |
 
 The client verifies a hardware attestation and encrypts the request body to the enclave's HPKE key (EHBP, RFC 9180 HPKE at the application layer, independent of TLS) before those bytes reach BayLeaf. BayLeaf substitutes a server-side provider credential, meters the request, and relays the ciphertext without parsing it. **There is no plaintext fallback:** a request missing a valid `Ehbp-Encapsulated-Key` is rejected with 400 rather than served over a readable path. A generic OpenAI-compatible client is therefore not sufficient; see `https://api.bayleaf.dev/llms.txt` for the supported client setup.
 
-BayLeaf sees caller identity, timing, byte sizes, request counts, and non-streaming token counts. It cannot see prompts or completions. Say both halves.
+BayLeaf sees caller identity, timing, byte sizes, request counts, and non-streaming usage including the model. Content confidentiality depends on the verifying client and on Tinfoil keeping no content retrievable with the provider credential BayLeaf holds. See [retention](RETENTION.md#sealed-traffic-sealed-enabled).
+
+#### Sealed V3 migration
+
+**Both V3 relays are live alongside the legacy bundle.** The Python client
+verified fresh evidence and completed a keyed, encrypted stream in production
+([qualification](evidence/2026-12-22-sealed-v3.md)). Health checks V3 router
+reachability only. Migrate remaining clients before January 16, 2027.
+Desktop users should wait for the [verified plugin release](../OPENCHAMBER.md)
+before changing their pin.
+
+Follow [Tinfoil's proxy guide](https://docs.tinfoil.sh/guides/proxy-server.md)
+with one HTTPS mount, `https://api.bayleaf.dev/sealed`, for all three settings.
+The SDK verifies the router and enclave documents locally. Omitting either
+relay can cause direct connections to Tinfoil. Never retry a failed Sealed
+request through standard inference.
+
+* [JavaScript `tinfoil@2.1.0`](https://www.npmjs.com/package/tinfoil/v/2.1.0):
+  pass `transport: { kind: "ehbp", proxyURL: mount }`,
+  `fetchAttestation: attestationRelay(mount)` and
+  `fetchRouterAttestation: routerAttestationRelay(mount)` to `RouterHTTPClient.create`.
+* [Python `tinfoil[openai]==0.16.1`](https://pypi.org/project/tinfoil/0.16.1/):
+  pass `transport=EHBP(proxy_url=mount)`,
+  `fetch_attestation=AttestationRelay(mount)` and
+  `fetch_router_attestation=RouterAttestationRelay(mount)` to `RouterHTTPClient`.
+
+Give that router client to Tinfoil's `OpenAIClient` with the BayLeaf credential
+(`bearerToken` in JavaScript, `api_key` in Python). It appends `/v1/` under the
+mount. An adapter reading existing `baseURL` (`…/sealed/v1/`) and
+`attestationBundleURL` (`…/sealed`) settings should validate that they name
+this same mount and map them to the three settings above. Reject inconsistent
+values. The old setting name does not select the legacy bundle protocol.
 
 ### Code Sandbox
 

@@ -93,13 +93,14 @@ qualification gates. The harness does not prove those gates.
 
 ### Running the Sealed harness against a deployed instance
 
-Simpler than the local HTTPS setup below, and now the preferred path: prod
-already serves real TLS, so the Tinfoil SDK's https requirement for the
-attestation bundle URL is satisfied with no cert generation and none of the two
-TLS traps.
+**V3:** both [attestation relays](README.md#sealed-v3-migration) are live
+([production checks](evidence/2026-12-22-sealed-v3.md)). The legacy bundle service
+cannot qualify them. Get approval before any live inference, even through a
+local Worker. For OpenCode, use an isolated build or wait for the candidate
+plugin to be published and verified.
 
 Use the operator's own `sk-bayleaf-` key. The relay checks are
-identity-independent, and a run is about 15 requests against the keyed Sealed
+identity-independent, and a run consumes the keyed Sealed
 allowance. Do not seed a throwaway `user_keys` row: an unregistered synthetic
 account in the campus namespace is indistinguishable from a person in account
 counts and retention, and its cleanup (D1 row plus Tinfoil key) was never
@@ -114,30 +115,32 @@ SEALED_BASE=https://api.bayleaf.dev/sealed \
 SEALED_AUTH=sk-bayleaf-... \
   ./scripts/harness-sealed.py
 
-# Attestation-mutation suite still needs a local cert: it stands up its own
-# HTTPS server serving tampered bundles and asserts the CLIENT refuses them.
-SEALED_CA=<dev-cert.pem> SEALED_BASE=https://api.bayleaf.dev/sealed \
-SEALED_TAMPER_PORT=8801 SEALED_OPENCODE=1 \
+# Verification only. The local HTTPS fixture requires the cert and matching
+# dev-key.pem from the setup below, even against a deployed Worker.
+SEALED_CA="$TMPDIR/sealed-tls/dev-cert.pem" SEALED_BASE=https://api.bayleaf.dev/sealed \
   ./scripts/harness-sealed-attestation.py
 ```
 
-`SEALED_OPENCODE=1` opts into live inference: an additional OpenCode genuine-bundle
-positive control followed by a mutated-bundle check through the same isolated
-standalone configuration. The plugin pin lives in `scripts/sealed_opencode_check.py`
-(keep it synchronized with `SEALED_PLUGIN` in `src/constants.ts`). The positive
+`SEALED_OPENCODE=1` opts the second command into paid OpenCode inference.
+For an unpublished build set `SEALED_PLUGIN` to the isolated local plugin URL
+and supply `SEALED_AUTH` off campus. Require a genuine V3 positive control followed
+by a verifier rejection through the same isolated standalone configuration.
+The checker in `scripts/sealed_opencode_check.py` targets the candidate.
+Only switch the public `SEALED_PLUGIN` in `src/constants.ts` after publication
+and qualification. The positive
 control requires `SEALED_AUTH` or eligible Campus Pass and consumes allowance.
 Only recognizable verifier refusal after successful genuine inference is PASS.
 Startup/plugin/auth/network failures and unknown diagnostics are INCONCLUSIVE,
 with exit 2, not PASS. Raw client output is not printed or persisted by the checker.
-Omit the option to run the SDK suite without OpenCode. Offline classification
+Offline classification
 and same-configuration sequencing checks: `python3 -B scripts/test-sealed-opencode-check.py`.
 
 For OpenCode V2 canaries, use `opencode run --standalone` with temporary
 configuration and state so the CLI does not reuse a shared background server
 with a different environment. Provider enumeration, plugin loading, successful
 inference, and fail-closed behavior are separate checks. An OpenCode attestation
-test needs a genuine-bundle positive control through the same client setup,
-followed by an identifiable verification rejection for the mutated bundle.
+test needs fresh evidence for each client challenge. A recorded legacy bundle
+cannot serve as the genuine control.
 Model-not-found, credential, or plugin-load errors are inconclusive, not proof
 that attestation enforcement worked.
 
@@ -145,9 +148,9 @@ that attestation enforcement worked.
 keyed token off-campus, and prefer it regardless: Campus Pass shares an env-held
 pool key and exercises none of the minting, CAS, or healing paths.
 
-`SEALED_ENABLED` is `"true"` in production, so no deploy or flag flip is needed
-to run this against `api.bayleaf.dev`. Note that the harness mints a real
-per-user Tinfoil key and spends real credit, so clean up the row and the key.
+`SEALED_ENABLED` is `"true"` in production. This says nothing about which
+attestation routes have been deployed. Do not delete the operator's account
+or provider credential after a run.
 
 ## Automated: the key lifecycle harness
 
@@ -224,23 +227,31 @@ node -e 'fetch("https://openrouter.ai/api/v1/keys?limit=100",{headers:{Authoriza
 `scripts/harness-sealed.py` and `scripts/harness-sealed-attestation.py` exercise
 BayLeaf Sealed (`src/routes/sealed.ts`, issue #55): the EHBP ciphertext
 relay that carries end-to-end-encrypted bodies to an attested Tinfoil enclave.
-33 checks total, no prod involvement.
+Local Worker runs can still reach Tinfoil and incur real costs.
 
 Between them they assert three properties of Sealed:
 
 1. an encrypted completion succeeds end to end through the Worker;
 2. the Worker observes only ciphertext, yet still receives usage metadata;
 3. plaintext, tampered ciphertext, destination substitution, client-supplied
-   provider credentials, and mutated attestation bundles all fail **closed**.
+   provider credentials, and invalid attestation documents all fail **closed**.
 
-### Why this one needs HTTPS locally
+For V3, check that initial discovery and subsequent verification use only
+the configured BayLeaf mount. Exercise both GET routes, browser preflight
+and access to `Tinfoil-Router-Host`. Check both streaming and buffered
+responses and record which SDK and runtime actually completed each check.
+Neither a successful GET nor passing the legacy suite proves V3 readiness.
 
-Unlike every other harness here, this cannot run against plain
-`http://localhost`. The Tinfoil SDK **hard-requires an `https`
-`attestation_bundle_url`** (`_parse_http_url(..., https_only=True)`), because the
-bundle is the entire trust root for verification. So `wrangler dev` has to serve
-TLS, which means generating a throwaway cert and telling the Python client to
-trust it.
+From `api/`, run `node scripts/test-sealed-v3.mjs` for offline workerd tests.
+For real public evidence, install `tinfoil@2.1.0` in a scratch directory,
+then append `--public-sdk /absolute/path/to/scratch` to the command.
+Only public attestation GETs leave the machine. The harness intercepts the
+SDK's ciphertext before inference.
+
+### Local HTTPS setup
+
+The V3 SDK allows HTTP on loopback. To exercise HTTPS locally, use a
+throwaway certificate and explicitly trust it in the test process.
 
 ```bash
 # 1. Throwaway cert for localhost. $TMPDIR, never the work tree.
@@ -251,15 +262,10 @@ openssl req -x509 -newkey rsa:2048 -sha256 -days 7 -nodes \
   -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" \
   -addext "basicConstraints=critical,CA:TRUE"
 
-# 2. Sealed needs its kill-switch on plus a server-side Tinfoil key.
-#    SEALED_ENABLED is "true" in wrangler.jsonc, but set it in .dev.vars anyway
-#    so local runs do not depend on that file, and supply a server-side key.
-#    Get a tk_ from the `bayleaf` Tinfoil org; never commit it.
+# 2. Check local bindings before any authorized inference. SEALED_ENABLED
+#    must be "true". Campus Pass uses CAMPUS_SEALED_KEY; TINFOIL_API_KEY
+#    alone does not authorize Campus Pass inference. Never commit secrets.
 cd -
-grep -q '^SEALED_ENABLED=' .dev.vars || cat >> .dev.vars <<'EOF'
-SEALED_ENABLED=true
-TINFOIL_API_KEY=tk_...
-EOF
 
 # 3. wrangler dev over TLS
 npx wrangler dev --port 8787 --local-protocol https \
@@ -274,9 +280,8 @@ SEALED_CA="$TMPDIR/sealed-tls/dev-cert.pem" ./scripts/harness-sealed-attestation
 
 **`.dev.vars` is not hot-reloaded.** Flipping `SEALED_ENABLED` requires a
 restart of `wrangler dev`, which is easy to mistake for a broken kill-switch.
-To verify it fails closed, set it to `false`, restart, and confirm all four
-`/sealed/*` endpoints answer `503` (including `/sealed/health`, so a disabled
-lane leaks no upstream state).
+To verify it fails closed, set it to `false`, restart, and confirm both V3
+attestation routes, inference and `/sealed/health` answer `503`.
 
 ### Two traps in the client-side TLS setup
 
@@ -288,9 +293,8 @@ hand-rolled will hit them.
   UnknownIssuer`). The harnesses set them *inside* the process instead, from
   `$SEALED_CA`.
 - **The CA bundle must be certifi's roots PLUS the dev cert, not the dev cert
-  alone.** Attestation verification also reaches Sigstore's TUF CDN over real
-  TLS; a dev-cert-only bundle fails with `Failed to refresh TUF metadata`, which
-  looks like an attestation bug and is not one.
+  alone.** Keep normal HTTPS trust for other requests. The old Sigstore
+  TUF refresh diagnostic concerned the legacy SDK.
 
 ### Known-absent: streaming usage accounting
 
@@ -312,11 +316,9 @@ reconciles within about 6 seconds. See the cost accounting section of
 
 ### Non-determinism to expect
 
-`atc.tinfoil.sh/attestation` answers `GET` with whichever router enclave is
-current, and it varies between calls (observed alternating between
-`router.inf6.tinfoil.sh` and `inference.tinfoil.sh`). Never assert on a specific
-enclave hostname, and never compare HPKE public keys across two separate
-`verify()` calls: they legitimately differ.
+`/sealed/router-attestation` can return different routers on separate calls.
+Check each result with the requesting SDK. Do not require a fixed router
+hostname or identical public keys across separate selections.
 
 ---
 

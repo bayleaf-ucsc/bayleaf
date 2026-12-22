@@ -220,9 +220,9 @@ ITS-operated or ITS-supported one.
   included. Because Campus Pass users share one Tinfoil key, they also share
   Tinfoil's short-term prompt cache (which speeds up prompts that start the same
   way), unless their app separates it with a cache secret (`user_cache_secret`)
-  of its own for each person. Tinfoil's own software makes one per computer by
-  default, which separates one person on their own computer, but an app that
-  serves many people needs a different secret for each of them. Without one, the
+  of its own for each person. V3 clients can share a default
+  secret within a running program or browser page. An app that serves many
+  people needs a different secret for each of them. Without one, the
   count of cached tokens can show that another campus user recently sent the
   same opening text. To avoid this, use an app that gives you your own cache
   secret, or vary the start of your prompts. None of this stores or logs prompt or
@@ -471,11 +471,14 @@ Use only endpoints you trust and are authorized to send that data to.
   credential used for it, BayLeaf could still replay, cut short, or withhold
   a Sealed exchange, and observes message sizes and timing. The content
   guarantee also depends on Tinfoil's attested service keeping no
-  per-account content that a later request could read back; BayLeaf checks
-  this against Tinfoil's published enclave source (see
-  [issue #182](https://github.com/bayleaf-ucsc/bayleaf/issues/182)). Finally,
-  it depends on the code on your computer that encrypts each request. Sealed
-  runs only on an encryption plugin you pin in your own settings, so you trust
+  per-account content that a later request could read back. BayLeaf's
+  [source review](api/fv/evidence/2026-11-29-tinfoil-state-audit.md) covered
+  the versions reviewed at the time. With [V3 verification](api/README.md#sealed-v3-migration),
+  your client asks BayLeaf for evidence about the router and enclave and
+  checks it locally. BayLeaf sees those checks' timing, random challenges
+  and server names. They carry no prompts or replies. Finally, confidentiality
+  depends on the code on your computer that encrypts each request. In
+  OpenChamber, you pin an encryption plugin in your own settings, so you trust
   that exact version, which you can check against its public source; BayLeaf
   cannot swap it. If you use the BayLeaf OpenChamber extension, it still runs
   on your computer with access to your chats. See the

@@ -164,7 +164,7 @@ scripts/
   grant-resets.mjs      Operator tool: grant expiring allowance resets by email or roster (dry run unless --apply;
                         `npm run test:grant-resets`)
   harness-sealed.py     Sealed lane conformance suite (needs wrangler dev over HTTPS; see TESTING.md)
-  harness-sealed-attestation.py  Serves mutated attestation bundles; asserts the client refuses all of them
+  harness-sealed-attestation.py  Checks client refusal of invalid attestation evidence
   hf-release.mjs        Operator tool: author an HF release's file inventory and hashes from a pinned commit
   test-hf.mjs           HF artifact gateway contract tests (`npm run test:hf`)
   qualify-hf-browser.mjs  Browser qualification of the HF gateway with Transformers.js
@@ -558,8 +558,12 @@ if Tinfoil adds a proprietary model, policy must be revisited before exposing it
 
 ## BayLeaf Sealed (`/sealed/*`, issue #55)
 
-**Status: enabled in production.** The relay and attestation-mutation harnesses
-pass against `api.bayleaf.dev`, including per-user Tinfoil key minting. With
+**Status: V3 and legacy relays enabled in production.** See
+[qualification](evidence/2026-12-22-sealed-v3.md) for the Python streamed
+request and remaining client checks. Migrate pinned clients before January 16,
+2027. Use explicit EHBP and both attestation fetchers at the same `/sealed`
+mount. The client verifies each document. Never enable direct SDK defaults
+or retry a failed request through standard inference. With
 `ALLOWANCES_ENABLED` `"true"`, keyed Sealed shares the account's dollar meters
 with standard inference (see the cost accounting section), and Campus Pass
 Sealed shares its network address's meters (see "Campus Pass meters" below).
@@ -601,7 +605,9 @@ is a separate route and **must never become a mode flag on the plaintext proxy**
 
 ```
 GET      /sealed/health        Kill-switch state + upstream reachability
-GET|POST /sealed/attestation   Relay of the signed attestation bundle (BOTH verbs required)
+GET|POST /sealed/attestation   Legacy bundle (both verbs during transition)
+GET      /sealed/router-attestation                 V3 router selection and document
+GET      /sealed/.well-known/tinfoil-attestation    V3 enclave document
 GET      /sealed/models        Tinfoil catalog with bare model IDs
 GET      /sealed/catalog       Curated Sealed chat models and prices for self-configured clients (wellknown.ts)
 POST     /sealed/v1/*          EHBP ciphertext relay. POST only. Includes decisions (DECISIONS.md).
@@ -621,9 +627,10 @@ POST     /sealed/v1/*          EHBP ciphertext relay. POST only. Includes decisi
    attack. Confidentiality against that adversary rests on EHBP plus upstream
    statelessness per credential; see the comment block in `sealed.ts`, the
    ProVerif model in `fv/ehbp-proverif/`, and issue #182.
-3. `Ehbp-Encapsulated-Key` required, strict `^[0-9a-f]{64}$`. Its absence means
-   the body is not encrypted; rejecting is what makes "no plaintext fallback"
-   operational rather than aspirational.
+3. Require `Ehbp-Encapsulated-Key` and validate only documented formats
+   (`EhbpEncapsulatedKeySchema`): 64 hex digits for X25519 or 2240 for
+   hybrid encapsulation. The response nonce stays 64 hex digits.
+   Header shape alone cannot establish successful client verification.
 4. `X-Tinfoil-Enclave-Url` is **untrusted input**, allowlisted to `https` +
    `*.tinfoil.sh`. Without it, our credential-substituting relay is an open
    proxy. The upstream path comes from *our* routing, never from the header.
@@ -636,6 +643,12 @@ POST     /sealed/v1/*          EHBP ciphertext relay. POST only. Includes decisi
 7. A 2xx upstream response must carry a valid `Ehbp-Response-Nonce` or we return
    502. That header is the fail-closed signal that the reply came back encrypted.
 8. No fallback to `/v1/*`, ever. Every failure is an error, never a downgrade.
+9. V3 attestation GETs carry no credentials or inference bodies. Forward
+   the challenge and optional exclusions to the fixed ATC router endpoint;
+   for enclave refresh validate the host and forward only the challenge
+   to its fixed well-known path. Reject redirects, avoid caching, preserve
+   `Tinfoil-Router-Host` and expose it to browsers. Allow SDK headers on
+   preflight. See [Tinfoil's proxy contract](https://docs.tinfoil.sh/guides/proxy-server.md).
 
 ### Three Workers-specific gotchas, all found the hard way
 
@@ -905,9 +918,9 @@ checkbox, so it is recorded rather than deleted.
    reason it was dropped is that a BayLeaf-served trust policy is circular: the
    guarantee is carried entirely by the client, and Tinfoil's verifier already
    checks SEV-SNP hardware, Sigstore source provenance against a pinned config
-   repo, runtime measurement, and HPKE key binding. BayLeaf cannot forge the
-   attestation bundle (verified: all five mutation classes are refused
-   client-side), and a client that skips verification gets none of the guarantee
+   repo, runtime measurement, and HPKE key binding. The legacy client refused
+   the five tested bundle mutations. That evidence predates V3. A client
+   that skips verification gets none of the guarantee
    no matter what we publish. Pinning is a client-side obligation we can neither
    enforce nor usefully substitute for. Revisit only when there is a mechanical
    consumer of an accepted-measurement policy; issue #62 is the first plausible
@@ -1265,7 +1278,9 @@ this facet; run `npm run test:hf` and `npm run test:docs`.
 /web/search              POST: web search (Tavily)
 /web/fetch               POST: fetch page content from one or more URLs (Tavily Extract)
 /sealed/health          GET: Sealed kill-switch state + upstream reachability (issue #55)
-/sealed/attestation     GET|POST: relay of the signed Tinfoil attestation bundle
+/sealed/attestation     GET|POST: legacy Tinfoil attestation bundle
+/sealed/router-attestation              GET: V3 candidate router and document
+/sealed/.well-known/tinfoil-attestation GET: V3 enclave document
 /sealed/models          GET: Sealed Tinfoil catalog with bare model IDs
 /sealed/v1/*            POST: EHBP ciphertext relay. POST only, no plaintext fallback
 /.well-known/opencode                 GET: OpenCode discovery for standard BayLeaf
@@ -1297,6 +1312,6 @@ this facet; run `npm run test:hf` and `npm run test:docs`.
 - Don't hand-code OpenAPI schemas — define Zod schemas in `schemas.ts` and use `createRoute()`
 - Don't display API keys in plaintext (no `type="text"` inputs, no visible tokens in the page). Users may screen-share while demoing the system. Always use `type="password"` inputs and "Copy" buttons that write to the clipboard. The key value should never be visible on screen.
 - Don't add body parsing, buffering, logging, or a `GET` handler to
-  `routes/sealed.ts`, and don't merge it into `routes/proxy.ts`. Read the
+  `/sealed/v1/*`, and don't merge it into `routes/proxy.ts`. Read the
   invariants section above first: several of those look like cleanups and are
   actually the security properties.

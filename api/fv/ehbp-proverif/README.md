@@ -16,6 +16,13 @@ per-credential state, `../evidence/2026-11-29-tinfoil-state-audit.md`, which
 addresses the statelessness assumption that query Q5 shows is load-bearing.
 Line references to `sealed.ts` below are to its pre-#182 revision (414df4a).
 
+**Scope for the [V3 migration](../../README.md#sealed-v3-migration).** The
+model assumes an authenticated enclave key. It covers neither attestation
+relay, router discovery, SDK verification nor the deployed Worker. Its results
+apply only to the symbolic protocol and assumptions below. They do not qualify
+new wire formats or clients. The dated source audit applies to the revisions
+it names; it does not establish the state policy of a new router build.
+
 This is a proof of concept by an agent, not a reviewed verification. Read
 "What this does NOT show" before citing it.
 

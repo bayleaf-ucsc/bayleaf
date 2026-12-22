@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["tinfoil"]
+# dependencies = ["tinfoil[openai]==0.16.1"]
 # ///
 """Explicit-model canary through the attested EHBP relay, not plaintext inference.
 
@@ -13,14 +13,14 @@ import json
 import os
 import time
 
-from tinfoil import TinfoilAI
+from tinfoil import OpenAIClient
+from client import router
 
 base = os.environ.get("BAYLEAF_SEALED_URL", "https://api.bayleaf.dev/sealed").rstrip("/")
 model = os.environ.get("SEALED_CANARY_MODEL", "deepseek-v4-1-flash")
-client = TinfoilAI(
+client = OpenAIClient(
+    router(base),
     api_key=os.environ["BAYLEAF_API_KEY"],
-    base_url=f"{base}/v1/",
-    attestation_bundle_url=base,
     timeout=180,
 )
 

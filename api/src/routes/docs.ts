@@ -15,7 +15,7 @@ import { OpenAPIHono } from '@hono/zod-openapi';
 import type { AppEnv, UserKeyRow } from '../types';
 import { getSession } from '../utils/session';
 import { isCampusPassEligible } from '../utils/ip';
-import { BAYLEAF_TOKEN_PREFIX, SEALED_PLUGIN } from '../constants';
+import { BAYLEAF_TOKEN_PREFIX, SEALED_PLUGIN, SEALED_PLUGIN_NOTICE, SEALED_PLUGIN_RELEASED } from '../constants';
 
 export const docsRoutes = new OpenAPIHono<AppEnv>();
 
@@ -58,7 +58,7 @@ docsRoutes.get('/opencode/skills/index.json', (c) => c.json({
     ...(c.env.INBOXES_ENABLED === 'true' ? [{ name: 'bayleaf-inboxes',
       version: c.env.INBOXES_PILOT_OWNER ? '2-pilot' : '5', files: ['bayleaf-inboxes.md'] }] : []),
     ...(c.env.ROOMS_ENABLED === 'true' ? [{ name: 'bayleaf-rooms', version: '2', files: ['bayleaf-rooms.md'] }] : []),
-    ...(c.env.SEALED_ENABLED === 'true' ? [{ name: 'bayleaf-sealed', version: '3', files: ['bayleaf-sealed.md'] }] : []),
+    ...(c.env.SEALED_ENABLED === 'true' ? [{ name: 'bayleaf-sealed', version: '4', files: ['bayleaf-sealed.md'] }] : []),
   ],
 }));
 
@@ -110,15 +110,12 @@ description: Set up, check or repair BayLeaf Sealed, encrypted LLM inference tha
 
 Sealed's promise is only as strong as the code that encrypts on this computer, so it runs
 only on an encryption plugin the person pins themselves. Follow "BayLeaf Sealed in
-OpenCode" in https://api.bayleaf.dev/llms.txt for the full recipe. In short:
+OpenCode" in https://api.bayleaf.dev/llms.txt for release status.
 
-0. Find out which OpenCode serves this chat: OpenChamber's built-in copy (its own
+${SEALED_PLUGIN_RELEASED ? `0. Find out which OpenCode serves this chat: OpenChamber's built-in copy (its own
    version, not the one opencode --version reports) or the opencode command's shared
    service (OpenChamber: Settings, General, OpenCode Server). Both read the same
-   opencode.json and sign-ins. Sealed needs 2.4.5 or later. OpenChamber's built-in
-   OpenCode also needs opencode-tinfoil 0.4.2 or later (#193): with 0.4.1, requests fail
-   with "Invalid bayleaf-sealed-remote/chat-completions stream event". Replace the pin
-   (opencode plugin remove opencode-tinfoil@0.4.1, then step 2) instead of debugging.
+   opencode.json and sign-ins. Sealed needs 2.4.5 or later and the exact V3 pin below.
 1. Verify the release: in a new empty directory, npm install ${SEALED_PLUGIN}, then
    npm audit signatures must report verified attestations (no npm: check the provenance
    panel on npmjs.com/package/opencode-tinfoil, or ask the person to install Node.js).
@@ -127,7 +124,7 @@ OpenCode" in https://api.bayleaf.dev/llms.txt for the full recipe. In short:
    No opencode command? Try ~/.opencode/bin/opencode before concluding it is missing.
 3. With the BayLeaf OpenChamber extension, restart OpenChamber and run its bayleaf_doctor
    tool, then {"sealed": true} to test. Otherwise add the bayleaf-sealed provider llms.txt
-   shows, with models from https://api.bayleaf.dev/sealed/catalog.
+   shows, with models from https://api.bayleaf.dev/sealed/catalog.` : SEALED_PLUGIN_NOTICE}
 
 If the Sealed test fails, report its message to the person and stop: do not
 investigate further or read credential files.

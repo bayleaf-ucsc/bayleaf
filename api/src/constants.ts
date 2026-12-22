@@ -59,7 +59,32 @@ export const OPENCHAMBER_VIDEO = 'openchamber/connect-bayleaf-f52c8908a416';
  * the version BayLeaf recommends users pin themselves. No remote config names it
  * any more, since the Sealed login is retired. See politics/SECURITY.md.
  */
-export const SEALED_PLUGIN = 'opencode-tinfoil@0.4.2';
+export const SEALED_PLUGIN = 'opencode-tinfoil@0.5.0';
+// Enable the install recipe only after publication, provenance checks and
+// deployment of both V3 relays. Bump the Sealed skill version at that point.
+export const SEALED_PLUGIN_RELEASED = false;
+export const SEALED_PLUGIN_NOTICE = `${SEALED_PLUGIN} is the V3 release candidate. Do not install it yet.
+Wait for a published, verified release and updated BayLeaf setup instructions.
+Older pins depend on legacy attestation scheduled to retire January 16, 2027.
+Never switch to plaintext to work around an attestation failure.`;
+export const SEALED_PYTHON_PACKAGE = 'tinfoil[openai]==0.16.1';
+export function sealedPythonExample(model: string): string {
+  return `import os
+from tinfoil import EHBP, AttestationRelay, OpenAIClient, RouterAttestationRelay, RouterHTTPClient
+
+proxy = "https://api.bayleaf.dev/sealed"
+router = RouterHTTPClient(
+    transport=EHBP(proxy_url=proxy),
+    fetch_attestation=AttestationRelay(proxy),
+    fetch_router_attestation=RouterAttestationRelay(proxy),
+)
+with OpenAIClient(router, api_key=os.environ["BAYLEAF_API_KEY"]) as client:
+    response = client.chat.completions.create(
+        model=${JSON.stringify(model)},
+        messages=[{"role": "user", "content": "Hello!"}],
+    )
+    print(response.choices[0].message.content)`;
+}
 
 /**
  * Tinfoil admin/control plane, used only for per-user key lifecycle on the

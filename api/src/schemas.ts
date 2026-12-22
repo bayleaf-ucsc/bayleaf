@@ -220,6 +220,18 @@ export const SealedHealthResponseSchema = z.object({
   attestation_reachable: z.boolean(),
 }).openapi('SealedHealthResponse');
 
+// SDK relay parameters: a fresh 32-byte challenge and DNS names only.
+export const SealedHostSchema = z.string().max(253).regex(
+  /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+tinfoil\.sh$/,
+);
+const challenge = z.string().regex(/^[0-9a-f]{64}$/);
+export const SealedRouterQuery = z.object({
+  nonce: challenge,
+  exclude: z.string().refine(value => value.split(',').every(host => SealedHostSchema.safeParse(host).success))
+    .optional().openapi({ description: 'Comma-separated Tinfoil router hostnames already tried.' }),
+}).strict();
+export const SealedEnclaveQuery = z.object({ nonce: challenge, enclave: SealedHostSchema }).strict();
+
 export const SealedAttestationRequestSchema = z.object({}).passthrough().openapi('SealedAttestationRequest', {
   description:
     'Tinfoil SDK routing metadata, relayed without interpretation. Clients should let the SDK construct this body.',

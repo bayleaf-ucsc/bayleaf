@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["tinfoil<0.16", "certifi", "httpx"]  # 0.16 removed TinfoilAI and SecureClient
+# dependencies = ["tinfoil[openai]==0.16.1", "certifi", "httpx"]
 # ///
 """
 BayLeaf Sealed conformance harness (issue #55).
@@ -13,8 +13,7 @@ that make the lane's claim falsifiable rather than merely asserted:
   2. The Worker observes only ciphertext, yet still receives usage metadata.
   3. Plaintext, tampered ciphertext, and destination substitution fail closed.
 
-Run against a local `wrangler dev` over https (the Tinfoil SDK hard-requires an
-https attestation bundle URL, so plain http localhost will not work):
+Run against a local `wrangler dev` over HTTPS (V3 also accepts loopback HTTP):
 
     npx wrangler dev --local-protocol https \
       --https-cert-path <cert> --https-key-path <key>
@@ -28,10 +27,7 @@ import json
 import os
 import sys
 
-# Local dev trust. Must combine certifi's roots WITH the dev cert: attestation
-# verification also reaches Sigstore's TUF CDN over real TLS, and a
-# dev-cert-only bundle fails with "Failed to refresh TUF metadata". Set inside
-# the process, never exported, or uv's own dependency resolution breaks.
+# Add the local dev cert to the public roots inside this process only.
 _ca = os.environ.get("SEALED_CA")
 if _ca:
     import certifi
@@ -45,11 +41,11 @@ if _ca:
     os.environ["REQUESTS_CA_BUNDLE"] = _combined
 
 import httpx  # noqa: E402
-from tinfoil import TinfoilAI  # noqa: E402
-from tinfoil.client import SecureClient  # noqa: E402
+from tinfoil import OpenAIClient  # noqa: E402
+from sealed.client import mount, router  # noqa: E402
 from ehbp.identity import ServerIdentity  # noqa: E402
 
-BASE = os.environ.get("SEALED_BASE", "https://localhost:8787/sealed")
+BASE = mount(os.environ.get("SEALED_BASE", "https://localhost:8787/sealed"))
 RELAY = f"{BASE}/v1/chat/completions"
 
 # How the harness authenticates TO BayLeaf (distinct from the credential BayLeaf
@@ -80,11 +76,12 @@ def check(passed: bool, name: str, detail: str = "") -> None:
 # Setup: verify attestation through the relay and grab the enclave HPKE key.
 # ─────────────────────────────────────────────────────────────────────────────
 print("\n=== setup: attestation via the relay ===")
-sc = SecureClient(base_url=f"{BASE}/v1/", attestation_bundle_url=BASE)
-ground_truth = sc.verify()
+sc = router(BASE)
+# Exercise refresh explicitly, even when discovery succeeded immediately.
+ground_truth = sc.reverify().verified_facts
 ENCLAVE = sc.enclave
 HPKE_HEX = ground_truth.hpke_public_key
-check(bool(ENCLAVE), "attestation bundle verified client-side", f"enclave={ENCLAVE}")
+check(bool(ENCLAVE), "V3 attestation verified client-side", f"enclave={ENCLAVE}")
 check(bool(HPKE_HEX), "enclave exposed an HPKE public key", f"{HPKE_HEX[:16]}...")
 
 
@@ -117,7 +114,7 @@ PAYLOAD = {
 # 1. A normal encrypted completion succeeds, via the real SDK.
 # ─────────────────────────────────────────────────────────────────────────────
 print("\n=== 1. encrypted completion succeeds ===")
-client = TinfoilAI(api_key=AUTH, base_url=f"{BASE}/v1/", attestation_bundle_url=BASE)
+client = OpenAIClient(sc, api_key=AUTH)
 resp = client.chat.completions.create(**PAYLOAD)
 content = (resp.choices[0].message.content or "").strip()
 check(CANARY in content.upper(), "SDK round trip returned the expected completion", repr(content))
@@ -181,9 +178,7 @@ with httpx.Client(timeout=120.0) as hc:
     check(r.status_code == 400, "plaintext request rejected", f"status={r.status_code}")
     check(CANARY not in r.text, "rejection did not echo the prompt back")
 
-    # 3b. Bodyless GET. Must not be served: without an encrypted request body
-    # the encapsulated key is unauthenticated and an intermediary could
-    # substitute its own, making the response readable to the relay.
+    # 3b. Bodyless GET. Current EHBP leaves bodyless replies unprotected.
     r = hc.get(RELAY, headers={"Authorization": f"Bearer {AUTH}"})
     check(r.status_code == 405, "bodyless GET on the ciphertext route rejected", f"status={r.status_code}")
 

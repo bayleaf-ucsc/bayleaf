@@ -1,13 +1,13 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["tinfoil>=0.15.0,<0.16", "httpx"]
+# dependencies = ["tinfoil[openai]==0.16.1", "httpx"]
 # ///
 """Local, fail-closed OpenAI-compatible transport for BayLeaf Sealed.
 
 The process is intentionally boring: any OpenAI-compatible client talks JSON
-to localhost, while TinfoilAI verifies the enclave and performs EHBP locally.
-BayLeaf sees only the encrypted request and the caller's relay credential.
+to localhost, while the SDK verifies the enclave and performs EHBP locally.
+BayLeaf sees encrypted bodies, the caller's credential and request metadata.
 """
 
 import json
@@ -17,10 +17,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
 import httpx
-from tinfoil import TinfoilAI
-from tinfoil.client import SecureClient
+from tinfoil import OpenAIClient
+from client import decisions, mount, router
 
-BASE = os.environ.get("BAYLEAF_SEALED_URL", "https://api.bayleaf.dev/sealed").rstrip("/")
+BASE = mount(os.environ.get("BAYLEAF_SEALED_URL", "https://api.bayleaf.dev/sealed"))
 KEY = os.environ.get("BAYLEAF_API_KEY")
 HOST = os.environ.get("BAYLEAF_SEALED_BIND", "127.0.0.1")
 PORT = int(os.environ.get("BAYLEAF_SEALED_PORT", "3310"))
@@ -42,14 +42,8 @@ def models() -> dict:
 
 # Verify before opening the local listener. This is deliberately separate from
 # the first completion so a misconfigured client cannot look healthy in the UI.
-verifier = SecureClient(base_url=f"{BASE}/v1/", attestation_bundle_url=BASE)
-verifier.verify()
-
-client = TinfoilAI(
-    api_key=KEY,
-    base_url=f"{BASE}/v1/",
-    attestation_bundle_url=BASE,
-)
+connection = router(BASE)
+client = OpenAIClient(connection, api_key=KEY)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -82,8 +76,11 @@ class Handler(BaseHTTPRequestHandler):
             request = json.loads(self.rfile.read(length))
             if path == "/v1/decisions":
                 # Tinfoil's native decision schema; no streaming.
-                self.send_json(200, client.decisions.create(**request).model_dump())
+                self.send_json(200, decisions(connection, KEY, request).json())
                 return
+            # JSON fields must never become transport headers or query params.
+            if {"extra_headers", "extra_query", "extra_body", "timeout"}.intersection(request):
+                raise ValueError("Unsupported client option")
             response = client.chat.completions.create(**request)
             if request.get("stream"):
                 self.send_response(200)

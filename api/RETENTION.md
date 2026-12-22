@@ -116,6 +116,12 @@ enclave-bound private key, so a body-logging revision would capture ciphertext.
 Requests lacking end-to-end encryption are **rejected**, not served over a
 readable path. There is no plaintext fallback through Sealed.
 
+The [V3 protocol](README.md#sealed-v3-migration) replaces the client's
+legacy bundle fetch with router and enclave attestation GETs through BayLeaf.
+The relay sees fresh challenges, host selections and any excluded hosts.
+Keep those requests free of user content and credentials, with no logging
+or caching. The client verifies the returned documents locally.
+
 Tinfoil's current Sealed catalog lists only open-weight models. The requested
 model field is inside the encrypted request body and is unreadable by BayLeaf.
 For non-streaming responses, however, Tinfoil's usage header reports the model
@@ -154,7 +160,9 @@ own `user_cache_secret` ([Tinfoil: prompt caching](https://docs.tinfoil.sh/sdk/p
 Without one, a cached count can confirm another caller's guessed prompt prefix
 (`fv/evidence/2026-11-29-tinfoil-state-audit.md`). Clients that want to avoid
 cross-user cache hits send a stable, private secret for each user, or vary the start of
-their prompts.
+their prompts. For supported requests the V3 router SDKs default
+to a random secret shared within a process (or browser page). Multiple
+people using one process still need separate secrets.
 
 Sealed also introduces the confidential-inference provider (currently
 Tinfoil) as a **metadata processor**: it receives a per-user API key, token

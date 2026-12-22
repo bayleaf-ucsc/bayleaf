@@ -133,7 +133,16 @@ BayLeaf applies ZDR everywhere and pursues ZOA where practical.
 
   The same circularity applies one level up: the claim is only as strong as
   the client code that verifies and encrypts, and who can change it. Sealed
-  therefore runs only on encryption code the user pins.
+  in OpenChamber therefore relies on encryption code the user pins.
+
+  **[V3 verification](../api/README.md#sealed-v3-migration).** The
+  client retrieves router and enclave attestation documents through BayLeaf
+  and verifies them locally before using EHBP. The relay sees challenges
+  and host choices. The existing [symbolic model](../api/fv/ehbp-proverif/README.md)
+  assumes a verified key; it does not establish correct V3 verification.
+  The earlier source review also cannot establish that a new router keeps
+  no content retrievable with BayLeaf's credential. Confirm that assumption
+  separately before relying on it for the new deployment.
 
   - **Retired: the Sealed login.** `opencode auth login
     https://api.bayleaf.dev/sealed` loaded a BayLeaf-served remote config at
@@ -148,8 +157,8 @@ BayLeaf applies ZDR everywhere and pursues ZOA where practical.
     replaces it, so a leftover login loads nothing, and the login can no
     longer be set up. No BayLeaf remote config names Sealed's encryption code.
   - **Supported: a pinned `opencode-tinfoil`.** The user pins the encryption
-    plugin in their own OpenCode config (`opencode plugin add
-    opencode-tinfoil@0.4.2`), either for the OpenChamber extension or with a
+    plugin in their own OpenCode config (deployed legacy setup: `0.4.2`;
+    pending V3 pin: `0.5.0`), either for the OpenChamber extension or with a
     hand-written provider (`llms.txt` and the `bayleaf-sealed` skill give the
     recipe, from a public, content-free model catalog at `/sealed/catalog`).
     The extension never ships or chooses that code: it registers Sealed models
@@ -226,13 +235,12 @@ non-production Workers under the same policy. Include dynamic destinations
 such as sandbox toolbox and Tinfoil enclave hosts. Production rollback is to
 remove the hybrid requirement and restore the previous negotiation settings.
 
-Sealed's [EHBP](https://docs.tinfoil.sh/resources/ehbp) currently uses X25519 at
-the application layer. The TLS setting does not change that encryption or the
-attestation signature chain. Adopt a post-quantum EHBP format only once Tinfoil
-ships enclave and client support. Verify that the client binds the selected
-suite and key to verified attestation, rejects downgrade in PQ-required mode,
-and still decrypts both streaming and non-streaming responses through the
-opaque relay. Track post-quantum attestation signatures separately.
+The deployed [EHBP](https://docs.tinfoil.sh/resources/ehbp) relay
+accepts X25519 and hybrid MLKEM768-X25519 encapsulations. V3 SDKs use hybrid
+where the verified enclave and client runtime support it. V3 alone does
+not guarantee hybrid encryption. Qualify streaming and non-streaming
+responses through the relay for each supported format. TLS negotiation
+and attestation signatures are separate from this application-layer choice.
 
 ### 2.4 Retention and deletion
 

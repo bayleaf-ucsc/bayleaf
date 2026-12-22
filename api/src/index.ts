@@ -108,13 +108,14 @@ const apiCors = cors({
 });
 // Browser Sealed clients (the Tinfoil JS SDK) send EHBP headers plus the OpenAI
 // SDK's x-stainless-* telemetry headers, and must read Ehbp-Response-Nonce to
-// decrypt the reply. Omitting allowHeaders reflects the preflight's request, which
+// decrypt the reply and Tinfoil-Router-Host for V3 discovery. Omitting
+// allowHeaders reflects the preflight (including Tinfoil-SDK and Tinfoil-SDK-Version), which
 // is safe here: origin is '*' without credentials, and sealed.ts forwards only
 // an allowlist upstream regardless of what the browser was allowed to send.
 const sealedCors = cors({
   origin: '*',
   allowMethods: ['GET', 'POST', 'OPTIONS'],
-  exposeHeaders: ['Ehbp-Response-Nonce', 'X-Tinfoil-Usage-Metrics', 'WWW-Authenticate'],
+  exposeHeaders: ['Tinfoil-Router-Host', 'Ehbp-Response-Nonce', 'X-Tinfoil-Usage-Metrics', 'WWW-Authenticate'],
   maxAge: 86400,
 });
 // The HF artifact gateway is keyless and read-only. Browsers send Range (and

@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["tinfoil>=0.15.0"]
+# dependencies = ["tinfoil==0.16.1", "httpx"]
 # ///
 """Sealed decision qualification with synthetic content.
 
@@ -13,9 +13,9 @@ Never prints or persists credentials.
 import os
 
 import httpx
-from tinfoil import TinfoilAI
+from sealed.client import decisions, mount, router
 
-BASE = os.environ.get("SEALED_BASE", "https://api.bayleaf.dev/sealed").rstrip("/")
+BASE = mount(os.environ.get("SEALED_BASE", "https://api.bayleaf.dev/sealed"))
 KEY = os.environ["BAYLEAF_API_KEY"]
 MODELS = os.environ.get("SEALED_DECISION_MODELS", "decision-small,decision-medium,decision-large").split(",")
 INPUT = "Synthetic test: checkout returns HTTP 503 for every customer right now."
@@ -38,17 +38,16 @@ catalog = httpx.get(f"{BASE}/models", timeout=30).json()["data"]
 listed = {m["id"] for m in catalog if "/v1/decisions" in m.get("endpoints", [])}
 check(set(MODELS) <= listed, "catalog lists decision models with /v1/decisions", ", ".join(sorted(listed)))
 
-client = TinfoilAI(api_key=KEY, base_url=f"{BASE}/v1/", attestation_bundle_url=BASE)
+client = router(BASE)
 check(bool(client.enclave), "attestation verified through the relay", client.enclave)
 
 for model in MODELS:
-    raw = client.decisions.with_raw_response.create(model=model, input=INPUT, questions=QUESTIONS)
-    decision = raw.parse()
-    answers = {a.name: a for a in decision.answers}
+    raw = decisions(client, KEY, {"model": model, "input": INPUT, "questions": QUESTIONS})
+    answers = {a["name"]: a for a in raw.json()["answers"]}
     check(raw.headers.get("x-bayleaf-sealed-relay") == "ciphertext", f"{model}: relayed as ciphertext")
     check(set(answers) == {"outage", "team", "severity"}, f"{model}: all three typed answers",
-          f"p(outage)={answers['outage'].probability:.3f} team={answers['team'].choice} "
-          f"severity={answers['severity'].score:.2f}")
+          f"p(outage)={answers['outage']['probability']:.3f} team={answers['team']['choice']} "
+          f"severity={answers['severity']['score']:.2f}")
     # What the relay could see: token metadata only, never the answers.
     check(bool(raw.headers.get("x-tinfoil-usage-metrics")), f"{model}: usage metadata visible to relay",
           raw.headers.get("x-tinfoil-usage-metrics", "none"))

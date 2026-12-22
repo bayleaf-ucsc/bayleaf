@@ -159,7 +159,11 @@ It prints an approval link with a request code. The browser part is the same as 
 
 The extension effectively does the same thing. Both give you the same `bayleaf-remote` provider, the same curated models, and the same API key. The differences are in the plumbing. The extension stores its own sign-in, separate from the terminal's, and refreshes the model list itself about every ten minutes. OpenChamber's usage display works only with the extension's sign-in. If you have both, OpenChamber's Connect provider lists BayLeaf twice (the extension's entry and `api.bayleaf.dev`). That's harmless, and the extension's key is the one used.
 
-The extension also gives you **BayLeaf Sealed**, the encrypted option, with the same sign-in, once you add its encryption plugin to your own OpenCode settings. Sealed needs OpenCode 2.4.5 or later; if the OpenChamber you have bundles an older one, the doctor says so and Sealed stays off until OpenChamber updates. Run this once in a terminal:
+The extension also gives you **BayLeaf Sealed**, the encrypted option, with the same sign-in, once you add its encryption plugin to your own OpenCode settings. Sealed needs OpenCode 2.4.5 or later; if the OpenChamber you have bundles an older one, the doctor says so and Sealed stays off until OpenChamber updates.
+
+**Desktop update pending:** BayLeaf's API now supports [Tinfoil V3](api/README.md#sealed-v3-migration). The published `0.4.2` plugin uses the older verification service and will need replacing before January 16, 2027. `0.5.0` is a release candidate. Wait for the verified release and updated instructions here before changing your pin for V3. If verification fails, keep the conversation on Sealed and check the doctor. Standard BayLeaf has different privacy terms.
+
+For the current legacy service, run this once in a terminal:
 
 ```sh
 opencode plugin add opencode-tinfoil@0.4.2

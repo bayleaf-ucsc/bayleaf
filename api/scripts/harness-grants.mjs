@@ -440,13 +440,13 @@ try {
     const campusIP = { 'CF-Connecting-IP': '192.0.2.90' };
     const sealedHeaders = { 'Ehbp-Encapsulated-Key': '0'.repeat(64), 'X-Tinfoil-Enclave-Url': 'https://synthetic.tinfoil.sh' };
     const standard = await infer(undefined, {}, '/v1/chat/completions', campusIP);
-    const sealed = await request('/sealed/v1/chat/completions', { method: 'POST', headers: { ...campusIP, ...sealedHeaders } });
+    const sealed = await request('/sealed/v1/chat/completions', { method: 'POST', body: 'synthetic-ciphertext', headers: { ...campusIP, ...sealedHeaders } });
     for (const response of [standard, sealed]) {
       const { error } = await expect(response, 429);
       assert.match(error.message, /Campus Pass.*shared on this network address.*Resets at \d{4}-\d{2}-\d{2}T00:00.*web tools still work.*free API key/i);
     }
     await db.prepare('UPDATE user_keys SET sealed_rpd_date=?, sealed_rpd_count=500 WHERE email=?').bind(today, 'owner@example.test').run();
-    const keyed = await request('/sealed/v1/chat/completions', { key: 'sk-bayleaf-owner', method: 'POST', headers: sealedHeaders });
+    const keyed = await request('/sealed/v1/chat/completions', { key: 'sk-bayleaf-owner', method: 'POST', body: 'synthetic-ciphertext', headers: sealedHeaders });
     const { error } = await expect(keyed, 429);
     assert.match(error.message, /your API account.*Sealed.*midnight UTC.*Standard.*web tools/i);
   });

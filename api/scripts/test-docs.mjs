@@ -151,7 +151,7 @@ try {
       { name: 'bayleaf-platform', version: '9-inboxes-rooms', files: ['bayleaf-platform.md'] },
       { name: 'bayleaf-inboxes', version: '5', files: ['bayleaf-inboxes.md'] },
       { name: 'bayleaf-rooms', version: '2', files: ['bayleaf-rooms.md'] },
-      { name: 'bayleaf-sealed', version: '3', files: ['bayleaf-sealed.md'] },
+      { name: 'bayleaf-sealed', version: '4', files: ['bayleaf-sealed.md'] },
     ]);
     const roomSkill = await (await get(catalogBase + 'bayleaf-rooms/bayleaf-rooms.md')).text();
     assert.match(roomSkill, /^---\nname: bayleaf-rooms\ndescription: .+\n---\n/);
@@ -273,11 +273,21 @@ try {
    {
      const sealedSkill = await (await get(catalogBase + 'bayleaf-sealed/bayleaf-sealed.md')).text();
      assert.match(sealedSkill, /^---\nname: bayleaf-sealed\ndescription: .+\n---\n/);
-     for (const phrase of ['opencode plugin add opencode-tinfoil@', 'npm audit signatures', 'configRepo', 'opencode auth logout https://api.bayleaf.dev/sealed']) {
+     assert.doesNotMatch(sealedSkill, /(?:npm install|plugin add) opencode-tinfoil@/);
+     for (const phrase of ['opencode-tinfoil@0.5.0', 'Do not install it yet', 'configRepo', 'opencode auth logout https://api.bayleaf.dev/sealed']) {
        assert.ok(sealedSkill.includes(phrase), `Sealed skill must carry the pinned recipe: ${phrase}`);
      }
    }
   const llms = await (await get('/llms.txt')).text();
+  assert.doesNotMatch(llms, /(?:npm install|plugin add) opencode-tinfoil@|TinfoilAI|attestation_bundle_url/);
+  for (const phrase of ['tinfoil[openai]==0.16.1', 'EHBP(proxy_url=proxy)', 'AttestationRelay(proxy)', 'RouterAttestationRelay(proxy)', 'Do not install it yet']) {
+    assert.ok(llms.includes(phrase), phrase);
+  }
+  const router = spec.paths['/sealed/router-attestation'].get;
+  assert.ok(router.responses[200].headers['Tinfoil-Router-Host']);
+  assert.deepEqual(router.parameters.map(p => p.name), ['nonce', 'exclude']);
+  assert.deepEqual(spec.paths['/sealed/.well-known/tinfoil-attestation'].get.parameters.map(p => p.name), ['nonce', 'enclave']);
+  assert.equal(spec.paths['/sealed/attestation'].get.deprecated, true);
   assert.ok(llms.includes('#### BayLeaf Sealed in OpenCode') && !llms.includes('opencode auth login https://api.bayleaf.dev/sealed\n'), 'Sealed is pinned, not a login');
   // pin: published JSON example must keep OpenRouter's exact routing field names.
   assert.ok(llms.includes('"provider": {"only": ["EXACT-PROVIDER-SLUG"], "allow_fallbacks": false}'));

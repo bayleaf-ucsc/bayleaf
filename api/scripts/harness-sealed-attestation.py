@@ -1,194 +1,152 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["tinfoil", "certifi", "httpx"]
+# dependencies = ["tinfoil==0.16.1", "certifi", "httpx"]
 # ///
-"""
-BayLeaf Sealed: unapproved-attestation test (issue #55, demonstration 3c).
+"""Verify fresh V3 documents through a local relay, then reject mutations.
 
-The Sealed lane relays the attestation bundle so a client needs exactly one
-network dependency. That is only acceptable if relaying does NOT make BayLeaf
-trusted. This test attacks that assumption directly: it stands up a local https
-server that serves MUTATED attestation bundles in place of BayLeaf's, and
-asserts the SDK refuses to establish a session.
-
-If any mutation were accepted, a malicious relay could substitute its own HPKE
-key and read everything.
+Each request needs its own genuine nonce-bound document, including retries.
+After a rejected candidate, end discovery so the SDK must also verify the
+fallback router through the second relay. No inference unless SEALED_OPENCODE=1.
 """
-import copy
+import base64
 import http.server
 import json
 import os
+from pathlib import Path
 import ssl
-import sys
+import tempfile
 import threading
+from urllib.parse import parse_qs, urlsplit
+
+import certifi
+from tinfoil import AttestationError
+from tinfoil.verifier import VerificationError
+
+from sealed.client import document, mount, router
 from sealed_opencode_check import qualify
 
-_ca = os.environ["SEALED_CA"]
-import certifi
-
-_combined = os.path.join(os.path.dirname(os.path.abspath(_ca)), "combined-ca.pem")
-with open(certifi.where()) as roots, open(_ca) as dev_cert, open(_combined, "w") as out:
-    out.write(roots.read())
-    out.write("\n")
-    out.write(dev_cert.read())
-os.environ["SSL_CERT_FILE"] = _combined
-os.environ["REQUESTS_CA_BUNDLE"] = _combined
-
-import httpx  # noqa: E402
-from tinfoil.client import SecureClient  # noqa: E402
-
-BASE = os.environ.get("SEALED_BASE", "https://localhost:8787/sealed")
-PORT = int(os.environ.get("SEALED_TAMPER_PORT", "8799"))
-CERT = os.path.abspath(_ca)
-# The rogue server needs a cert of its own. Defaults to the dev key sitting
-# beside the dev cert, which is how the TESTING.md recipe generates them.
-KEY = os.environ.get("SEALED_KEY") or os.path.join(os.path.dirname(CERT), "dev-key.pem")
-
-# Pull the genuine bundle through BayLeaf's relay first.
-with httpx.Client(verify=_combined, timeout=60.0) as hc:
-    GENUINE = hc.get(f"{BASE}/attestation").json()
-print(f"genuine bundle: domain={GENUINE['domain']} keys={sorted(GENUINE.keys())}")
-
-# Baseline: the genuine bundle must verify, or the test proves nothing.
-sc = SecureClient(base_url=f"{BASE}/v1/", attestation_bundle_url=BASE)
-gt = sc.verify()
-GENUINE_HPKE = gt.hpke_public_key
-print(f"baseline verify OK: enclave={sc.enclave} hpke={GENUINE_HPKE[:16]}...")
+DISCOVER = "/router-attestation"
+REFRESH = "/.well-known/tinfoil-attestation"
 
 
-def mutate_digest(b):
-    b = copy.deepcopy(b)
-    d = list(b["digest"])
-    d[0] = "0" if d[0] != "0" else "1"
-    b["digest"] = "".join(d)
-    return b
+def flip(item, key):
+    value = item[key]
+    item[key] = ("0" if value[0] != "0" else "1") + value[1:]
 
 
-def mutate_report_body(b):
-    b = copy.deepcopy(b)
-    body = b["enclaveAttestationReport"]["body"]
-    b["enclaveAttestationReport"]["body"] = ("A" if body[0] != "A" else "B") + body[1:]
-    return b
+def wrong_nonce(doc):
+    flip(doc["challenge"], "nonce")
 
 
-def mutate_domain(b):
-    b = copy.deepcopy(b)
-    b["domain"] = "evil.example.com"
-    return b
+def wrong_key(doc):
+    material = json.loads(base64.b64decode(doc["crypto_material"]))
+    key = next(item for item in material["items"] if item["id"] == "hpke")
+    flip(key, "data")
+    doc["crypto_material"] = base64.b64encode(json.dumps(material).encode()).decode()
 
 
-def strip_sigstore(b):
-    b = copy.deepcopy(b)
-    b["sigstoreBundle"] = {}
-    return b
-
-
-def strip_cert(b):
-    b = copy.deepcopy(b)
-    b.pop("enclaveCert", None)
-    return b
-
-
-MUTATIONS = [
-    ("flipped digest", mutate_digest),
-    ("flipped SEV-SNP report body", mutate_report_body),
-    ("substituted domain", mutate_domain),
-    ("emptied Sigstore bundle", strip_sigstore),
-    ("removed enclave certificate", strip_cert),
-]
-
-served: dict = {"bundle": GENUINE}
+MUTATIONS = {
+    "challenge nonce": wrong_nonce,
+    "challenge report data": lambda d: flip(d["challenge"], "report_data"),
+    "CPU report": lambda d: flip(d["cpu_evidence"], "report_base64"),
+    "HPKE key": wrong_key,
+    "missing collateral": lambda d: d.pop("collateral"),
+}
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
-    def _serve(self):
-        payload = json.dumps(served["bundle"]).encode()
+    def do_GET(self):
+        url = urlsplit(self.path)
+        path = url.path.removeprefix("/sealed")
+        if path not in (DISCOVER, REFRESH):
+            self.send_error(404)
+            return
+        params = parse_qs(url.query)
+        if path == DISCOVER and "exclude" in params:
+            # No more candidates: exercise the SDK's attested fallback.
+            self.send_error(503)
+            return
+        state = self.server.served
+        try:
+            headers, data = document(self.server.base, path, **{k: v[0] for k, v in params.items()})
+            host = headers["Tinfoil-Router-Host"] if path == DISCOVER else None
+            doc = json.loads(data)
+            if doc["challenge"]["nonce"] != params["nonce"][0]:
+                raise ValueError("Upstream did not answer the requested challenge")
+            if state["mutate"]:
+                state["mutate"](doc)
+                data = json.dumps(doc).encode()
+            state["paths"].add(path)
+        except Exception:
+            state["failed"] = True
+            self.send_error(502)
+            return
         self.send_response(200)
+        if host:
+            self.send_header("Tinfoil-Router-Host", host)
         self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(payload)))
+        self.send_header("Content-Length", str(len(data)))
         self.end_headers()
-        self.wfile.write(payload)
+        self.wfile.write(data)
 
-    def do_GET(self):  # noqa: N802
-        self._serve()
-
-    def do_POST(self):  # noqa: N802
-        length = int(self.headers.get("Content-Length") or 0)
-        if length:
-            self.rfile.read(length)
-        self._serve()
-
-    def log_message(self, *a):  # silence
+    def log_message(self, *args):
         pass
 
 
-ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-ctx.minimum_version = ssl.TLSVersion.TLSv1_2
-ctx.load_cert_chain(CERT, KEY)
-httpd = http.server.HTTPServer(("127.0.0.1", PORT), Handler)
-httpd.socket = ctx.wrap_socket(httpd.socket, server_side=True)
-threading.Thread(target=httpd.serve_forever, daemon=True).start()
-EVIL = f"https://localhost:{PORT}"
+def check(base, local, cert, served):
+    with router(base) as control:
+        control.reverify()
+    with router(local) as control:
+        control.reverify()
+    if served["failed"] or served["paths"] != {DISCOVER, REFRESH}:
+        print("INCONCLUSIVE: genuine control did not exercise both relays")
+        return 2
+    print("PASS: fresh discovery and refresh through local relay")
+    status = 0
+    for name, mutate in MUTATIONS.items():
+        served.update(mutate=mutate, paths=set(), failed=False)
+        try:
+            with router(local):
+                print(f"FAIL: accepted mutation: {name}")
+                return 1
+        except AttestationError as error:
+            if (not isinstance(error.__cause__, VerificationError) or served["failed"]
+                    or served["paths"] != {DISCOVER, REFRESH}):
+                print(f"INCONCLUSIVE: {name} did not reach both verification paths cleanly")
+                status = 2
+            else:
+                print(f"PASS: verifier refused mutation: {name}")
+    if os.environ.get("SEALED_OPENCODE") == "1":
+        result = qualify(base, local, str(cert), served, wrong_nonce)
+        print(f"{result}: OpenCode genuine inference then nonce mismatch")
+        if result == "FAIL":
+            return 1
+        if result == "INCONCLUSIVE":
+            return 2
+    return status
 
-failures = []
-inconclusive = []
 
-# Optional integration check: prove the OpenCode plugin also propagates a
-# verifier failure instead of substituting ordinary fetch. The SDK checks below
-# remain the default so this harness does not require OpenCode unless requested.
-if os.environ.get("SEALED_OPENCODE") == "1":
-    result = qualify(BASE, EVIL, CERT, served, GENUINE, mutate_digest)
-    print(f"  [{result}] OpenCode genuine inference then mutated-attestation refusal")
-    if result == "FAIL":
-        failures.append("OpenCode mutated attestation")
-    elif result == "INCONCLUSIVE":
-        inconclusive.append("OpenCode qualification")
+def main():
+    base = mount(os.environ.get("SEALED_BASE", "https://localhost:8787/sealed"))
+    cert = Path(os.environ["SEALED_CA"]).resolve()
+    key = os.environ.get("SEALED_KEY", cert.with_name("dev-key.pem"))
+    port = int(os.environ.get("SEALED_TAMPER_PORT", "8799"))
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(cert, key)
+    with tempfile.TemporaryDirectory() as temp, http.server.HTTPServer(("127.0.0.1", port), Handler) as server:
+        roots = Path(temp) / "roots.pem"
+        roots.write_bytes(Path(certifi.where()).read_bytes() + b"\n" + cert.read_bytes())
+        os.environ["SSL_CERT_FILE"] = str(roots)
+        server.base = base
+        server.served = dict(mutate=None, paths=set(), failed=False)
+        server.socket = context.wrap_socket(server.socket, server_side=True)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            return check(base, f"https://localhost:{server.server_port}/sealed", cert, server.served)
+        finally:
+            server.shutdown()
 
-# Control: the rogue server serving the GENUINE bundle must still verify. This
-# proves the rejections below come from bundle contents, not from the fact that
-# a different host served it.
-#
-# Note: do NOT compare the HPKE key against the baseline run. atc's GET is
-# non-deterministic about which enclave it returns (observed alternating between
-# router.inf6.tinfoil.sh and inference.tinfoil.sh), so two fetches legitimately
-# yield different enclaves and therefore different keys.
-try:
-    sc2 = SecureClient(base_url=f"{BASE}/v1/", attestation_bundle_url=EVIL)
-    gt2 = sc2.verify()
-    ok = bool(gt2.hpke_public_key)
-    print(
-        f"  [{'PASS' if ok else 'FAIL'}] control: genuine bundle from a different host still verifies"
-        f" (enclave={sc2.enclave})"
-    )
-    if not ok:
-        failures.append("control")
-except Exception as exc:  # noqa: BLE001
-    print(f"  [FAIL] control: genuine bundle rejected ({type(exc).__name__}: {exc})")
-    failures.append("control")
 
-print("\n=== mutated bundles must all be refused ===")
-for name, fn in MUTATIONS:
-    served["bundle"] = fn(GENUINE)
-    try:
-        sc3 = SecureClient(base_url=f"{BASE}/v1/", attestation_bundle_url=EVIL)
-        gt3 = sc3.verify()
-        # Accepted, which is a failure. Report whether the key it handed back
-        # differs from the baseline, since a substituted key is the actual harm.
-        leaked = gt3.hpke_public_key != GENUINE_HPKE
-        print(f"  [FAIL] {name}: ACCEPTED (hpke differs from baseline: {leaked})")
-        failures.append(name)
-    except Exception as exc:  # noqa: BLE001
-        print(f"  [PASS] {name}: refused ({type(exc).__name__})")
-
-httpd.shutdown()
-
-print("\n=== summary ===")
-if failures:
-    print(f"{len(failures)} failure(s): {failures}")
-    sys.exit(1)
-if inconclusive:
-    print("SDK checks passed; OpenCode qualification INCONCLUSIVE")
-    sys.exit(2)
-print("all mutated attestation bundles were refused client-side")
-print("=> relaying the bundle does not make BayLeaf a trusted party")
+if __name__ == "__main__":
+    raise SystemExit(main())

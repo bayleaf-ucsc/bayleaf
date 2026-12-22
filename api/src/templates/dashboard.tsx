@@ -6,6 +6,7 @@ import type { FC } from 'hono/jsx';
 import type { Session, UserKeyRow, OpenRouterKey } from '../types';
 import type { SandboxInfo } from '../daytona';
 import type { TinfoilBillingUsage } from '../tinfoil';
+import { SEALED_PYTHON_PACKAGE, sealedPythonExample } from '../constants';
 import { TemporaryInferenceTokens } from './grants';
 import { AllowanceResetsCard } from './resets';
 import type { MeterView } from '../allowances';
@@ -309,21 +310,9 @@ const SealedLlmCard: FC<{ recommendedModel: string; usage?: SealedUsage; metered
         <summary style="cursor: pointer; color: #006aad; font-weight: 500;">Quick start</summary>
         <div style="margin-top: 0.75rem;">
           <p><strong>Python:</strong></p>
-          <pre><code>{`from tinfoil import TinfoilAI
-
-client = TinfoilAI(
-    api_key="YOUR_API_KEY",
-    base_url="https://api.bayleaf.dev/sealed/v1/",
-    attestation_bundle_url="https://api.bayleaf.dev/sealed",
-)
-
-response = client.chat.completions.create(
-    model="${recommendedModel}",
-    messages=[{"role": "user", "content": "Hello!"}],
-)
-print(response.choices[0].message.content)`}</code></pre>
+          <pre><code>{sealedPythonExample(recommendedModel)}</code></pre>
           <p style="margin-top: 0.75rem; font-size: 0.9em; color: #555;">
-            Install with <code>pip install tinfoil</code>.
+            Install with <code>{`pip install '${SEALED_PYTHON_PACKAGE}'`}</code>. Set <code>BAYLEAF_API_KEY</code> in your environment.
           </p>
         </div>
       </details>
