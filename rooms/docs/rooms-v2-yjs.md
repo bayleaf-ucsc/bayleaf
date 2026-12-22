@@ -82,7 +82,11 @@ a gap in one client's updates stalls all its later edits on every peer.
 `diverged` means a local edit can never sync (a single change over the entry cap,
 such as an enormous paste, or an edit from a link without `append`). The provider
 stops sending but keeps showing others' edits. Tell the person and reload the
-page from the room; the unsyncable edit is lost.
+page from the room; the unsyncable edit is lost. If the provider cannot make
+a unique append key, `provider.on("diverged", ({ error }) => ...)` reports
+`idem_unavailable`. It tries `crypto.randomUUID()` and falls back to
+`crypto.getRandomValues()`. Offer a copy of local work before reloading
+in a browser with Web Crypto available.
 
 ## Export and exit
 

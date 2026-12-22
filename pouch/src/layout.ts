@@ -157,16 +157,16 @@ export function createLayout({ onPanel }: { onPanel?(panel: PanelName | null): v
     if (sideOpen() && (narrow() || overlay())) setSide(false, false);
     if (!$<HTMLTextAreaElement>('input').disabled) $('input').focus(); // the key itself lands in the box
   });
+  // Only at boot: no file is open, so a remembered Editor comes back as
+  // Files. A resize preserves the live editor and the desktop panel choice.
+  if (prefs.panel === undefined || prefs.panel === 'editor') prefs.panel = 'files';
+  function restoreFrame() {
+    setSide(!narrow() && !!prefs.side, false);
+    open(narrow() ? null : prefs.panel);
+  }
   addEventListener('resize', apply);
-  // Crossing the phone breakpoint: a drawer never stays open, the desktop frame comes back.
-  addEventListener('resize', () => { if (!narrow()) apply(); }, { passive: true });
-  NARROW.addEventListener('change', () => { setSide(!narrow() && !!prefs.side, false); open(narrow() ? null : panel); });
-
-  // Boot: phones start on the chat; desktops restore the last panel (Files
-  // on a first visit, since files work before signing in). After a reload no
-  // file is open, so a remembered Editor comes back as Files.
-  setSide(!narrow() && !!prefs.side, false);
-  open(narrow() ? null : prefs.panel === undefined || prefs.panel === 'editor' ? 'files' : prefs.panel);
+  NARROW.addEventListener('change', restoreFrame);
+  restoreFrame();
 
   // An overlaid sidebar behaves like the phone drawer: a press outside it
   // closes it for now (the remembered preference stays open).

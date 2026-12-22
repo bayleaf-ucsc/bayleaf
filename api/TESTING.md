@@ -933,6 +933,18 @@ label/value relationships or browser behavior.
 
 ## OpenCode curl onboarding regression
 
+Run `npm run test:claim-approval` from `api/` for offline browser approval
+and both poll routes against in-memory SQLite with the real migrations.
+Only approval can provision. Poll consumes the claim once and returns the
+approved token only if it is still active. Revocation, rotation, deletion and
+legacy approvals without a fingerprint return 404.
+
+**Rollout:** Apply D1 migration `0027_claim_token_binding.sql` before deploying
+the API Worker. Never backfill existing approvals from the current key. Users
+with unbound approvals must restart sign-in. Older Workers can still provision
+at poll, so keep claim traffic paused during mixed-version propagation if a
+continuous guarantee is required. Roll forward with the binding check intact.
+
 Run `npm run test:claim-curl` from `api/` without credentials. It checks the
 Standard/Sealed start responses and legacy instruction routes, then runs the
 advertised Standard/Sealed/Sandbox curl commands against a local fixture with

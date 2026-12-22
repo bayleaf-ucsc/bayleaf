@@ -64,6 +64,7 @@
  *     initiator_network: string | null, // request.cf.asOrganization (0024)
  *     expires_at: number,            // ms since epoch
  *     approved_by: string | null,    // email of approving user
+ *     approved_token_hash: string | null, // fingerprint at approval (0027)
  *   }
  *
  * Security notes:
@@ -99,6 +100,7 @@ import type { Context } from 'hono';
 import type { AppEnv, Session } from '../types';
 import { getSession } from '../utils/session';
 import { ensureUserRow } from '../provision';
+import { hash } from '../grants';
 import { renderPage, ErrorPage } from '../templates/layout';
 import { setCookie, getCookie, deleteCookie } from 'hono/cookie';
 import { bucketKey } from '../utils/ip';
@@ -143,6 +145,7 @@ interface ClaimRecord {
   initiator_ip: string | null;
   initiator_country: string | null;
   approved_by: string | null;
+  approved_token_hash: string | null;
   curl_platform: 'windows' | 'unix' | null;
   // Migration 0024. Null for older rows and when the edge omits the fields.
   initiator_asn?: number | null;
@@ -308,11 +311,24 @@ async function getClaimByUser(c: Context<AppEnv>, userCode: string): Promise<Cla
   ).bind(userCode, Date.now()).first<ClaimRecord>();
 }
 
-async function consumeClaim(c: Context<AppEnv>, record: ClaimRecord): Promise<boolean> {
+async function consumeDenial(c: Context<AppEnv>, record: ClaimRecord): Promise<boolean> {
   const result = await claimDb(c).prepare(
-    'DELETE FROM claim_codes WHERE device_code = ? AND status = ? AND expires_at > ?',
-  ).bind(record.device_code, record.status, Date.now()).run();
+    `DELETE FROM claim_codes WHERE device_code = ? AND status = 'denied' AND expires_at > ?`,
+  ).bind(record.device_code, Date.now()).run();
   return result.meta.changes === 1;
+}
+
+// Consume and read the active token in the same primary statement. A poll
+// never provisions, and only the winning poll can compare the snapshot.
+async function consumeApproval(c: Context<AppEnv>, deviceCode: string): Promise<string | null> {
+  const row = await claimDb(c).prepare(
+    `DELETE FROM claim_codes
+     WHERE device_code = ? AND status = 'approved' AND expires_at > ?
+     RETURNING approved_token_hash,
+       (SELECT bayleaf_token FROM user_keys WHERE email = claim_codes.approved_by AND revoked = 0) AS token`,
+  ).bind(deviceCode, Date.now()).first<{ approved_token_hash: string | null; token: string | null }>();
+  if (!row?.token || !row.approved_token_hash) return null;
+  return await hash(row.token) === row.approved_token_hash ? row.token : null;
 }
 
 async function createClaim(
@@ -476,17 +492,13 @@ claimRoutes.get('/curl/poll', async (c) => {
     return c.body(null, 429);
   }
   if (record.status === 'denied') {
-    if (!await consumeClaim(c, record)) return c.text('Claim session expired.', 404);
+    if (!await consumeDenial(c, record)) return c.text('Claim session expired.', 404);
     deleteCookie(c, CURL_DEVICE_COOKIE, { path: '/auth/claim/curl' });
     return c.text('Authorization denied.', 403);
   }
-  if (!record.approved_by) {
-    return c.text('Approved claim has no identity.', 500);
-  }
-  const token = await ensureUserToken(record.approved_by, c.env);
-  if (!token) return c.text('Could not resolve the approved key.', 500);
-  if (!await consumeClaim(c, record)) return c.text('Claim session expired.', 404);
+  const token = await consumeApproval(c, deviceCode);
   deleteCookie(c, CURL_DEVICE_COOKIE, { path: '/auth/claim/curl' });
+  if (!token) return c.text('Claim session expired.', 404);
   console.log(`claim curl-success: user_code=${record.user_code} email=${record.approved_by ?? '-'}`);
   c.header('Cache-Control', 'no-store');
   return c.text(token);
@@ -617,9 +629,10 @@ claimRoutes.post('/approve', async (c) => {
     return renderPage(c, <ErrorPage title="Could not provision a key" message="Failed to provision your BayLeaf API key. Try the dashboard's Get key flow first, then run the setup command again." />, 500);
   }
   const result = await claimDb(c).prepare(
-    `UPDATE claim_codes SET status = 'approved', approved_by = ?
-     WHERE device_code = ? AND status = 'pending' AND expires_at > ?`,
-  ).bind(session.email, record.device_code, Date.now()).run();
+    `UPDATE claim_codes SET status = 'approved', approved_by = ?, approved_token_hash = ?
+     WHERE device_code = ? AND status = 'pending' AND expires_at > ?
+       AND EXISTS (SELECT 1 FROM user_keys WHERE email = ? AND revoked = 0 AND bayleaf_token = ?)`,
+  ).bind(session.email, await hash(token), record.device_code, Date.now(), session.email, token).run();
   if (result.meta.changes !== 1) {
     return renderPage(c, <ErrorPage title="Claim code expired" message="This claim has expired or was already answered." />, 409);
   }
@@ -636,6 +649,7 @@ claimRoutes.post('/approve', async (c) => {
 // ── GET /auth/claim/poll?d=DEVICE_CODE ───────────────────────────
 
 claimRoutes.get('/poll', async (c) => {
+  c.header('Cache-Control', 'no-store');
   const deviceCode = (c.req.query('d') ?? '').trim();
   if (!isWellFormedDeviceCode(deviceCode)) {
     return c.json({ status: 'expired' }, 404);
@@ -651,17 +665,11 @@ claimRoutes.get('/poll', async (c) => {
   }
   if (record.status === 'denied') {
     // One-shot delete on denial too, so a denied code can't be polled forever.
-    if (!await consumeClaim(c, record)) return c.json({ status: 'expired' }, 404);
+    if (!await consumeDenial(c, record)) return c.json({ status: 'expired' }, 404);
     return c.json({ status: 'denied' }, 410);
   }
-  // approved
-  if (!record.approved_by) {
-    await consumeClaim(c, record);
-    return c.json({ status: 'expired' }, 404);
-  }
-  const token = await ensureUserToken(record.approved_by, c.env);
-  if (!token) return c.json({ status: 'error' }, 500);
-  if (!await consumeClaim(c, record)) return c.json({ status: 'expired' }, 404);
+  const token = await consumeApproval(c, deviceCode);
+  if (!token) return c.json({ status: 'expired' }, 404);
   console.log(`claim poll-success: user_code=${record.user_code} email=${record.approved_by ?? '-'}`);
   return c.json({ status: 'approved', key: token }, 200);
 });

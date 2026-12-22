@@ -524,7 +524,7 @@ export function createTreeRegion(app: App): TreeRegion {
   $('erased-dismiss').onclick = () => { $('erased').hidden = true; };
 
   // ── Run script (D18, D19): the run tool without the model ────────────
-  // Its writes are attributed to the current session's run (egress, watches). Works offline.
+  // Its writes are attributed to run for file watches. Works offline.
   async function runScript(path: string) {
     const tools: App['boot']['toolList'][number][] = app.boot.toolList;
     const tool = tools.find((t): t is RunTool => t.name === 'run');

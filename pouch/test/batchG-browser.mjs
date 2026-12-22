@@ -142,6 +142,12 @@ try {
   await page.waitForTimeout(600);
   assert.equal(await reportFrame(page).textContent('#js'), 'scripts ran');
   await page.screenshot({ path: join(shots, 'batchG-report-interactive.png') });
+  await page.click('#log .md button:has-text("the report"), #log .md a:has-text("the report")');
+  assert.equal(await pressed(page, '#script-mode'), 'Static');
+  const js = page.frameLocator('#preview iframe.viewer').frameLocator('iframe').getByText('scripts did not run', { exact: true });
+  await js.waitFor(T);
+  ok('reopening the same report link while Interactive replaces the running report with a Static preview');
+  await page.click('#script-mode [data-scripts="on"]');
   await page.click('#close-file');
   await page.click('#log .md button:has-text("the report"), #log .md a:has-text("the report")');
   await page.waitForFunction(() => document.querySelector('#script-mode [aria-pressed="true"]')?.textContent === 'Static', null, T);

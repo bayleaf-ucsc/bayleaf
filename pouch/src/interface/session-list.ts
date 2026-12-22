@@ -29,7 +29,7 @@ export interface SubagentFocus { sid: string; id: ConversationId; from: string |
 export type AgentWho = Extract<AddonWho, { by: 'agent' }>;
 
 export interface SessionListRegion {
-  // The session whose run is active (a turn, a resumed run or Run script), if any.
+  // Busy hint for Run script. Concurrent turns can overwrite it.
   get activeRun(): string | null; set activeRun(v: string | null);
   egress: Egress;
   // The tools' egress hooks: approvals belong to the run's session, or a subagent's.
@@ -79,16 +79,13 @@ export function createSessionListRegion(app: App): SessionListRegion {
   });
 
   // ── Leaving the pouch (egress.ts, D10) ──────────────────────────────
-  // The bayleaf command asks before every request; a run belongs to the
-  // session it was sent from, even if you switch away meanwhile.
-  // The session whose run is active (a turn, a resumed run or Run script), if any.
+  // Advisory busy flag for Run script only. Concurrent turns can overwrite
+  // it, so approval and attribution always use the caller below.
   let activeRun: string | null = null;
-  const runSession = () => activeRun ?? (sessions.current ? String(sessions.current.id) : null);
-  const egress = createEgress({ sessionTitle: async (sid) => titleOf(await sessions.find(sid)), onPending: () => { app.state.composer?.renderTray(); sessions.render(); }, onGrant: () => app.state.composer?.refreshShield() });
+  const egress = createEgress({ sessionTitle: async (sid) => sid == null ? 'unknown' : titleOf(await sessions.find(sid)), onPending: () => { app.state.composer?.renderTray(); sessions.render(); }, onGrant: () => app.state.composer?.refreshShield() });
   // Running bash card id -> { commands, audiences }, until its output carries the marker.
   const liveEgress: SessionListRegion['liveEgress'] = new Map();
   function noteEgress(e: EgressNotice) {
-    if (!sameId(runSession(), sessions.current?.id)) return; // shown from the marker when you switch back
     const t = app.transcript.view?.items.findLast((i: ThreadItem): i is ToolItem => i.type === 'tool' && i.name === 'bash' && i.status === 'running');
     if (!t) return;
     const prev = liveEgress.get(t.id) ?? { commands: [], audiences: [] };
@@ -100,17 +97,21 @@ export function createSessionListRegion(app: App): SessionListRegion {
   }
   // caller: the conversation whose tool asks (agent.ts); a subagent's request
   // belongs to its own session and names it on the sheet.
-  const childOf = (caller: Caller) => {
-    const w = caller == null ? null : app.state.agent?.who(caller);
-    return w?.child != null ? { sid: w.sid, id: w.child, name: (app.subagents.kids.get(String(w.sid)) ?? []).find((c) => c.id === w.child)?.name ?? 'subagent' } : null;
-  };
+  const owner = (caller: Caller) => caller == null ? null : app.state.agent?.who(caller);
+  const childName = (w: ReturnType<typeof owner>) => w?.child == null ? undefined
+    : (app.subagents.kids.get(String(w.sid)) ?? []).find((c) => c.id === w.child)?.name ?? 'subagent';
   const egressHooks: SessionListRegion['egressHooks'] = {
     bayleafCredential: () => app.auth.key,
     approveEgress: (req, caller) => {
-      const c = childOf(caller);
-      return c ? egress.approve(req, c.sid, c.name) : egress.approve(req, runSession());
+      const w = owner(caller);
+      // An unowned call must never borrow another session's grant.
+      return egress.approve(req, w?.sid ?? null, childName(w));
     },
-    onEgress: (e, caller) => { if (!childOf(caller)) noteEgress(e); },
+    onEgress: (e, caller) => {
+      const w = owner(caller);
+      // Background calls show their marker when you switch back.
+      if (w?.sid != null && w.child == null && sameId(w.sid, sessions.current?.id)) noteEgress(e);
+    },
   };
 
   // ── Add-ons (src/addons.ts): one service for the `addons` command (agents
@@ -118,8 +119,8 @@ export function createSessionListRegion(app: App): SessionListRegion {
   // Asked installs open the approval sheet, one at a time; only a click
   // approves. Each install is a /task entry with its own ctl.
   const addonsWho = (caller: Caller): AgentWho => {
-    const w = caller == null ? null : app.state.agent?.who(caller), c = childOf(caller);
-    return { by: 'agent', caller, sid: w?.sid ?? null, name: c ? `subagent "${c.name}"` : 'main (a1)' };
+    const w = owner(caller), name = childName(w);
+    return { by: 'agent', caller, sid: w?.sid ?? null, name: name != null ? `subagent "${name}"` : 'main (a1)' };
   };
   let addonAsks: Promise<unknown> = Promise.resolve();
   function approveAddon(req: AddonRequest) {

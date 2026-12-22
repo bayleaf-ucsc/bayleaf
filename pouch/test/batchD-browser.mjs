@@ -109,6 +109,17 @@ async function section(name, fn, ctxOpts) {
   } finally { await h.context.close().catch(() => {}); }
 }
 
+await section('panel-resize', async (_h, page) => {
+  await page.click('#rail [data-panel="usage"]');
+  await page.setViewportSize({ width: 860, height: 800 });
+  await page.waitForSelector('#app[data-panel=""]', T);
+  await page.click('#rail [data-panel="files"]');
+  await page.setViewportSize({ width: 861, height: 800 });
+  await page.waitForSelector('#app[data-panel="usage"]', T);
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('pouch.layout')).panel), 'usage');
+  ok('the desktop panel survives a trip through the phone layout and a different phone sheet');
+});
+
 // ── B: scrolling while streaming (README "Scrolling") ──
 const para = (n, w = 'reply') => Array.from({ length: n }, (_, i) => `Paragraph ${i + 1} of the long ${w}: walkable towns, short trips, shade trees and benches every block.`).join('\n\n');
 const geo = (page, sel = '#log') => page.evaluate((sel) => { const l = document.querySelector(sel); return l && { top: l.scrollTop, gap: l.scrollHeight - l.scrollTop - l.clientHeight, h: l.scrollHeight, ch: l.clientHeight, ov: getComputedStyle(l).overflowY, osb: getComputedStyle(l).overscrollBehaviorY }; }, sel);
@@ -199,6 +210,24 @@ await section('scroll-anchor', async (h, page) => {
   assert.ok(Math.abs(y3 - y4) <= 2, `closing keeps it too: ${y4} ${y3}`);
   await h.idle();
   ok(`scroll: opening and closing a reasoning block mid-stream keeps its summary in place (moved ${Math.round(Math.abs(y2 - y0))} px)`);
+});
+
+await section('scroll-child', async (h, page) => {
+  await h.rule({ who: 'main', reply: [['subagent', { action: 'spawn', name: 'helper', task: 'Help.' }]] });
+  await h.rule({ who: 'main', reply: 'Started helper.' });
+  await h.rule({ who: 'helper', reply: { content: para(70), size: 60, ms: 60 } });
+  await h.send('start a helper');
+  await page.click('#log .subagent button[aria-label="Open subagent helper"]');
+  await page.waitForFunction(() => {
+    const log = document.querySelector('#log.child-view');
+    return log && log.scrollHeight > log.clientHeight + 600;
+  }, null, T);
+  assert.equal((await geo(page)).top, 0);
+  // A native scrollbar can move the log without delivering pointerdown to it.
+  const height = await page.$eval('#log', (log) => { log.scrollTop = 200; return log.scrollHeight; });
+  await page.waitForFunction((h) => document.getElementById('log').scrollHeight > h + 200, height, T);
+  assert.equal((await geo(page)).top, 200);
+  ok('a scrollbar scroll releases the top of a streaming subagent transcript');
 });
 
 await section('scroll-nested', async (h, page) => {

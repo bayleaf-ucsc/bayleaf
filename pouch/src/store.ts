@@ -20,6 +20,9 @@ function db() {
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
+  }).catch((error) => {
+    dbp = null; // A temporary open failure must not poison all later requests.
+    throw error;
   });
   return dbp;
 }

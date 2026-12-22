@@ -65,7 +65,9 @@ const cookie = async () =>
   )}`;
 
 const call = async (method, path, c) => {
-  const res = await fetch(`${BASE}${path}`, { method, headers: { Cookie: c } });
+  const headers = { Cookie: c };
+  if (path === '/key') headers.Origin = new URL(BASE).origin;
+  const res = await fetch(`${BASE}${path}`, { method, headers });
   const text = await res.text();
   let json = null;
   try { json = JSON.parse(text); } catch {}
@@ -178,7 +180,7 @@ async function exerciseLifecycle() {
   let live = db?.or_key_hash && (await orGet(db.or_key_hash));
   check('OR key minted on first use', !!live);
   check('OR key named from template', live?.name === `BayLeaf API for ${EMAIL}`, live?.name);
-  check('OR limit = global default (5)', live?.limit === 5, `limit=${live?.limit}`);
+  check('OR limit matches configured cap', live?.limit === Number(backendFlags.SPENDING_LIMIT_DOLLARS), `limit=${live?.limit}`);
   check('data.limit is a number', typeof r.json?.data?.limit === 'number');
   check('data.bayleaf.openrouter present', !!r.json?.data?.bayleaf?.openrouter);
   // Only *enabled* alternate backends may appear. Advertising a budget for a
@@ -269,7 +271,8 @@ async function exerciseLifecycle() {
   check('approval page embeds CSRF token', !!csrf);
   const appr = await fetch(`${BASE}/auth/claim/approve`, {
     method: 'POST', headers: { Cookie: c, 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ code: init.user_code, action: 'approve', token: csrf[1] }),
+    // Local Wrangler may lack the edge facts needed to recognize the same network.
+    body: new URLSearchParams({ code: init.user_code, action: 'approve', token: csrf[1], confirm_origin: 'yes' }),
   });
   check('approve 200', appr.status === 200);
   const poll2 = await fetch(`${BASE}/auth/claim/poll?d=${init.device_code}`);
@@ -287,10 +290,11 @@ async function exerciseLifecycle() {
   })).json();
   const page2 = await (await fetch(`${BASE}/auth/claim?c=${init2.user_code}`, { headers: { Cookie: c2 } })).text();
   const csrf2 = /name="token" value="([^"]+)"/.exec(page2);
-  await fetch(`${BASE}/auth/claim/approve`, {
+  const appr2 = await fetch(`${BASE}/auth/claim/approve`, {
     method: 'POST', headers: { Cookie: c2, 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ code: init2.user_code, action: 'approve', token: csrf2[1] }),
+    body: new URLSearchParams({ code: init2.user_code, action: 'approve', token: csrf2[1], confirm_origin: 'yes' }),
   });
+  check('new user approve 200', appr2.status === 200);
   const got2 = await (await fetch(`${BASE}/auth/claim/poll?d=${init2.device_code}`)).json();
   let db2 = d1(`SELECT * FROM user_keys WHERE email='${EMAIL2}'`)[0];
   check('row created for new user', !!db2);

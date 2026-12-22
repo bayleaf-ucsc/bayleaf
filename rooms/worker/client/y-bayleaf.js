@@ -37,6 +37,19 @@ const enc = (u8) => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s 
 const dec = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const PRESENCE_MS = 250;              // the room allows 5 presence messages/s per connection
 
+// Some browsers expose getRandomValues but not randomUUID. The wire only
+// needs an opaque string, unique even across tabs sharing a credential.
+function appendKey() {
+  try {
+    const uuid = globalThis.crypto?.randomUUID?.();
+    if (typeof uuid === "string" && uuid) return uuid;
+  } catch {}
+  try {
+    const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
+    return Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+  } catch { return null; }
+}
+
 export class BayLeafRoomProvider {
   constructor(Y, ydoc, { base = "https://bayleaf-rooms.dev", link, room, key, storage = globalThis.localStorage,
     batchMs = 250, awarenessProtocol, storageKey } = {}) {
@@ -66,6 +79,7 @@ export class BayLeafRoomProvider {
       this.buffer.push(update);
       if (this.timer) return;
       this.flush();
+      if (this.diverged) return;
       this.timer = setTimeout(() => { this.timer = null; this.flush(); }, this.batchMs);
     };
     ydoc.on("update", this.onUpdate);
@@ -176,11 +190,12 @@ export class BayLeafRoomProvider {
   flush() {
     if (!this.buffer.length) return;
     const data = enc(this.Y.mergeUpdates(this.buffer));
-    this.buffer = [];
     const max = this.whoami?.limits?.max_entry_bytes;
     if (max && data.length > max) return this.diverge("entry_too_large");   // skip the doomed round trip
-    const idem = crypto.randomUUID();
+    const idem = appendKey();
+    if (!idem || this.outbox.has(idem)) return this.diverge("idem_unavailable");
     this.outbox.set(idem, data);
+    this.buffer = [];
     this.send(idem, data);
   }
 

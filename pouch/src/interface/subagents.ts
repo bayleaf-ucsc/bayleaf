@@ -366,6 +366,9 @@ export function createSubagentsRegion(app: App): SubagentsRegion {
   $('log').addEventListener('scroll', () => { if (app.state.follow.following) $('below').hidden = true; }, { passive: true });
   // The header folds to its bar once the transcript scrolls (critique 3).
   $('log').addEventListener('scroll', () => {
+    // Native scrollbar drags can bypass pointerdown. Ignore the scroll
+    // back to zero that opening the view itself can dispatch.
+    if (app.sessionList.focus?.pinTop && $('log').scrollTop > 0) app.sessionList.focus.pinTop = false;
     const h = app.sessionList.focus && $('log').querySelector('.sa-view-head');
     if (h) h.classList.toggle('collapsed', $('log').scrollTop > 24);
   }, { passive: true });

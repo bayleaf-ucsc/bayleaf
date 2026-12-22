@@ -66,6 +66,7 @@ export function globRe(pattern: string) {
   return new RegExp('^' + re + '$');
 }
 export const isGlob = (p: string) => GLOB.test(p);
+const descendants = (dir: string) => dir === '/' ? '/**' : dir + '/**';
 // The folder a pattern's matches all live under: /work/data for /work/data/*.csv.
 export function baseOf(pattern: string) {
   const segs = pattern.split('/'), i = segs.findIndex((s) => GLOB.test(s));
@@ -78,7 +79,7 @@ export async function expand(fs: WatchFs, pattern: string, limit = MAX_FILES): P
   if (!isGlob(pattern)) {
     const st = await fs.stat(pattern).catch(() => null);
     // A plain path that became a folder after the watch was set: its files.
-    return st?.isFile ? [pattern] : st?.isDirectory ? expand(fs, pattern + '/**', limit) : [];
+    return st?.isFile ? [pattern] : st?.isDirectory ? expand(fs, descendants(pattern), limit) : [];
   }
   const base = baseOf(pattern), deep = pattern.includes('**');
   const depth = pattern.split('/').length - base.split('/').length;
@@ -89,6 +90,7 @@ export async function expand(fs: WatchFs, pattern: string, limit = MAX_FILES): P
     try { items = await fs.readdirWithFileTypes(dir); } catch { return; }
     for (const it of items) {
       const p = normalize(dir + '/' + it.name);
+      if (within(p, '/task')) continue;
       if (it.isFile && matches(pattern, p)) out.push(p);
       else if (it.isDirectory && (deep || d < depth)) await walk(p, d + 1);
       if (out.length >= limit) return;
@@ -245,13 +247,24 @@ export function createWatches(deps: WatchDeps) {
   const pats = (w: Watch) => w.paths;
   // A plain path also covers what lands under it: a watch set on a folder
   // before it existed (the user makes /work/data, then uploads into it).
-  const watching = (w: Watch, path: string) => pats(w).some((p) => matches(p, path) || (!isGlob(p) && within(path, p)));
+  const watching = (w: Watch, path: string) => !within(path, '/task') && pats(w).some((p) => matches(p, path) || (!isGlob(p) && within(path, p)));
 
   async function loadSid(sid: string) {
     if (loaded.has(String(sid))) return;
     loaded.add(String(sid));
     for (const w of (await deps.load(String(sid))) ?? []) {
-      byId.set(w.id, { ...w, owner: asRef(w.owner), held: w.held ?? [], files: w.files ?? {} }); // s-handles from older builds read as a-handles
+      const restored = { ...w, owner: asRef(w.owner), held: w.held ?? [], files: w.files ?? {} };
+      // Older root watches matched nothing. Establish a baseline so upgrading
+      // cannot wake the agent with a list of every existing file.
+      if (w.paths.includes('//**')) {
+        restored.paths = w.paths.map((p) => p === '//**' ? '/**' : p);
+        for (const f of await expand(deps.fs, '/**')) {
+          if (restored.files[f]) continue;
+          const bytes = await deps.fs.readFileBuffer(f).catch(() => null);
+          if (bytes) restored.files[f] = await fingerprint(bytes);
+        }
+      }
+      byId.set(w.id, restored);
       next = Math.max(next, Number(w.id.slice(1)) + 1);
     }
   }
@@ -296,7 +309,7 @@ export function createWatches(deps: WatchDeps) {
       const base = baseOf(p);
       if (within(base, '/task')) throw new Error(`${p}: /task cannot be watched; read /task/<id>/status instead.`);
       if (scope && !scope.some((s) => within(base, s))) throw new Error(`${p} is outside what you can see (${scope.join(', ')}); you can only watch files in your own namespace.`);
-      if (!isGlob(p) && (await deps.fs.stat(p).then((s) => s.isDirectory, () => false))) p = p + '/**';
+      if (!isGlob(p) && (await deps.fs.stat(p).then((s) => s.isDirectory, () => false))) p = descendants(p);
       paths.push(p);
     }
     const w: Watch = { id: 'w' + next++, sid: String(sid), owner, ownerName, paths, by, once: !!args.once, note: String(args.note ?? '').trim().slice(0, 200), created: Date.now(), wakes: 0, held: [], files: {} };

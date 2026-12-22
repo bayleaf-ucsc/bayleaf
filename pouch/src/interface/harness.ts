@@ -10,6 +10,7 @@ import type { SubagentRow } from '../subagents-types.ts';
 import type { ControlDriver } from '../ns/control.ts';
 
 export interface HarnessRegion {
+  unplacedMain(sid: SessionId, text: string): Promise<void>;
   // A subagent's follow-ups go once its turn ends; stopped or failed: paused.
   flushChildFollowUps(sid: SessionId, list: SubagentRow[]): void;
   // id: its ref (a2) or registry id; resolves to the stop's note.
@@ -28,27 +29,49 @@ export function createHarnessRegion(app: App): HarnessRegion {
   const subagents = () => agent().subagents ?? (() => { throw ctlErr('subagents are not available'); })();
   // The composer exists once the regions are created (src/interface/commands.ts).
   const renderTray = () => app.state.composer?.renderTray();
+  // Only the open session owns the picker's pending choice. Freeze it before
+  // yielding, even if Stop or a control write finishes in another session.
+  function nextModel(sid: SessionId) {
+    const sessions = app.sessionList.sessions;
+    if (sameId(sid, sessions.current?.id)) return $<HTMLSelectElement>('model').value;
+    return sessions.find(sid).then((s) => s?.model || '', () => '');
+  }
+  // A steer that missed the turn becomes a follow-up. Keep unsendable
+  // text paused if the background session's model could not be recovered.
+  async function unplacedMain(sid: SessionId, text: string) {
+    const key = String(sid), model = nextModel(sid);
+    const turnModel = typeof model === 'string' ? model : await model;
+    const q = app.queues.followUps.get(key);
+    const paused = !!q?.paused || !(q?.turnModel ?? turnModel);
+    app.queues.followUps.set(key, { attached: app.queues.noFiles(), turnModel, at: Date.now(), ...q, text: [q?.text, text].filter(Boolean).join('\n\n'), paused });
+    app.queues.announce(paused ? 'Your unsent message is paused in the activity tray.' : 'Pouch had just finished, so your message is a follow-up and goes as the next turn.');
+    renderTray(); app.queues.updateSend(); queueMicrotask(app.queues.pump);
+  }
   async function stopSession(sid: SessionId, all: boolean) {
     const key = String(sid);
     if (!app.sessionList.sessions.running.has(key) && !busyIn(sid)) { if (all) await app.state.agent?.subagents?.stopAll?.(sid); return all ? 'stopped its subagents' : 'main (a1) is idle'; }
     app.queues.stopping.add(key); app.queues.updateSend();
     try {
+      const model = nextModel(sid);
       const back = await app.queues.withdrawSteers(key, sid, (s) => !s.child);
+      // Start the abort without waiting for the background session store.
+      const abort = () => Promise.allSettled([agent().abort(sid), all ? app.state.agent?.subagents?.stopAll?.(sid) : null]);
+      const stopped = typeof model === 'string' ? null : abort();
+      const turnModel = typeof model === 'string' ? model : await model;
       const q = app.queues.followUps.get(key);
       if (back.length || q) {
-        app.queues.followUps.set(key, { attached: app.queues.noFiles(), turnModel: $<HTMLSelectElement>('model').value, at: Date.now(), ...q, text: [...back, q?.text].filter(Boolean).join('\n\n'), paused: true });
+        app.queues.followUps.set(key, { attached: app.queues.noFiles(), turnModel, at: Date.now(), ...q, text: [...back, q?.text].filter(Boolean).join('\n\n'), paused: true });
         app.queues.announce('Stopped. Your unsent message is paused: Send it or Cancel it in the activity tray.');
       }
       renderTray();
-      // Stop in a session stops its subagents too (as Stop all does).
-      await Promise.allSettled([agent().abort(sid), all ? app.state.agent?.subagents?.stopAll?.(sid) : null]);
+      await (stopped ?? abort());
       // A steer that slipped in while the run wound down (Enter right after
       // Stop) has no step left to be read after: it becomes the next turn.
       const late = await app.queues.withdrawSteers(key, sid, (s) => !s.child);
       if (late.length) {
-        const q2 = app.queues.followUps.get(key);
-        app.queues.followUps.set(key, { attached: app.queues.noFiles(), turnModel: $<HTMLSelectElement>('model').value, at: Date.now(), ...q2, text: [q2?.text, ...late].filter(Boolean).join('\n\n'), paused: q2?.paused ?? false });
-        app.queues.announce(q2?.paused ? 'Pouch stopped before reading your message: it joined the paused message in the activity tray.' : 'Pouch stopped before reading your message, so it goes as the next turn.');
+        const q2 = app.queues.followUps.get(key), paused = q2?.paused ?? !turnModel;
+        app.queues.followUps.set(key, { attached: app.queues.noFiles(), turnModel, at: Date.now(), ...q2, text: [q2?.text, ...late].filter(Boolean).join('\n\n'), paused });
+        app.queues.announce(paused ? 'Pouch stopped before reading your message: it is paused in the activity tray.' : 'Pouch stopped before reading your message, so it goes as the next turn.');
       }
     } finally { app.queues.stopping.delete(key); renderTray(); app.queues.updateSend(); queueMicrotask(app.queues.pump); }
   }
@@ -115,7 +138,13 @@ export function createHarnessRegion(app: App): HarnessRegion {
       const key = String(sid);
       if (asRef(ref) === MAIN) {
         const working = busyIn(sid) || app.queues.submitting.has(key);
-        if (mode === 'followup') { await app.queues.holdFollowUp(key, async () => ({ text, attached: app.queues.noFiles(), turnModel: $<HTMLSelectElement>('model').value, at: Date.now() })); return { followup: true }; }
+        if (mode === 'followup') {
+          const model = app.queues.followUps.get(key)?.turnModel ?? nextModel(sid);
+          const turnModel = typeof model === 'string' ? model : await model;
+          if (!turnModel) throw ctlErr('Open this session and choose a model before queuing a follow-up.');
+          await app.queues.holdFollowUp(key, async () => ({ text, attached: app.queues.noFiles(), turnModel, at: Date.now() }));
+          return { followup: true };
+        }
         if (working) return steerSession(sid, text);
         if (mode === 'steer') throw ctlErr('main (a1) is idle, so there is no turn to steer: write message to start one, or followup');
         if (!sameId(sid, app.sessionList.sessions.current?.id)) throw ctlErr('a turn starts only in the session open in the Interface: open it, or write followup to queue this');
@@ -148,6 +177,7 @@ export function createHarnessRegion(app: App): HarnessRegion {
   // ── End of the harness side ───────────────────────────────────────
 
   return {
+    unplacedMain,
     flushChildFollowUps,
     stopChildOf,
   };

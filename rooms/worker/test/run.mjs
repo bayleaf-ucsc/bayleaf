@@ -23,6 +23,8 @@ rmSync(PERSIST, { recursive: true, force: true });
 execFileSync("npx", ["wrangler", "d1", "migrations", "apply", "bayleaf-rooms", "--local", "--persist-to", PERSIST], { stdio: "ignore" });
 
 let failed = 0;
+console.log("\n=== Yjs provider (no server) ===");
+try { execFileSync("node", ["test/provider.mjs"], { stdio: "inherit" }); } catch { failed++; }
 console.log("\n=== limiter (no server) ===");
 try { execFileSync("node", ["test/limiter.mjs"], { stdio: "inherit" }); } catch { failed++; }
 console.log("\n=== harness pacing (no server) ===");
