@@ -12,12 +12,9 @@ builds), and the politics of who has to be believed.
 
 ## Status
 
-**`pouch.bayleaf.dev` serves release `pouch-v1`**, published and deployed 2026-12-17:
-commit `6a6166b70b3f0ecdaadbb81e7f56bf153535a726` on `main`, Rekor log index
-`4452755544`, [GitHub release](https://github.com/bayleaf-ucsc/bayleaf/releases/tag/pouch-v1).
-The current artifact is always the top entry of [DEPLOYMENT.md](DEPLOYMENT.md)
-"Current artifact"; do not take this paragraph's word for what is served today, ask the
-record (`node release.mjs live`, or the daily `Pouch live check` workflow). The run that
+See [DEPLOYMENT.md](DEPLOYMENT.md#current-artifact) for the latest deployment.
+Check what is served today against the public record with `node release.mjs live`
+or the daily `Pouch live check` workflow. The run that
 made the first release, with its output, is in [evidence/releases.md](evidence/releases.md).
 "Not yet observed" below lists the parts of the mechanism that have still only been
 reasoned about.
@@ -523,18 +520,13 @@ about or tested against stand-ins; move each to the evidence file when it is see
 
 - **A refusal by the tag-on-`main` check**, in the workflow (`git merge-base
   --is-ancestor`) and in `release.mjs` (GitHub's compare API), for a real `pouch-v`
-  tag on a commit off `main`. Both accepted `pouch-v1`. The compare API answered
-  `identical` because the tag was `main`'s head that day; `ahead`, the usual answer
-  once `main` moves on, is expected from the first later check.
+  tag on a commit off `main`.
 - **The note `release.mjs` prints when an attestation exists without its GitHub
   release**, and a rerun of the `release` job (seen only against another repository's
   attestation). The first release needed no rerun.
 - **The ruleset refusing someone who is not an admin.** The admin bypass was seen;
   the repository has no other collaborator to refuse.
-- **The scheduled trigger of `pouch-live.yml`.** The same job passed from a GitHub
-  runner by manual dispatch; the first scheduled run follows the change that enabled it.
-- **A second release**: that `deploy.mjs` and `live --tag` tell `pouch-v2` from
-  `pouch-v1`, and a rollback to an earlier release without `--unreleased`.
+- **A rollback** to an earlier release without `--unreleased`.
 - **Immutable releases refusing a change.** `gh release view` reports `immutable: true`
   and `gh release verify pouch-v1` passes; nobody tried to alter the release or move
   the tag, and nobody should on a real one.

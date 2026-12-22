@@ -289,3 +289,13 @@ its pixels (its crop ends before "Check this page"), its alt text claimed a reci
 image never showed; a second shot, `arrive-check`, now shows that part.
 
 Still unobserved: RELEASES.md "Not yet observed".
+
+## 2026-12-21 Pacific: second release
+
+Scheduled live checks `50631782886` and `50852080571` succeeded. Before deploying,
+`live --tag pouch-v1` verified the earlier build with `main` ahead of its tag.
+PR #226's workflow `50940310697` needed a failed-jobs rerun after GitHub could
+not allocate a hosted macOS runner. The builds matched on retry. The tag workflow
+`50943251796` succeeded on its first attempt. `gh release verify pouch-v2`,
+`deploy.mjs` and `live --tag pouch-v2` all identified the second release.
+Hashes and the Cloudflare version are in [DEPLOYMENT.md](../DEPLOYMENT.md).
