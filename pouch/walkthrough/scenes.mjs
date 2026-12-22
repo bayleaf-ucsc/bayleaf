@@ -497,10 +497,11 @@ export const scenes = [
     async run(ctx) {
       const { page, shot, send, idle } = ctx;
       await ctx.seed({ '/work/notes.md': '- buy stamps\n- call the library\n- send the draft\n' });
-      await page.selectOption('#model', 'local:lfm3-1.7b');
+      await page.selectOption('#model', 'local:lfm3-1.7b-q4f16');
       await page.evaluate(() => { window.localScript = ['<tool_call>\n<function=read>\n<parameter=path>\nnotes.md\n</parameter>\n</function>\n</tool_call>', 'notes.md lists three tasks: buy stamps, call the library, send the draft.']; });
       await send('What is in notes.md?');
       await idle();
+      await page.getByText('notes.md lists three tasks:', { exact: false }).last().waitFor();
       await shot('local-turn');
     },
   },

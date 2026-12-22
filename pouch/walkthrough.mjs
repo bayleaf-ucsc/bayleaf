@@ -96,6 +96,7 @@ export class TinfoilAI {
     plugins: [{ name: 'walkthrough-fakes', setup(b) {
       b.onResolve({ filter: /^tinfoil$/ }, () => ({ path: 'fake', namespace: 'fixture' }));
       b.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: stub, loader: 'js', resolveDir: root }));
+      b.onResolve({ filter: /local\/host\.ts$/ }, () => ({ path: join(root, 'walkthrough/fake-local.js') }));
     } }] });
   let html = readFileSync(join(root, 'pouch.html'), 'utf8').replace('<script>/*APP*/</script>', () => '<script>' + bundled.outputFiles[0].text.replaceAll('</script', '<\\/script') + '</script>');
   html = html.replace('__SCRIPT_HASHES__', [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(([, s]) => `'sha256-${createHash('sha256').update(s).digest('base64')}'`).join(' '))
