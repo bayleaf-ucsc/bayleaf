@@ -1,6 +1,5 @@
 import puppeteer from '@cloudflare/puppeteer';
-import { Verifier } from '@tinfoilsh/verifier';
-import { Identity } from 'ehbp';
+import { RouterHTTPClient, attestationRelay, routerAttestationRelay } from 'tinfoil';
 import { createServiceSender } from '../../telemetry/adapters/common.mjs';
 import { probeSummary } from '../../telemetry/adapters/probes.mjs';
 
@@ -13,8 +12,7 @@ export const SANDBOX_URL = 'https://api.bayleaf.dev/sandbox';
 const SANDBOX_WAKE_WORK_MS = 40000;
 const SANDBOX_WAKE_CLEANUP_MS = 12000;
 const SEALED_BASE = 'https://api.bayleaf.dev/sealed';
-const SEALED_REPO = 'tinfoilsh/confidential-model-router';
-const MAX_REPORT_BYTES = 64 * 1024;
+const SEALED_CHAT = `${SEALED_BASE}/v1/chat/completions`;
 
 async function readSandboxJSON(reader, signal) {
   const bytes = new Uint8Array(16384);
@@ -124,115 +122,93 @@ export async function probeSandboxWake(key, signal, {
   };
 }
 
-/** Preflight gzip expansion before the SDK repeats decompression internally.
- * Keep the original signed bundle unchanged; discard expanded bytes immediately.
- */
-export async function validateSealedAttestationSize(bundle, signal) {
-  const body = bundle?.enclaveAttestationReport?.body;
-  if (typeof body !== 'string' || body.length > MAX_BYTES) throw new Error('report');
-  const compressed = Uint8Array.from(atob(body), char => char.charCodeAt(0));
-  const reader = new Response(compressed).body.pipeThrough(new DecompressionStream('gzip')).getReader();
-  let bytes = 0;
-  try {
-    while (true) {
-      const { done, value } = await bounded(() => reader.read(), signal);
-      if (done) break;
-      bytes += value.byteLength;
-      if (bytes > MAX_REPORT_BYTES) throw new Error('report_expansion');
+// SDK discovery normally tries other routers and finally inference.tinfoil.sh.
+// A green monitor requires the first candidate AND a fresh challenge through
+// the enclave relay. Refuse additional network attempts and all redirects.
+export async function verifiedRouter(signal, send, fetcher = fetch, phase = () => {}) {
+  const stop = new AbortController();
+  const budget = AbortSignal.any([signal, stop.signal]);
+  const relay = async (input, init) => {
+    const url = new URL(input);
+    if (![`${SEALED_BASE}/router-attestation`, `${SEALED_BASE}/.well-known/tinfoil-attestation`]
+      .includes(url.origin + url.pathname) || init.method !== 'GET' || new Headers(init.headers).has('Authorization')) {
+      throw new Error('relay');
     }
-  } finally {
-    try { await bounded(() => reader.cancel(), AbortSignal.timeout(1000)); }
-    finally { reader.releaseLock(); }
+    const response = await fetcher(input, { ...init, redirect: 'manual', signal: AbortSignal.any([signal, init.signal]) });
+    if (response.status !== 200) {
+      await response.body?.cancel();
+      throw new Error('relay');
+    }
+    return response; // SDK bounds each V3 document to 32 MiB.
+  };
+  const candidate = routerAttestationRelay(SEALED_BASE, { fetch: relay });
+  const document = attestationRelay(SEALED_BASE, { fetch: relay });
+  let attempted = false, selected, challenged = false;
+  const router = await RouterHTTPClient.create({
+    signal: budget,
+    transport: { kind: 'ehbp', proxyURL: SEALED_BASE, fetch: send },
+    async fetchRouterAttestation(...args) {
+      try {
+        if (attempted) throw new Error('rediscovery');
+        attempted = true;
+        const result = await candidate(...args);
+        phase('attestation_verify');
+        if (!/^(?:[a-z0-9-]+\.)+tinfoil\.sh$/.test(result.host)) throw new Error('destination');
+        return result;
+      } catch (error) {
+        stop.abort();
+        throw error;
+      }
+    },
+    async fetchAttestation(host, ...args) {
+      if (!selected || host !== selected || challenged) throw new Error('unexpected challenge');
+      challenged = true;
+      phase('attestation_fetch');
+      const result = await document(host, ...args);
+      phase('attestation_verify');
+      return result;
+    },
+  });
+  try {
+    selected = router.enclave;
+    await router.reverify({ signal });
+    if (!challenged || !router.currentVerification()?.verifiedFacts) throw new Error('verification');
+    return router;
+  } catch (error) {
+    await router.close();
+    throw error;
   }
 }
 
-/** One fresh verification and one EHBP request. No plaintext fallback or retries. */
-export async function probeSealed(apiKey, signal, {
-  fetcher = fetch, timing = metrics(),
-  verifier = new Verifier({ configRepo: SEALED_REPO }), identity = Identity,
-} = {}) {
-  let stage = 'attestation_fetch', response;
-  try {
-    const bundle = await timing.phase(stage, async () => {
-      response = await bounded(() => fetcher(`${SEALED_BASE}/attestation`, {
-        method: 'GET', redirect: 'manual', signal,
-      }), signal);
-      if (response.status !== 200) throw new Error('attestation');
-      // Untrusted attestation material is bounded before cryptographic parsing.
-      const reader = response.body.getReader();
-      const chunks = [];
-      let length = 0;
-      try {
-        while (true) {
-          const { done, value } = await bounded(() => reader.read(), signal);
-          if (done) break;
-          length += value.byteLength;
-          if (length > MAX_BYTES) throw new Error('limit');
-          chunks.push(value);
-        }
-      } finally {
-        try { await bounded(() => reader.cancel(), AbortSignal.timeout(1000)); }
-        finally { reader.releaseLock(); }
-      }
-      response = null;
-      const bytes = new Uint8Array(length);
-      let offset = 0;
-      for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-      return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-    });
-    stage = 'attestation_verify';
-    const attestation = await timing.phase(stage, async () => {
-      await validateSealedAttestationSize(bundle, signal);
-      return bounded(() => verifier.verifyBundle(bundle), signal);
-    });
-    const verified = verifier.getVerificationDocument();
-    if (verified?.securityVerified !== true || !/^[0-9a-f]{64}$/i.test(attestation.hpkePublicKey)) {
-      throw new Error('verification');
+/** The SDK owns verification, key selection, encryption and authenticated opening. */
+export async function probeSealed(apiKey, signal, { fetcher = fetch, timing = metrics() } = {}) {
+  let stage, response, router, sent = false;
+  const phase = name => { stage = name; timing.begin(name); };
+  const send = async (request, init) => {
+    if (sent || request.url !== SEALED_CHAT || request.method !== 'POST' || !request.body
+      || request.headers.get('X-Tinfoil-Enclave-Url') !== `https://${router.enclave}`
+      || !/^(?:[0-9a-f]{64}|[0-9a-f]{2240})$/i.test(request.headers.get('Ehbp-Encapsulated-Key') ?? '')) {
+      throw new Error('encryption');
     }
-    // The enclave destination is derived from verified material, never caller input.
-    const enclave = new URL(`https://${verified.enclaveHost}`);
-    if (enclave.hostname !== verified.enclaveHost || !enclave.hostname.endsWith('.tinfoil.sh')
-      || enclave.port || enclave.username || enclave.password || enclave.pathname !== '/') {
-      throw new Error('destination');
-    }
-    stage = 'request_encrypt';
-    const { server, encrypted } = await timing.phase(stage, () => bounded(async () => {
-      const server = await identity.fromPublicKeyHex(attestation.hpkePublicKey);
-      const encrypted = await server.encryptRequestWithContext(new Request(`${SEALED_BASE}/v1/chat/completions`, {
-        method: 'POST', redirect: 'manual', signal,
-        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json',
-          Accept: 'text/event-stream', 'X-Tinfoil-Enclave-Url': enclave.origin },
-        body: JSON.stringify({ model: SEALED_MODEL, messages: [{ role: 'user', content: "What's BayLeaf?" }],
-          stream: true, max_tokens: 2048, chat_template_kwargs: { reasoning_effort: 'low' } }),
-      }));
-      if (!encrypted.context || !/^[0-9a-f]{64}$/i.test(encrypted.request.headers.get('Ehbp-Encapsulated-Key') ?? '')) {
-        throw new Error('encryption');
-      }
-      return { server, encrypted };
-    }, signal));
+    sent = true;
     stage = 'sealed_transport';
     response = await timing.phase('response_headers', () => bounded(() => {
       timing.mark('request_start');
-      return fetcher(encrypted.request);
+      return fetcher(request, { ...init, redirect: 'manual', signal });
     }, signal));
     timing.mark('response_headers');
     stage = 'sealed_protocol';
     timing.begin('header_validation');
     if (response.status !== 200) {
-      const result = `sealed_http_${response.status}`;
-      timing.fail();
-      timing.end();
-      await timing.phase('stream_cleanup', () => bounded(() => response.body?.cancel(), AbortSignal.timeout(1000)));
-      response = null;
-      return result;
+      stage = `sealed_http_${response.status}`;
+      throw new Error('status');
     }
     if (!/^[0-9a-f]{64}$/i.test(response.headers.get('Ehbp-Response-Nonce') ?? '')
       || response.headers.get('X-BayLeaf-Sealed-Relay') !== 'ciphertext'
       || response.headers.get('content-type')?.split(';')[0].trim() !== 'text/event-stream') {
       throw new Error('protocol');
     }
-    timing.end();
-    stage = 'response_decrypt';
+    phase('response_decrypt');
     // Bound ciphertext before the SDK buffers/decrypts length-prefixed frames.
     let encryptedBytes = 0;
     response = new Response(response.body.pipeThrough(new TransformStream({
@@ -242,8 +218,19 @@ export async function probeSealed(apiKey, signal, {
         controller.enqueue(chunk);
       },
     })), { status: response.status, headers: response.headers });
-    const decrypted = await timing.phase(stage, () => bounded(
-      () => server.decryptResponseWithContext(response, encrypted.context), signal));
+    return response;
+  };
+  try {
+    phase('attestation_fetch');
+    router = await bounded(() => verifiedRouter(signal, send, fetcher, phase), signal);
+    phase('request_encrypt');
+    const decrypted = await bounded(() => router.fetch(SEALED_CHAT, {
+      method: 'POST', redirect: 'manual', signal,
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+      body: JSON.stringify({ model: SEALED_MODEL, messages: [{ role: 'user', content: "What's BayLeaf?" }],
+        stream: true, max_tokens: 2048, chat_template_kwargs: { reasoning_effort: 'low' } }),
+    }), signal);
+    timing.end();
     stage = 'sealed_stream';
     // checkStream owns decrypted-stream cancellation, which propagates to ciphertext.
     response = null;
@@ -252,6 +239,8 @@ export async function probeSealed(apiKey, signal, {
     timing.fail();
     return `sealed_${stage.replace(/^sealed_/, '')}`;
   } finally {
+    timing.end();
+    await router?.close();
     if (response?.body && !response.body.locked) {
       try { await timing.phase('stream_cleanup', () => bounded(() => response.body.cancel(), AbortSignal.timeout(1000))); }
       catch { /* Original failure remains authoritative. */ }
@@ -317,7 +306,8 @@ export function metrics(now = () => performance.now()) {
   const elapsed = () => now() - start;
   const end = () => {
     if (!active) return;
-    phases[active.name] = elapsed() - active.start;
+    // V3 discovery and re-verification each contribute a fetch and a verify interval.
+    phases[active.name] = (phases[active.name] ?? 0) + (elapsed() - active.start);
     active = undefined;
   };
   return {

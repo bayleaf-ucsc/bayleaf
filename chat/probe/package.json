@@ -12,9 +12,10 @@
   },
   "dependencies": {
     "@cloudflare/puppeteer": "^1.4.0",
-    "@tinfoilsh/verifier": "1.2.2",
-    "ehbp": "0.3.3",
-    "sharp": "^0.35.5"
+    "@tinfoilsh/verifier": "2.1.0",
+    "ehbp": "0.8.0",
+    "sharp": "^0.35.5",
+    "tinfoil": "2.1.0"
   },
   "overrides": {
     "ws": "8.23.4",

@@ -2,25 +2,39 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { Verifier } from '@tinfoilsh/verifier';
-import { validateSealedAttestationSize } from './index.mjs';
+import { verifiedRouter } from './index.mjs';
 
 export async function qualifySealedAttestation() {
-  const response = await fetch('https://api.bayleaf.dev/sealed/attestation', {
-    redirect: 'manual', signal: AbortSignal.timeout(15000),
+  const signal = AbortSignal.timeout(25000);
+  let copy, nonce;
+  const router = await verifiedRouter(signal, () => assert.fail('unexpected inference'), async (input, init) => {
+    const response = await fetch(input, init);
+    const url = new URL(input);
+    if (url.pathname.endsWith('/router-attestation') && response.status === 200) {
+      copy = response.clone();
+      nonce = Buffer.from(url.searchParams.get('nonce'), 'hex');
+    }
+    return response;
   });
-  assert.equal(response.status, 200);
-  const bundle = await response.json();
-  const verify = async value => {
-    await validateSealedAttestationSize(value, AbortSignal.timeout(15000));
-    return new Verifier({ configRepo: 'tinfoilsh/confidential-model-router' }).verifyBundle(value);
-  };
-  await verify(bundle);
+  await router.close();
+  const bytes = new Uint8Array(await copy.arrayBuffer());
+  const verifier = await Verifier.create();
+  const name = 'tinfoilsh/confidential-model-router';
+  const pin = { repo: name, project: name };
+  await verifier.verifyV3(bytes, nonce, pin);
   console.log(JSON.stringify({ sealed_attestation: 'verified' }));
-  for (const field of ['digest', 'enclaveAttestationReport', 'sigstoreBundle', 'enclaveCert', 'domain']) {
-    const changed = structuredClone(bundle);
-    changed[field] = field === 'enclaveAttestationReport' ? { ...changed[field], body: 'AAAA' }
-      : field === 'sigstoreBundle' ? {} : field === 'domain' ? 'evil.example' : 'invalid';
-    await assert.rejects(verify(changed));
+  const wrong = Uint8Array.from(nonce);
+  wrong[0] ^= 1;
+  await assert.rejects(verifier.verifyV3(bytes, wrong, pin));
+  console.log(JSON.stringify({ mutation: 'nonce', rejected: true }));
+  const doc = JSON.parse(new TextDecoder().decode(bytes));
+  const encode = value => new TextEncoder().encode(JSON.stringify(value));
+  await verifier.verifyV3(encode(doc), nonce, pin);
+  for (const field of ['challenge', 'cpu_evidence', 'crypto_material', 'collateral']) {
+    assert.ok(Object.hasOwn(doc, field));
+    const changed = { ...doc };
+    delete changed[field];
+    await assert.rejects(verifier.verifyV3(encode(changed), nonce, pin));
     console.log(JSON.stringify({ mutation: field, rejected: true }));
   }
 }

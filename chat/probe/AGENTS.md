@@ -173,7 +173,11 @@ require verification.
   for `#model-selector-model-button` to read `Selected model: …` before pasting.
   Deployed as `f06cf71f-83d5-4aae-9fa0-bda4b8235458` on 2026-11-28 Pacific.
 - Fixed upstream, model, and prompt. No caller-supplied inference parameters.
-- Sealed uses pinned verifier/EHBP libraries, the dedicated `BAYLEAF_API_KEY`,
+- Sealed source uses `tinfoil@2.1.0` with explicit EHBP and both V3 attestation
+  relays at `https://api.bayleaf.dev/sealed`. Require a fresh router challenge
+  and same-host re-verification before the single encrypted POST. V3 deployed
+  and GET/HEAD-qualified 2026-12-22 UTC; see README for evidence and rollback.
+  Keep pinned verifier/EHBP libraries, the dedicated `BAYLEAF_API_KEY`,
   25-second HTTP deadline, and independent limiter key `sealed`. Never bypass
   verification or downgrade/retry inference. No content/key persistence. Review
   crypto upgrades and rerun mutation/inference checks. `worker.mjs` exports only

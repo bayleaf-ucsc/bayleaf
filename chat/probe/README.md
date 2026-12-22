@@ -242,26 +242,32 @@ prompt or completion content; the fixed synthetic bytes are consumed in memory.
 Transport/protocol/HTTP failures use `api_transport`, `api_protocol`, and
 `api_http_<status>`; SSE codes are shared.
 
-## Sealed backend inference (deployed, qualified, and publicly monitored)
+## Sealed backend inference (V3 deployed and qualified)
 
 `GET` and `HEAD /api/sealed` are backend-only end-to-end checks in this same
-Worker, using the existing dedicated `probe@bayleaf.dev` BayLeaf key. Each fetches
-a fresh bundle through BayLeaf and verifies hardware, Sigstore provenance against
-pinned `tinfoilsh/confidential-model-router`, runtime measurements, certificate
-SAN/domain/attestation-key consistency, and HPKE key binding with
-`@tinfoilsh/verifier@1.2.2`. This does not verify the enclave certificate's
-signature, validity period, or TLS peer; hardware-attested HPKE is the
-end-to-end confidentiality boundary. `ehbp@0.3.3`
-encrypts once and decrypts the reply. No verification bypass, plaintext fallback,
-success caching, inference retry, or content/key persistence exists.
+Worker, using the existing dedicated `probe@bayleaf.dev` BayLeaf key. Each
+creates a fresh `tinfoil@2.1.0` `RouterHTTPClient` with explicit EHBP `proxyURL`
+and both [SDK relays](https://docs.tinfoil.sh/guides/proxy-server.md) mounted at
+`https://api.bayleaf.dev/sealed`. First, `/router-attestation` supplies the
+candidate host and its V3 document. Then `reverify()` challenges that same host
+through `/.well-known/tinfoil-attestation` with a second fresh nonce. Neither
+GET carries the BayLeaf credential. The monitor rejects redirects, alternate
+candidates and fallback discovery so that either relay failing is visible.
+`attestation_fetch` and `attestation_verify` each sum both rounds.
+
+The SDK uses `@tinfoilsh/verifier@2.1.0` to check fresh evidence and key binding
+under its `tinfoilsh/confidential-model-router` repository and project pins.
+`ehbp@0.8.0` seals to the verified key (including hybrid MLKEM768-X25519
+when endorsed) and authenticates the response stream. No verification bypass,
+plaintext fallback, success caching, inference retry, or content/key persistence.
 
 The fixed target is `https://api.bayleaf.dev/sealed/v1/chat/completions`, model
 `deepseek-v4-1-flash` (drift-tested against `SEALED_RECOMMENDED_MODEL`), prompt `What's BayLeaf?`,
 streaming, `max_tokens: 2048`, and `chat_template_kwargs.reasoning_effort: low`.
 Green requires HTTP 200, the ciphertext relay marker, a valid EHBP nonce,
 authenticated decryption, nonempty visible answer, `finish_reason: stop`, `[DONE]`,
-and EOF. Attestation and encrypted/decrypted streams are size-bounded; gzip report
-expansion is capped at 64 KiB before SDK verification, preserving signed material. Synthetic
+and EOF. The SDK caps each V3 document at 32 MiB; the probe caps encrypted
+and decrypted streams separately at 1 MiB. Synthetic
 plaintext stays in memory and never enters logs, metrics, or responses.
 
 The existing 25-second HTTP deadline and shared SSE validator apply, with
@@ -269,6 +275,29 @@ independent limiter key `sealed`. HEAD waits through fresh work and bounded clea
 It covers BayLeaf keyed auth, provider credentials, relay, Tinfoil attestation and
 inference. It does not isolate direct Tinfoil health or test Campus Pass, other
 models, tools, browser integrations, or factual correctness.
+
+The API's two V3 relays and hybrid encapsulation support must deploy first. Run
+`node qualify-prod.mjs --sealed-attestation-only` to check both live relays
+and reject a mismatched challenge and four incomplete documents without inference.
+`--sealed-only` also qualifies the deployed route using the existing probe
+password, without Chat sign-in. Against a separately started local Worker on
+port 8796, run `PROBE_PASSWORD=... node qualify.mjs --sealed-only`; the Worker
+must use the dedicated probe key, never a human key. Both `--sealed-only`
+commands perform paid inference. Recheck the 25-second budget after rollout.
+
+### V3 qualification
+
+On 2026-12-22 at 21:10 UTC, Cloudflare deployed probe version
+`f3fd6eb6-41d9-460f-bfcd-9341758f8ccb` at 100%. Both live attestation
+relays passed and all five mutations were rejected before and after deployment.
+Anonymous GET and HEAD returned 401. One authenticated GET/HEAD pair returned
+200 / `ok`, with Worker totals of 3.923/3.079 seconds and client elapsed times
+of 4.178/3.322 seconds. Both streams reached EOF. No retry or rollback was
+needed. These samples do not establish latency reliability or alert delivery.
+The prior version `fe296461-52d8-494a-8c1e-ff04d4cdfd09` requires legacy
+attestation support for its Sealed route.
+
+### Historical qualification (before V3)
 
 On 2026-10-07 local workerd GET/HEAD passed at 3.7/1.9 seconds. Production version
 `2e27f1f2-aeb7-4c19-b127-d4bbc5304f5e` was deployed with approval and qualified:
@@ -283,11 +312,6 @@ pending. Adam confirmed monitor setup on 2026-10-07; the public status page list
 operational and Sealed availability shown as 96.542%. This confirms public
 inclusion and recorded history, not the cause of failures or alert delivery.
 Controlled failure/recovery notification verification remains pending.
-`node qualify-prod.mjs --sealed-attestation-only` verifies a live bundle
-and five mutations without inference. `--sealed-only` qualifies the deployed route
-using the existing probe password, without Chat sign-in. Against a separately
-started local Worker on port 8796, run `PROBE_PASSWORD=... node qualify.mjs
---sealed-only`; the Worker must use the dedicated probe key, never a human key.
 
 After deployment, Adam adds an ordinary UptimeRobot HTTP(S) monitor at
 `https://probe.bayleaf.dev/api/sealed`, named **BayLeaf Sealed: Attested encrypted
