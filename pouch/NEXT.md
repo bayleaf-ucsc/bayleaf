@@ -51,8 +51,9 @@ trust-boundary modules) and `contract` (types-only modules, imported only as typ
 explicit `any` is left in `src/`.
 
 The escape hatches are paid down (2026-11-01): from 585 `as` casts, 461 non-null
-assertions and 35 `as unknown as` to 24 casts and one `as unknown as` (`src/sealed.ts`,
-out of the opaque `SealedHandle`), with no `!` left. The remainder is mostly where
+assertions and 35 `as unknown as` to 24 casts and one `as unknown as`, with no `!`
+left. The V3 Sealed migration replaced that last double cast with a guard on the
+opaque `SealedHandle`. The remainder is mostly where
 untyped data enters (JSON from the relay, `postMessage` payloads, a tool's untyped
 arguments, pdf.js's loose types) and `$()`'s element type. Where a cast hid a real
 question, a guard now answers it (the stage commits list each behavior change). A ratchet

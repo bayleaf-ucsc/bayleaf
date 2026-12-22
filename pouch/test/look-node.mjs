@@ -116,7 +116,7 @@ async function fakeFetch(_url, init) {
   if (last.role === 'user' && /^spawn a looker/.test(lastText)) return call('subagent', { action: 'spawn', task: 'Look at /work/chart.png and say its colour', name: 'looker' });
   return say('done');
 }
-const client = { getVerificationDocument: async () => ({ securityVerified: true }), secureClient: { fetch: fakeFetch }, openAIOptions: { apiKey: 'test' } };
+const client = { getVerificationDocument: async () => ({ securityVerified: true }), secureClient: { fetch: fakeFetch } };
 const regs = new Map(), reports = [];
 const agent = await openAgent({
   storage: new MemoryStorage(), tools, systemPrompt: () => 'You are BayLeaf Pouch.', getClient: async () => client,

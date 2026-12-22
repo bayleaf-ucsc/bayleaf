@@ -8,6 +8,7 @@
 // WebGPU capability check (a stubbed adapter: headless Chromium's lacks shader-f16),
 // and the phone and tablet refusal (an emulated Pixel user agent).
 // Run: node test/batchH-browser.mjs
+import { fakeRouter } from './fake-router.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, mkdtempSync, mkdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -46,11 +47,8 @@ oldParts.push([`manifest.${H(oldManifestBytes).slice(0, 16)}.json`, oldManifestB
 const stub = `
 import { createFake } from './test/graph-fixture.js';
 window.fake = createFake();
-export class TinfoilAI {
-  constructor() { this.openAIOptions = { apiKey: 'fake' }; this.chat = { completions: { create: async () => { throw new Error('plaintext'); } } };
-    this.secureClient = { fetch: (u, i) => window.fake.fetch(u, i) }; }
-  async ready() {} async getVerificationDocument() { return { securityVerified: true }; }
-}`;
+const fakeFetch = (u, i) => window.fake.fetch(u, i);
+${fakeRouter}`;
 const worker = (await build({ entryPoints: [join(root, 'src/run/worker-browser.ts')], bundle: true, minify: true, write: false, format: 'iife' })).outputFiles[0].text;
 const bundled = await build({ entryPoints: [join(root, 'src/main.ts')], bundle: true, write: false, format: 'iife',
   define: { WORKER_SRC: JSON.stringify(worker), LOCAL_MODEL: JSON.stringify(LOCAL), SW_SHA256: '"test"', POUCH_CHUNK: String(CHUNK) },

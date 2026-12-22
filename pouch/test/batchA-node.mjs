@@ -20,7 +20,7 @@ ok(scratchOf(['/work/essay.md:ro']) === '/tmp' && scratchOf(['/work:ro', '/pouch
 const ESSAY = '# Walkable towns\n\nTowns should be walkable.\n\nWalking cuts car trips by 40%.\n\nSo plan for feet.\n';
 const files = { '/work/essay.md': ESSAY, '/work/big.md': 'x'.repeat(MAX_FILE_CHARS + 1) };
 const fake = createFake();
-const client = { getVerificationDocument: async () => ({ securityVerified: true }), secureClient: { fetch: fake.fetch }, openAIOptions: { apiKey: 'test' } };
+const client = { getVerificationDocument: async () => ({ securityVerified: true }), secureClient: { fetch: fake.fetch } };
 const regs = new Map(), turns = [];
 const agent = await openAgent({
   storage: new MemoryStorage(), tools: [], systemPrompt: () => 'You are BayLeaf Pouch, a coding agent.',

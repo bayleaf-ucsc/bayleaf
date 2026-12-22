@@ -6,6 +6,7 @@
 // contained inside Pouch; an oversized report says so; and main cannot reach
 // another session's tasks through /task.
 // Run: node test/batchG-browser.mjs
+import { fakeRouter } from './fake-router.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, mkdtempSync, mkdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -23,13 +24,8 @@ mkdirSync(shots, { recursive: true });
 const stub = `
 import { createFake } from './test/graph-fixture.js';
 window.fake = createFake();
-export class TinfoilAI {
-  constructor() { this.openAIOptions = { apiKey: 'fake' };
-    this.chat = { completions: { create: async () => { throw new Error('the old plaintext title path was used'); } } };
-    this.secureClient = { fetch: (u, i) => window.fake.fetch(u, i) };
-  }
-  async ready() {} async getVerificationDocument() { return { securityVerified: true }; }
-}`;
+const fakeFetch = (u, i) => window.fake.fetch(u, i);
+${fakeRouter}`;
 const worker = (await build({ entryPoints: [join(root, 'src/run/worker-browser.ts')], bundle: true, minify: true, write: false, format: 'iife' })).outputFiles[0].text;
 const bundled = await build({ entryPoints: [join(root, 'src/main.ts')], bundle: true, write: false, format: 'iife',
   define: { WORKER_SRC: JSON.stringify(worker), LOCAL_MODEL: 'null', SW_SHA256: '"test"' },

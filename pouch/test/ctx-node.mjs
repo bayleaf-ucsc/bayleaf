@@ -98,7 +98,7 @@ const tool = (text) => e('pi.tool-result', { role: 'toolResult', toolCallId: 'c'
     'data: ' + JSON.stringify({ id: 'x', object: 'chat.completion.chunk', created: 0, model: 'glm-5-3', choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] }),
     'data: ' + JSON.stringify({ id: 'x', object: 'chat.completion.chunk', created: 0, model: 'glm-5-3', choices: [], usage: u }), 'data: [DONE]', ''].join('\n\n'),
   { headers: { 'content-type': 'text/event-stream' } });
-  const client = { openAIOptions: { apiKey: 'k' }, async getVerificationDocument() { return { securityVerified: true }; },
+  const client = { async getVerificationDocument() { return { securityVerified: true }; },
     secureClient: { fetch: async () => sse('Sealed reply.', { prompt_tokens: 3210, completion_tokens: 45, prompt_tokens_details: { cached_tokens: 3000 } }) } };
   let trim = 0;
   const engine = { async generate() { return { text: 'Browser reply.', input_tokens: 4000, output_tokens: 20, trimmed: trim }; } };

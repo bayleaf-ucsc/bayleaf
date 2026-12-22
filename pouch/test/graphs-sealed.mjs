@@ -5,7 +5,7 @@
 // essay and the bundled panel skill, plus Pouch's subagent/agents tools.
 // Prints an outline only (who called what, sender tags, sizes), not content.
 import assert from 'node:assert/strict';
-const { TinfoilAI } = await import('tinfoil');
+const { createSealedClient } = await import('../src/sealed.ts');
 const { openAgent, MemoryStorage, Type } = await import('../src/agent.ts');
 const { GRAPH_GLOSS } = await import('../src/subagents.ts');
 const defaults = (await import('../src/defaults.ts')).default;
@@ -32,11 +32,11 @@ const files = { '/work/essay.md': ESSAY, '/pouch/skills/panel/SKILL.md': default
 
 const key = process.env.BAYLEAF_API_KEY;
 assert.ok(key, 'BAYLEAF_API_KEY not set');
-const client = new TinfoilAI({ bearerToken: key, baseURL: 'https://api.bayleaf.dev/sealed/v1/', attestationBundleURL: 'https://api.bayleaf.dev/sealed', userCacheSecret: 'pouch-graphs' });
+const client = createSealedClient({ bearerToken: key, cacheSecret: crypto.randomUUID() });
 await client.ready();
 assert.equal((await client.getVerificationDocument()).securityVerified, true);
 const real = client.secureClient.fetch.bind(client.secureClient);
-const counted = { getVerificationDocument: () => client.getVerificationDocument(), get openAIOptions() { return client.openAIOptions; }, secureClient: { fetch: null } };
+const counted = { getVerificationDocument: () => client.getVerificationDocument(), secureClient: { fetch: null } };
 const calls = [];
 let agent, sid, stopped = false;
 counted.secureClient.fetch = async (u, init) => {

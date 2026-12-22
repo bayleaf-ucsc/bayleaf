@@ -38,8 +38,8 @@ node release.mjs check dist       # the build against its SHA256SUMS
 node release.mjs reproduce        # two clean builds of HEAD, compared
 ```
 
-Four node suites import `fake-indexeddb` from `/tmp/pouch-scratch/fidb` (`npm i
-fake-indexeddb` there). Browser suites (`test/*-browser.mjs`) need Playwright, which
+The Node suites use the pinned `fake-indexeddb` dev dependency from `npm ci`.
+Browser suites (`test/*-browser.mjs`) need Playwright, which
 `package.json` does not declare (NEXT.md "Qualification rework").
 
 Procedure lives in these documents; dated run records live in `evidence/`.

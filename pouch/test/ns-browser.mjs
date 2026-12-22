@@ -6,6 +6,7 @@
 // status and ns, the seed layer (union, copy-up, whiteout), and the trust
 // panel's mount lists.
 // Run: node test/ns-browser.mjs   (PLAYWRIGHT_MODULE overrides where playwright is)
+import { fakeRouter } from './fake-router.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, mkdtempSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -24,18 +25,13 @@ window.requests = []; window.script = [];
 const enc = new TextEncoder();
 const chunk = (delta, finish = null) => ({ id: 'fake', object: 'chat.completion.chunk', created: 0, model: 'fake', choices: [{ index: 0, delta, finish_reason: finish }] });
 const sse = (deltas) => new Response(new ReadableStream({ start(c) { for (const d of deltas) c.enqueue(enc.encode('data: ' + JSON.stringify(d) + '\\n\\n')); c.enqueue(enc.encode('data: [DONE]\\n\\n')); c.close(); } }), { headers: { 'content-type': 'text/event-stream' } });
-export class TinfoilAI {
-  constructor() { this.openAIOptions = { apiKey: 'fake' };
-    this.chat = { completions: { create: async () => ({ choices: [{ message: { content: 'Fake title' } }] }) } };
-    this.secureClient = { fetch: async (url, init) => {
+const fakeFetch = async (url, init) => {
       const b = JSON.parse(init.body); window.requests.push(b);
       const step = window.script.shift() ?? { text: 'done' };
       if (step.text) return sse([chunk({ role: 'assistant', content: step.text }), chunk({}, 'stop')]);
       return sse([chunk({ role: 'assistant', tool_calls: step.calls.map(([name, args], index) => ({ index, id: 'c' + Math.random().toString(36).slice(2, 10), type: 'function', function: { name, arguments: JSON.stringify(args) } })) }), chunk({}, 'tool_calls')]);
-    } };
-  }
-  async ready() {} async getVerificationDocument() { return { securityVerified: true }; }
-}`;
+    };
+${fakeRouter}`;
 const worker = (await build({ entryPoints: [join(root, 'src/run/worker-browser.ts')], bundle: true, minify: true, write: false, format: 'iife' })).outputFiles[0].text;
 const bundled = await build({ entryPoints: [join(root, 'src/main.ts')], bundle: true, write: false, format: 'iife',
   define: { WORKER_SRC: JSON.stringify(worker), LOCAL_MODEL: 'null', SW_SHA256: '"test"' },

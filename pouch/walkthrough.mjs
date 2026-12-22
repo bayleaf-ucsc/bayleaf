@@ -19,6 +19,7 @@
 //   <!-- wt:shot ID --> ... <!-- /wt -->        image, story tags, caption
 //   <!-- wt:status A5 D25 --> ... <!-- /wt -->  live statuses from JOURNEYS.md
 //   <!-- wt:coverage --> ... <!-- /wt -->       illustrated vs not yet
+import { fakeRouter } from './test/fake-router.mjs';
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir, homedir } from 'node:os';
@@ -83,12 +84,8 @@ import { createFake, panelRules } from './test/graph-fixture.js';
 window.fake = createFake(); window.panelRules = panelRules;
 // Title requests go through the same fake fetch as turns (src/naming.ts).
 window.fake.rule({ who: '*', sticky: true, when: (c) => !c.tools.length && /^Write a 2-5 word title/.test(c.all), reply: () => window.fakeTitle ?? 'Walkthrough session' });
-export class TinfoilAI {
-  constructor() { this.openAIOptions = { apiKey: 'fake' };
-    this.secureClient = { fetch: (u, i) => window.fake.fetch(u, i) };
-  }
-  async ready() {} async getVerificationDocument() { return { securityVerified: true, enclaveHost: 'enclave.example', codeFingerprint: 'walkthrough' }; }
-}`;
+const fakeFetch = (u, i) => window.fake.fetch(u, i);
+${fakeRouter}`;
   const worker = (await build({ entryPoints: [join(root, 'src/run/worker-browser.ts')], bundle: true, minify: true, write: false, format: 'iife' })).outputFiles[0].text;
   const bundled = await build({ entryPoints: [join(root, 'src/main.ts')], bundle: true, write: false, format: 'iife', minify: true,
     define: { WORKER_SRC: JSON.stringify(worker), LOCAL_MODEL: 'null', SW_SHA256: '"walkthrough"' },

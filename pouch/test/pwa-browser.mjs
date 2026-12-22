@@ -119,6 +119,10 @@ if (!process.argv.includes('--webkit-only')) try {
 
   // Reload: served by the worker; the server sees no page request.
   await sleep(1000); // let Chromium's own manifest and icon checks settle
+  const paths = api.map((u) => new URL(u).pathname);
+  ok(paths.includes('/sealed/router-attestation') && paths.includes('/sealed/.well-known/tinfoil-attestation')
+    && !paths.includes('/sealed/v1/chat/completions') && !(await page.locator('#badge.ok').count()),
+    'V3 discovery and fallback verification both use BayLeaf; rejected attestations keep Sealed unavailable');
   serve.log = [];
   const nav = await page.reload();
   ok(nav.fromServiceWorker() && !serve.log.includes('/'), `reload is served from the offline copy (fromServiceWorker ${nav.fromServiceWorker()}; server saw: ${serve.log.join(' ')})`);

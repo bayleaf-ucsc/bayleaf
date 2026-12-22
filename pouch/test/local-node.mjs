@@ -1,6 +1,6 @@
 // Node checks for the Local lane's pure parts and the newline/empty-error tool fixes.
-// Run: NODE_PATH=/tmp/pouch-scratch/fidb/node_modules node test/local-node.mjs
-import '/tmp/pouch-scratch/fidb/node_modules/fake-indexeddb/auto/index.mjs';
+// Run: node test/local-node.mjs
+import 'fake-indexeddb/auto';
 import assert from 'node:assert/strict';
 import { Vfs, DEFAULTS } from '../src/vfs.ts';
 import defaults from '../src/defaults.ts';

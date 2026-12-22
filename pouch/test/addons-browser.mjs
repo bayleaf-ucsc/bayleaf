@@ -5,6 +5,7 @@
 // naming who asks, and Cancel returns the denial string; nothing is fetched.
 // Settings > Add-ons shows the row and Make available offline asks once.
 // Run: node test/addons-browser.mjs
+import { fakeRouter } from './fake-router.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -25,11 +26,8 @@ const PIN = { ...pin, bytes: 40 * 2 ** 20 }; // the claim the tier rule reads
 const stub = `
 import { createFake } from './test/graph-fixture.js';
 window.fake = createFake();
-export class TinfoilAI {
-  constructor() { this.openAIOptions = { apiKey: 'fake' }; this.chat = { completions: { create: async () => { throw new Error('plaintext'); } } };
-    this.secureClient = { fetch: (u, i) => window.fake.fetch(u, i) }; }
-  async ready() {} async getVerificationDocument() { return { securityVerified: true }; }
-}`;
+const fakeFetch = (u, i) => window.fake.fetch(u, i);
+${fakeRouter}`;
 const worker = (await build({ entryPoints: [join(root, 'src/run/worker-browser.ts')], bundle: true, minify: true, write: false, format: 'iife' })).outputFiles[0].text;
 const bundled = await build({ entryPoints: [join(root, 'src/main.ts')], bundle: true, write: false, format: 'iife',
   define: { WORKER_SRC: JSON.stringify(worker), SW_SHA256: '"test"', POUCH_PDF_RUNTIME: JSON.stringify(PIN) },

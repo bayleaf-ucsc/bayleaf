@@ -38,7 +38,7 @@ const until = async (f, ms = 5000) => { const t = Date.now(); while (!(await f()
 }
 
 const fake = createFake();
-const client = { getVerificationDocument: async () => ({ securityVerified: true }), secureClient: { fetch: fake.fetch }, openAIOptions: { apiKey: 'test' } };
+const client = { getVerificationDocument: async () => ({ securityVerified: true }), secureClient: { fetch: fake.fetch } };
 const regs = new Map(), caps = [], turns = [];
 const agent = await openAgent({
   storage: new MemoryStorage(), tools: [], systemPrompt: () => 'You are BayLeaf Pouch.',

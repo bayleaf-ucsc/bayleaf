@@ -468,7 +468,10 @@ policy.
 
 ## How Tinfoil's use compares
 
-Read from the pinned packages (`tinfoil` 1.3.0 and `@tinfoilsh/verifier` 1.3.0 in
+Historical comparison for Pouch's first release. The current source uses V3
+attestation (`tinfoil` 2.1.0): the browser verifies nonce-bound documents through
+the relays described in README "What the page enforces". The following describes
+the earlier protocol, read from the then-pinned packages (`tinfoil` 1.3.0 and `@tinfoilsh/verifier` 1.3.0 in
 `package-lock.json`: `dist/bundle.js`, `dist/sigstore.js`, `dist/client.js`) and from
 Tinfoil's public router repository (`tinfoilsh/confidential-model-router`, workflows
 `tinfoil-release.yml` and `tinfoil-release-publish.yml`), 2026-12-17.

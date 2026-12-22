@@ -5,6 +5,7 @@
 // tray and via /task ctl, subagent scoping, reload re-arm and a closed-tab
 // change, and measures the two open AX cases (multi-file drop, rapid saves).
 // Run: node test/watch-browser.mjs   (PLAYWRIGHT_MODULE overrides where playwright is)
+import { fakeRouter } from './fake-router.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, mkdtempSync, mkdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -21,13 +22,8 @@ mkdirSync(shots, { recursive: true });
 const stub = `
 import { createFake, panelRules } from './test/graph-fixture.js';
 window.fake = createFake(); window.panelRules = panelRules;
-export class TinfoilAI {
-  constructor() { this.openAIOptions = { apiKey: 'fake' };
-    this.chat = { completions: { create: async () => ({ choices: [{ message: { content: 'Fake title' } }] }) } };
-    this.secureClient = { fetch: (u, i) => window.fake.fetch(u, i) };
-  }
-  async ready() {} async getVerificationDocument() { return { securityVerified: true }; }
-}`;
+const fakeFetch = (u, i) => window.fake.fetch(u, i);
+${fakeRouter}`;
 const worker = (await build({ entryPoints: [join(root, 'src/run/worker-browser.ts')], bundle: true, minify: true, write: false, format: 'iife' })).outputFiles[0].text;
 const bundled = await build({ entryPoints: [join(root, 'src/main.ts')], bundle: true, write: false, format: 'iife',
   define: { WORKER_SRC: JSON.stringify(worker), LOCAL_MODEL: 'null', SW_SHA256: '"test"' },

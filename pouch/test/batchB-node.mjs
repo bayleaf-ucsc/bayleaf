@@ -2,8 +2,8 @@
 // change-review store is deleted on upgrade, change review is gone from the
 // source, and bundled defaults (the panel skill) reseed: an unedited copy
 // updates in place, an edited one is offered.
-// Run: node test/batchB-node.mjs   (uses fake-indexeddb from /tmp/pouch-scratch/fidb)
-import '/tmp/pouch-scratch/fidb/node_modules/fake-indexeddb/auto/index.mjs';
+// Run: node test/batchB-node.mjs
+import 'fake-indexeddb/auto';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';

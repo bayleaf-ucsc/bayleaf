@@ -19,6 +19,7 @@
 //       is then taken offline before the session is reopened and rendered.
 // Screenshots: POUCH_SHOTS (default /tmp/pouch-qa/shots), ui-journey-*.png.
 // Run: node test/ui-journey-browser.mjs   (PLAYWRIGHT_MODULE overrides where playwright is)
+import { fakeRouter } from './fake-router.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, mkdtempSync, mkdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -40,13 +41,8 @@ export async function uiPage({ fake }) {
   const stub = `
 import { createFake } from './test/graph-fixture.js';
 window.fake = createFake();
-export class TinfoilAI {
-  constructor() { this.openAIOptions = { apiKey: 'fake' };
-    this.chat = { completions: { create: async () => ({ choices: [{ message: { content: 'Fake title' } }] }) } };
-    this.secureClient = { fetch: (u, i) => window.fake.fetch(u, i) };
-  }
-  async ready() {} async getVerificationDocument() { return { securityVerified: true }; }
-}`;
+const fakeFetch = (u, i) => window.fake.fetch(u, i);
+${fakeRouter}`;
   const define = { LOCAL_MODEL: 'null', SW_SHA256: '"test"', POUCH_PDF_RUNTIME: 'null', POUCH_DUCKDB_RUNTIME: 'null' };
   const alias = { 'node:zlib': join(root, 'src/shims/zlib.ts'), zlib: join(root, 'src/shims/zlib.ts'), 'decode-named-character-reference': join(root, 'node_modules/decode-named-character-reference/index.js') };
   const worker = (await build({ entryPoints: [join(root, 'src/run/worker-browser.ts')], bundle: true, minify: true, write: false, format: 'iife' })).outputFiles[0].text;

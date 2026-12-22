@@ -10,6 +10,7 @@
 // covered in node (test/ctx-node.mjs): the test build has no local model.
 // Nothing reaches api.bayleaf.dev: every non-loopback request is routed here.
 // Run: node test/ctx-browser.mjs
+import { fakeRouter } from './fake-router.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, mkdtempSync, mkdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -26,13 +27,8 @@ mkdirSync(shots, { recursive: true });
 const stub = `
 import { createFake } from './test/graph-fixture.js';
 window.fake = createFake();
-export class TinfoilAI {
-  constructor() { this.openAIOptions = { apiKey: 'fake' };
-    this.chat = { completions: { create: async () => { throw new Error('the old plaintext title path was used'); } } };
-    this.secureClient = { fetch: (u, i) => window.fake.fetch(u, i) };
-  }
-  async ready() {} async getVerificationDocument() { return { securityVerified: true }; }
-}`;
+const fakeFetch = (u, i) => window.fake.fetch(u, i);
+${fakeRouter}`;
 const worker = (await build({ entryPoints: [join(root, 'src/run/worker-browser.ts')], bundle: true, minify: true, write: false, format: 'iife' })).outputFiles[0].text;
 const bundled = await build({ entryPoints: [join(root, 'src/main.ts')], bundle: true, write: false, format: 'iife',
   define: { WORKER_SRC: JSON.stringify(worker), LOCAL_MODEL: 'null', SW_SHA256: '"test"' },
@@ -58,7 +54,7 @@ async function open(name, viewport = { width: 1280, height: 800 }) {
     if (u.pathname === '/sealed/models') return r.fulfill({ json: { data: [{ id: 'fake', name: 'fake', tool_calling: true, multimodal: false, context_window: 131072, endpoints: ['/v1/chat/completions'] }] } });
     if (u.pathname.includes('usage')) return r.fulfill({ json: {} });
     if (u.pathname.endsWith('/campus-pass')) return r.fulfill({ json: { campus_network: true, enabled: true, quota: { remaining: 150, limit: 200 } } });
-    if (!/\/sealed\/attestation|\/campus-pass/.test(u.pathname)) { bayleafHits++; console.log('  bayleaf request:', r.request().method(), u.pathname); }
+    if (!/\/sealed\/(?:router-attestation|\.well-known\/tinfoil-attestation)|\/campus-pass/.test(u.pathname)) { bayleafHits++; console.log('  bayleaf request:', r.request().method(), u.pathname); }
     return r.abort();
   });
   const page = context.pages()[0] ?? await context.newPage();

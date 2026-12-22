@@ -17,12 +17,12 @@ globalThis.fetch = async (input, init) => {
   return realFetch(req);
 };
 
-const { TinfoilAI } = await import('tinfoil');
+const { createSealedClient } = await import('../src/sealed.ts');
 const { openAgent, MemoryStorage, Type } = await import('../src/agent.ts');
 
 const key = process.env.BAYLEAF_API_KEY;
 assert.ok(key, 'BAYLEAF_API_KEY not set');
-const client = new TinfoilAI({ bearerToken: key, baseURL: 'https://api.bayleaf.dev/sealed/v1/', attestationBundleURL: 'https://api.bayleaf.dev/sealed', userCacheSecret: 'pouch-smoke' });
+const client = createSealedClient({ bearerToken: key, cacheSecret: crypto.randomUUID() });
 await client.ready();
 assert.equal((await client.getVerificationDocument()).securityVerified, true);
 let signedIn = true;

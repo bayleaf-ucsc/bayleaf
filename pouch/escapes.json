@@ -17,7 +17,6 @@
   "src/run/core.ts": {"as": 1},
   "src/run/host.ts": {"as": 1},
   "src/run/worker.ts": {"as": 1},
-  "src/sealed.ts": {"as unknown as": 1},
   "src/subagents.ts": {"as": 1},
   "src/tools.ts": {"as": 1}
 }

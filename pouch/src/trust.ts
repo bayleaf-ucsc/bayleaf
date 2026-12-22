@@ -29,13 +29,13 @@ export interface EgressPending { id: number; sid: string | null; command: string
 
 // ── Sealed: the encrypting client, held as an opaque handle (src/sealed.ts) ──
 // The verification document fields Pouch reads (a subset of Tinfoil's).
-export interface AttestationStep { status: string; error?: string }
+export interface AttestationStep { layer: string; status: string; message: string }
 export interface Attestation {
   securityVerified: boolean; enclaveHost?: string; configRepo?: string; releaseTag?: string; releaseDigest?: string;
-  codeFingerprint?: string; enclaveFingerprint?: string; verifiedAt?: string; steps?: Record<string, AttestationStep | undefined>;
+  configDigest?: string; verifiedAt?: string; steps: AttestationStep[];
 }
 // All the shell may do with a Sealed client: wait for it and show its attestation.
-export interface SealedHandle { ready(): Promise<void>; getVerificationDocument(): Promise<Attestation> }
+export interface SealedHandle { ready(): Promise<void>; getVerificationDocument(signal?: AbortSignal): Promise<Attestation> }
 
 // ── Account plane: metadata only (src/bayleaf-api.ts) ──
 export interface ClaimStart { device_code: string; user_code: string; claim_url: string; expires_in: number; poll_interval?: number }

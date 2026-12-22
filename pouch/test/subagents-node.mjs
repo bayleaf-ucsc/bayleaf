@@ -1,6 +1,6 @@
 // Node check of background subagents (src/subagents.ts) against a scripted
 // fake Sealed endpoint: no network, no real model requests.
-// Run: node test/subagents-node.mjs (section 5 needs fake-indexeddb at /tmp/pouch-scratch/fidb, as vfs-node.mjs)
+// Run: node test/subagents-node.mjs
 import { openAgent, MemoryStorage, Type } from '../src/agent.ts';
 import { MAX_RUNNING } from '../src/subagents.ts';
 
@@ -44,7 +44,6 @@ async function fakeFetch(_url, init) {
 const client = {
   getVerificationDocument: async () => ({ securityVerified: true }),
   secureClient: { fetch: fakeFetch },
-  openAIOptions: { apiKey: 'test' },
 };
 
 const regs = new Map();
@@ -118,7 +117,7 @@ await agent.close();
 // running child are aborted and reported interrupted, not resumed.
 // Reopening needs storage that outlives a Harness: IndexedDB (fake-indexeddb,
 // as in vfs-node.mjs) and per-session databases, like the page.
-await import('/tmp/pouch-scratch/fidb/node_modules/fake-indexeddb/auto/index.mjs');
+await import('fake-indexeddb/auto');
 {
   const ptr = new Map();
   const mk = (onInterrupted) => openAgent({

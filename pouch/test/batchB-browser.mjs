@@ -8,6 +8,7 @@
 // a steer racing the turn's end is never lost.
 // Run: node test/batchB-browser.mjs   (PLAYWRIGHT_MODULE overrides where playwright is)
 // Videos: POUCH_VIDEO=/tmp/pouch-qa/motion records the steer and detach parts.
+import { fakeRouter } from './fake-router.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, mkdtempSync, mkdirSync, rmSync, renameSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -23,13 +24,8 @@ const video = process.env.POUCH_VIDEO;
 const stub = `
 import { createFake, panelRules } from './test/graph-fixture.js';
 window.fake = createFake(); window.panelRules = panelRules;
-export class TinfoilAI {
-  constructor() { this.openAIOptions = { apiKey: 'fake' };
-    this.chat = { completions: { create: async () => ({ choices: [{ message: { content: 'Fake title' } }] }) } };
-    this.secureClient = { fetch: (u, i) => window.fake.fetch(u, i) };
-  }
-  async ready() {} async getVerificationDocument() { return { securityVerified: true, codeFingerprint: 'a'.repeat(64), enclaveFingerprint: 'a'.repeat(64), releaseTag: 'v0.0.1', steps: { fetchDigest: { status: 'success' } } }; }
-}`;
+const fakeFetch = (u, i) => window.fake.fetch(u, i);
+${fakeRouter}`;
 const worker = (await build({ entryPoints: [join(root, 'src/run/worker-browser.ts')], bundle: true, minify: true, write: false, format: 'iife' })).outputFiles[0].text;
 const bundled = await build({ entryPoints: [join(root, 'src/main.ts')], bundle: true, write: false, format: 'iife',
   define: { WORKER_SRC: JSON.stringify(worker), LOCAL_MODEL: 'null', SW_SHA256: '"test"' },

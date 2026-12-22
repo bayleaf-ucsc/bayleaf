@@ -7,6 +7,7 @@
 //   POUCH_OLD_TREE  a checkout of the old build's pouch/ (default
 //                   /tmp/pouch-qa/ul/basetree, a copy of ec88ab0 with node_modules linked)
 // Run: node test/upgrade-browser.mjs
+import { fakeRouter } from './fake-router.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, mkdtempSync, rmSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -22,13 +23,8 @@ const scratch = mkdtempSync(join(process.env.POUCH_TEST_TMP || tmpdir(), 'pouch-
 const stub = `
 import { createFake } from './test/graph-fixture.js';
 window.fake = createFake();
-export class TinfoilAI {
-  constructor() { this.openAIOptions = { apiKey: 'fake' };
-    this.chat = { completions: { create: async () => ({ choices: [{ message: { content: 'Fake title' } }] }) } };
-    this.secureClient = { fetch: (u, i) => window.fake.fetch(u, i) };
-  }
-  async ready() {} async getVerificationDocument() { return { securityVerified: true }; }
-}`;
+const fakeFetch = (u, i) => window.fake.fetch(u, i);
+${fakeRouter}`;
 async function page(tree) {
   const ext = existsSync(join(tree, 'src/main.ts')) ? 'ts' : 'js'; // the old build predates the TypeScript rename
   const worker = (await build({ entryPoints: [join(tree, `src/run/worker-browser.${ext}`)], bundle: true, minify: true, write: false, format: 'iife' })).outputFiles[0].text;

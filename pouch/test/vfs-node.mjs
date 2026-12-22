@@ -1,6 +1,6 @@
 // Node check of the /pouch IndexedDB adapter and the tools, using fake-indexeddb.
-// Run: NODE_PATH=/tmp/pouch-scratch/fidb/node_modules node test/vfs-node.mjs
-import '/tmp/pouch-scratch/fidb/node_modules/fake-indexeddb/auto/index.mjs';
+// Run: node test/vfs-node.mjs
+import 'fake-indexeddb/auto';
 import assert from 'node:assert/strict';
 import { getSetting } from '../src/store.ts';
 import { Vfs, DEFAULTS } from '../src/vfs.ts';

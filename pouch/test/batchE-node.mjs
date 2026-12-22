@@ -19,7 +19,6 @@ const sse = (text) => new Response(['data: ' + JSON.stringify({ id: 'x', object:
 { headers: { 'content-type': 'text/event-stream' } });
 const sealed = [];
 const client = {
-  openAIOptions: { apiKey: 'k' },
   async getVerificationDocument() { return { securityVerified: true }; },
   secureClient: { fetch: async (u, init) => { const body = JSON.parse(init.body); sealed.push({ url: String(u), body }); return sse(body.tools?.length ? 'Sealed reply.' : 'Sealed Title'); } },
 };

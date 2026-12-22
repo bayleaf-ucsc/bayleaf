@@ -10,7 +10,7 @@ let release, started;
 const atTool = new Promise((r) => { started = r; });
 const barrier = new Promise((r) => { release = r; });
 const client = {
-  getVerificationDocument: async () => ({ securityVerified: true }), openAIOptions: { apiKey: 'offline' },
+  getVerificationDocument: async () => ({ securityVerified: true }),
   secureClient: { fetch: async (_url, init) => {
     const body = JSON.parse(init.body); requests.push(body);
     if (requests.length === 1) return sse([chunk({ role: 'assistant', tool_calls: [{ index: 0, id: 'call1', type: 'function', function: { name: 'wait', arguments: '{}' } }] }), chunk({}, 'tool_calls')]);

@@ -12,6 +12,7 @@
 // views, and is quoted in the parent's report; the composer refuses after the
 // child finished; Stop from the subagent view.
 // Run: node test/subagent-browser.mjs   (PLAYWRIGHT_MODULE overrides where playwright is)
+import { fakeRouter } from './fake-router.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, mkdtempSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -33,10 +34,7 @@ const chunk = (delta, finish = null) => ({ id: 'fake', object: 'chat.completion.
 const sse = (deltas, slow = 0, signal) => new Response(new ReadableStream({ async start(c) {
   for (const d of deltas) { if (signal?.aborted) return c.error(new DOMException('Aborted', 'AbortError')); c.enqueue(enc.encode('data: ' + JSON.stringify(d) + '\\n\\n')); if (slow) await sleep(slow); }
   c.enqueue(enc.encode('data: [DONE]\\n\\n')); c.close(); } }), { headers: { 'content-type': 'text/event-stream' } });
-export class TinfoilAI {
-  constructor() { this.openAIOptions = { apiKey: 'fake' };
-    this.chat = { completions: { create: async () => ({ choices: [{ message: { content: 'Fake title' } }] }) } };
-    this.secureClient = { fetch: async (url, init) => {
+const fakeFetch = async (url, init) => {
       const b = JSON.parse(init.body);
       // Titles go through this fetch since Batch E (src/naming.ts); they are not turns.
       if (!b.tools?.length && /Write a 2-5 word title/.test(JSON.stringify(b.messages))) return sse([chunk({ role: 'assistant', content: 'Fake title' }), chunk({}, 'stop')]);
@@ -52,10 +50,8 @@ export class TinfoilAI {
         return sse([chunk({ role: 'assistant', content: '' }), ...parts.map((p) => chunk({ content: p })), chunk({}, 'stop')], step.slow, init.signal);
       }
       return sse([chunk({ role: 'assistant', tool_calls: step.calls.map(([name, args], index) => ({ index, id: 'c' + Math.random().toString(36).slice(2, 10), type: 'function', function: { name, arguments: JSON.stringify(args) } })) }), chunk({}, 'tool_calls')]);
-    } };
-  }
-  async ready() {} async getVerificationDocument() { return { securityVerified: true }; }
-}`;
+    };
+${fakeRouter}`;
 const worker = (await build({ entryPoints: [join(root, 'src/run/worker-browser.ts')], bundle: true, minify: true, write: false, format: 'iife' })).outputFiles[0].text;
 const bundled = await build({ entryPoints: [join(root, 'src/main.ts')], bundle: true, write: false, format: 'iife',
   define: { WORKER_SRC: JSON.stringify(worker), LOCAL_MODEL: 'null', SW_SHA256: '"test"' },

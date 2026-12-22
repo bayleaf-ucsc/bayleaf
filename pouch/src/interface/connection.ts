@@ -6,7 +6,7 @@ import { sealedModels } from '../bayleaf-api.ts';
 import { createSealedClient } from '../sealed.ts';
 import { sealedCost } from '../money.ts';
 import type { App } from './app.ts';
-import type { AttestationStep, SealedHandle, SealedModelList } from '../trust.ts';
+import type { SealedHandle, SealedModelList } from '../trust.ts';
 import type { SealedModelInfo, SessionId } from '../agent-types.ts';
 
 // The shield's verification state, as a class on #badge and #shield-btn.
@@ -38,6 +38,7 @@ const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export function createConnectionRegion(app: App): ConnectionRegion {
   // ── Sealed client: verification and credential ───────────────────────
   let client: SealedHandle | null = null; // verified once per credential
+  let generation = 0; // Ignore late discovery results after a credential or network change.
   let verified = false;
   let models: PickerModel[] = [];
   function fact(label: string, value: string, cls = '') {
@@ -45,6 +46,7 @@ export function createConnectionRegion(app: App): ConnectionRegion {
   }
 
   async function connect() {
+    const attempt = ++generation;
     verified = false; client = null; app.queues.updateSend();
     setBadge('pending', 'Verifying enclave');
     let cacheSecret = await store.getSetting<string>('cacheSecret');
@@ -53,35 +55,34 @@ export function createConnectionRegion(app: App): ConnectionRegion {
       cacheSecret = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
       await store.setSetting('cacheSecret', cacheSecret);
     }
-    const c = createSealedClient({ bearerToken: app.auth.key ?? 'campus', cacheSecret });
+    if (attempt !== generation) return;
     $('facts').replaceChildren();
     try {
+      const c = createSealedClient({ bearerToken: app.auth.key ?? 'campus', cacheSecret });
       await c.ready();
       const doc = await c.getVerificationDocument();
+      if (attempt !== generation) return;
       const ok = doc.securityVerified === true;
       // Hashes fold behind "Verified · Details" (critique 10); the summary says the verdict.
-      const same = doc.codeFingerprint === doc.enclaveFingerprint;
-      // A step listed without a result counts as failed (shown, and not Verified).
-      const steps = Object.entries(doc.steps ?? {}).map(([k, x]): [string, AttestationStep] => [k, x ?? { status: 'missing' }]);
-      const good = ok && same && steps.every(([, x]) => x.status === 'success');
+      // V3's policy step checks the measured registers against the release.
+      // A skipped layer can be valid; show the verifier's explanation.
       const more = el('dl', {});
       const sub = (label: string, value: string, cls = '') => more.append(el('dt', { textContent: label }), el('dd', { textContent: value, className: cls }));
-      sub('Enclave', doc.enclaveHost ?? '?');
-      sub('Code repo', doc.configRepo ?? '?');
+      sub('Router host', doc.enclaveHost ?? '?');
+      sub('Configuration repo', doc.configRepo ?? '?');
+      if (doc.configDigest) sub('Configuration digest', doc.configDigest);
       sub('Release', (doc.releaseTag ? doc.releaseTag + ' ' : '') + (doc.releaseDigest ?? '?'));
-      // Equal fingerprints mean the running enclave is the published release.
-      sub('Published code', doc.codeFingerprint ?? '?');
-      sub('Running enclave', doc.enclaveFingerprint ?? '?', same ? 'ok' : 'bad');
-      sub('Verified at', doc.verifiedAt ?? '?');
-      for (const [step, state] of steps) sub('Step: ' + step, state.status + (state.error ? ' – ' + state.error : ''), state.status === 'success' ? 'ok' : 'bad');
+      sub('Verified at connection', doc.verifiedAt ?? '?');
+      for (const { layer, status, message } of doc.steps) sub('Step: ' + layer, status + (message ? ' – ' + message : ''), status === 'passed' ? 'ok' : status === 'skipped' ? '' : 'bad');
       $('facts').append(el('dt', { textContent: 'Enclave' }), el('dd', {},
-        el('details', { className: 'facts-more' }, el('summary', {}, el('span', { className: good ? 'ok' : 'bad', textContent: good ? 'Verified' : 'Not verified' }), ` · ${doc.releaseTag ?? ''} · Details`), more)));
+        el('details', { className: 'facts-more' }, el('summary', {}, el('span', { className: ok ? 'ok' : 'bad', textContent: ok ? 'Verified' : 'Not verified' }), ` · ${doc.releaseTag ?? ''} · Details`), more)));
       fact('Credential', app.auth.key ? 'personal key (stored in this browser)' : 'Campus Pass (no account; campus network only)');
       if (!ok) throw new Error('attestation did not verify');
       client = c; verified = true;
       setBadge('ok', 'BayLeaf Sealed: enclave verified');
       app.state.status(app.auth.key ? '' : app.auth.campusLine(app.state.usage.state));
     } catch (e) {
+      if (attempt !== generation) return;
       // Fail closed: no plaintext fallback exists anywhere in this app. An
       // unreachable network is not a failed verification: say which it was.
       if (!navigator.onLine || isNetworkError(messageOf(e))) goOffline();
@@ -105,6 +106,7 @@ export function createConnectionRegion(app: App): ConnectionRegion {
   const LOCALHOST_OFFLINE = 'Offline: BayLeaf Sealed is unreachable. Localhost keeps working: your server is on this computer.';
   function isNetworkError(msg: string | null | undefined) { return /failed to fetch|networkerror|network ?error|load failed|connection (error|lost)|ERR_INTERNET|ERR_NETWORK|fetch failed/i.test(msg ?? ''); }
   function goOffline() {
+    generation++;
     const was = offline;
     offline = true; verified = false; client = null;
     setBadge('offline', 'Offline: the model is unreachable');

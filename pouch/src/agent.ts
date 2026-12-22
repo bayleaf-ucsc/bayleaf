@@ -2,7 +2,7 @@
 // BayLeaf Sealed, Transformers.js and Localhost providers. Profiles: src/profiles.ts.
 //
 // Security boundary (do not loosen): every BayLeaf Sealed request leaves this
-// module through the Tinfoil SecureClient's fetch, which EHBP-encrypts the body in
+// module through Tinfoil's RouterHTTPClient.fetch, which EHBP-encrypts the body in
 // the page to the attested enclave before BayLeaf relays it. There is no plaintext
 // path to BayLeaf: if no verified client is available, the request fails. The one
 // plaintext path is Localhost (src/localhost.ts), to a loopback server the user

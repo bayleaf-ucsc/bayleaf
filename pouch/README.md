@@ -303,7 +303,7 @@ deliberate violation of each rule failing and the real tree passing.
 |---|---|---|
 | egress | network APIs (`fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `WebTransport`, `RTCPeerConnection`, `sendBeacon`, `importScripts`, `Worker`, `import()` of a non-bundled path) appear only in egress modules, each allowed only its own APIs | `src/sealed.ts` (EHBP ciphertext to the attested enclave), `src/bayleaf-api.ts` (account plane: claim, allowance, Campus Pass, Sealed model list; metadata only), `src/bayleaf-cli.ts` (the agent's `bayleaf` command, approved through `egress.ts`), `src/localhost.ts` (Localhost provider), `src/models.ts` and `src/assets.ts` (hash-checked weights and runtimes), `src/offline.ts` and `sw.js` (the offline copy, this origin); `Worker` only in `src/run.ts`, `src/pdf.ts`, `src/media.ts`, `src/duckdb.ts`, `src/parakeet.ts` and `src/local/engine.ts` (bundled, hash-checked code from `blob:` URLs) |
 | html | no first-party code turns a string into HTML (`innerHTML`, `outerHTML`, `insertAdjacentHTML`, `srcdoc`, `document.write`, `DOMParser`, ...), as a property or an `el()` prop | `viewer.html` only ("HTML reports") |
-| sealed | only `src/sealed.ts` imports `tinfoil` or reaches into the client (`secureClient`, `openAIOptions`); checked in the sources and in esbuild's metafile | `src/sealed.ts` |
+| sealed | only `src/sealed.ts` imports `tinfoil` or reaches into the client's `secureClient` transport; checked in the sources and in esbuild's metafile | `src/sealed.ts` |
 | cdn | no third-party CDN URL in the assembled page (`assertNoCdn`, as for runtimes) | URLs only compared against, never fetched (the Sigstore issuer the Tinfoil SDK checks) |
 | exact | no `any` in a trust-boundary module (`EXACT` in `arch.mjs`): where data crosses a boundary, its type is the claim an auditor reads | `src/trust.ts`, `src/egress.ts`, `src/ns/namespace.ts`, `src/ns/control.ts`, the egress modules and `src/sealed.ts` |
 | layers | the core (files, namespaces, storage, providers, sandboxed runtimes: `CORE` in `arch.mjs`) imports only the core; only `src/main.ts` imports the Interface | |
@@ -968,9 +968,12 @@ record is evidence only for a copy someone checks against it.
 ## What the page enforces
 
 - **One network peer, plus its own origin.** `connect-src 'self' https://api.bayleaf.dev`.
-  Attestation verification succeeds under this policy because the relay's
-  `/sealed/attestation` bundle carries the whole trust root (verified 2026-10-27,
-  tinfoil 1.3.0). `'self'` serves the Transformers.js provider (below) and is used only to fetch
+  Tinfoil 2.1.0 verifies V3 documents in the browser. Router discovery goes through
+  `/sealed/router-attestation`; re-verification and fallback verification use
+  `/sealed/.well-known/tinfoil-attestation`. Both relays and the EHBP proxy use
+  `https://api.bayleaf.dev/sealed` and refuse redirects. The browser's existing
+  `cacheSecret` scopes the prompt cache; the SDK adds it inside the encrypted body.
+  `'self'` serves the Transformers.js provider (below) and is used only to fetch
   `runtime/<group>/` parts, each checked against a manifest whose SHA-256 is built into the
   page (the weights come from `api.bayleaf.dev/hf`, checked against `models.lock.json`); the static host already serves the page, so it is not a new operator. It also
   lets page script send data to that host besides `api.bayleaf.dev`: the
@@ -1276,7 +1279,7 @@ A saved copy of `pouch.html` opened from disk (`file://`) starts offline and wor
 one caveat: Chromium refuses OPFS to `file://` pages, so `/work` falls back to memory
 (tagged "memory only") and is lost on reload; IndexedDB (`/pouch`, sessions, settings)
 does persist. Sealed sending needs the network, because attestation fetches the
-enclave's bundle; Transformers.js does not (install LFM3 from a saved folder in Settings > Add-ons).
+enclave's document; Transformers.js does not (install LFM3 from a saved folder in Settings > Add-ons).
 
 ## Install and the offline copy
 
@@ -1754,12 +1757,18 @@ Sandbox `exec`, `poke` and every `files` command create or wake the VM (the API'
 
 ## Implementation notes
 
-- Browser Sealed needs CORS: `api/src/index.ts` gives `/sealed/*` its own
-  policy that reflects requested headers (EHBP plus the OpenAI SDK's `x-stainless-*`) and
-  exposes `Ehbp-Response-Nonce`. That is safe because the origin is `*` without credentials
-  and `sealed.ts` forwards only an allowlist upstream.
-- The bundled SDK is about 640 KiB minified. Its verifier has a Node-only gzip fallback
-  that is excluded from the build.
+- Browser Sealed needs CORS: allow `Tinfoil-SDK` and `Tinfoil-SDK-Version` on both
+  attestation relays and expose `Tinfoil-Router-Host` on discovery. Inference needs
+  EHBP and OpenAI `x-stainless-*` headers, and `Ehbp-Response-Nonce` exposed.
+  `node test/sealed-node.mjs` exercises the real verifier against invalid documents
+  and checks the transport options offline. `node test/pwa-browser.mjs` checks
+  the assembled page's relay paths under CSP with local error responses.
+  `node test/attestation-browser.mjs` serves the built HTML through Playwright
+  interception at the Pouch URL in fresh Chromium contexts. It rejects invalid
+  documents offline by default. After the API relays are qualified, add `--live`
+  to verify discovery and a forced fallback through the deployed relays. Only
+  unauthenticated document GETs and browser preflights may leave the browser.
+  This checks browser verification and CORS, not inference or the deployed HTML.
 - Claim polling is one-shot: the server deletes the claim as it returns the key, so two
   overlapping poll loops (or a controller shared with streaming) see "expired" after
   approval. Pouch runs one loop with its own `AbortController`.

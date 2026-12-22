@@ -93,7 +93,7 @@ await test('html: an HTML sink outside viewer.html fails', () => {
 });
 
 await test('sealed: only src/sealed.ts imports tinfoil or reaches into its client', () => {
-  const msg = fails(withFile('src/agent.ts', "import { TinfoilAI } from 'tinfoil';"), 'sealed', 'src/agent.ts', /imports tinfoil/);
+  const msg = fails(withFile('src/agent.ts', "import { RouterHTTPClient } from 'tinfoil';"), 'sealed', 'src/agent.ts', /imports tinfoil/);
   assert.match(msg, /attestation and origin checks/);
   fails(withFile('src/interface/connection.ts', 'const leak = (c) => c.secureClient.fetch;'), 'sealed', 'src/interface/connection.ts', /secureClient/);
   fails(withFile('src/naming.ts', 'const k = (c) => c.openAIOptions.apiKey;'), 'sealed', 'src/naming.ts', /openAIOptions/);

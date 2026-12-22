@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 //   { tool: 'run', args: {...} } -> a tool call;  { text } -> a final reply.
 // An empty queue answers 'done'. Optional when: '<substring>' targets a request. window.requests records each request body.
 // window.netDown = true makes the fake fetch fail like a dropped network.
+import { fakeRouter } from '../fake-router.mjs';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
@@ -18,10 +19,7 @@ function sse(deltas, slowMs=0) { const enc=new TextEncoder(); return new Respons
   c.enqueue(enc.encode('data: [DONE]\\n\\n'));c.close();
 }}),{headers:{'content-type':'text/event-stream'}}); }
 let n=0;
-export class TinfoilAI {
-  constructor(){ this.openAIOptions={apiKey:'fake'};
-    this.chat={completions:{create:async b=>{ if(window.titleDelay) await wait(window.titleDelay); return {choices:[{message:{content:'Fake title'}}]}; }}};
-    this.secureClient={fetch:async (url,init)=>{
+const fakeFetch = async (url,init)=>{
       if(window.netDown||!navigator.onLine) throw new TypeError('Failed to fetch');
       const b=JSON.parse(init.body);window.requests.push(b);
       // A step with when: '<substring>' answers only a request whose body has it (subagent vs parent).
@@ -31,10 +29,8 @@ export class TinfoilAI {
       const text=(s&&s.text)||'done';
       if(s&&s.slow) return sse([chunk({role:'assistant',content:''}),...Array.from({length:s.slow},(_, i)=>chunk({content:'word'+i+' '})),chunk({},'stop')],100);
       return sse([chunk({role:'assistant',content:text}),chunk({},'stop')]);
-    }};
-  }
-  async ready(){ if(!navigator.onLine) throw new TypeError('Failed to fetch'); } async getVerificationDocument(){return {securityVerified:true};}
-}
+    };
+${fakeRouter}
 `;
 export async function fixtureHtml() {
   const worker = (await build({ entryPoints: [root + '/src/run/worker-browser.ts'], bundle: true, minify: true, write: false, format: 'iife', platform: 'browser', target: 'es2022', logLevel: 'warning' })).outputFiles[0].text;

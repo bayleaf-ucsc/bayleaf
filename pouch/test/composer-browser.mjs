@@ -2,6 +2,7 @@
 // production artifact is also opened with every network request blocked.
 // POUCH_OUT=/approved/temp/build node build.mjs
 // POUCH_OUT=/approved/temp/build node test/composer-browser.mjs
+import { fakeRouter } from './fake-router.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, mkdtempSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -21,10 +22,7 @@ function sse(deltas, slow=false) { const enc=new TextEncoder(); return new Respo
   for(const d of deltas){ if(slow) await wait(130); c.enqueue(enc.encode('data: '+JSON.stringify(d)+'\\n\\n')); }
   c.enqueue(enc.encode('data: [DONE]\\n\\n'));c.close();
 }}),{headers:{'content-type':'text/event-stream'}}); }
-export class TinfoilAI {
-  constructor(){ this.openAIOptions={apiKey:'offline'};
-    this.chat={completions:{create:async b=>{window.titles.push(b);return {choices:[{message:{content:'Offline title'}}]};}}};
-    this.secureClient={fetch:async (url,init)=>{
+const fakeFetch = async (url,init)=>{
       const b=JSON.parse(init.body);
       // Titles go through the encrypting fetch since Batch E (src/naming.ts).
       if(!(b.tools||[]).length && /Write a 2-5 word title/.test(JSON.stringify(b.messages))){window.titles.push(b);return sse([chunk({role:'assistant',content:'Offline title'}),chunk({},'stop')]);}
@@ -34,10 +32,8 @@ export class TinfoilAI {
         return sse([chunk({role:'assistant',tool_calls:[{index:0,id:'offline_read',type:'function',function:{name:'read',arguments:JSON.stringify({path})}}]}),chunk({},'tool_calls')]);}
       if(window.requests.length===2) return sse([chunk({role:'assistant',reasoning_content:'Literal **reasoning**, not markdown. '}),...Array.from({length:14},()=>chunk({reasoning_content:'still thinking. '})),chunk({content:'## Local result\\nRead your file. '+(window.localImagePath?'![local screenshot]('+window.localImagePath+')':'')+'\\n![remote](https://example.invalid/track.png)\\n![unsafe](/work/unsafe.svg)'}),chunk({},'stop')],true);
       return sse([chunk({role:'assistant',content:'Offline response'}),chunk({},'stop')]);
-    }};
-  }
-  async ready(){} async getVerificationDocument(){return {securityVerified:true};}
-}
+    };
+${fakeRouter}
 `;
 const bundled = await build({ entryPoints: [join(root,'src/main.ts')], bundle:true, write:false, format:'iife', alias:{'node:zlib':join(root,'src/shims/zlib.ts'),zlib:join(root,'src/shims/zlib.ts'),'decode-named-character-reference':join(root,'node_modules/decode-named-character-reference/index.js')}, plugins:[{
   name:'offline-tinfoil', setup(b){b.onResolve({filter:/^tinfoil$/},()=>({path:'offline',namespace:'fixture'}));b.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:stub,loader:'js'}));},
