@@ -31,8 +31,12 @@ A self-service course-AI service (BayLeaf Courses) was prototyped and then retir
 (GitHub issues #4 and #5); the Spring 2026 course need was met instead by the Brace3
 OWUI configuration under `chat/`. It may be rebuilt with richer context in the future.
 
-All active LLM inference uses **zero-data-retention (ZDR)** providers. Chat and
-the API's plaintext lane use OpenRouter; API Sealed uses Tinfoil.
+Keep **[Verified ZDR Only](https://openrouter.ai/blog/announcements/verified-zdr/)**
+enabled account-wide for BayLeaf's OpenRouter traffic (Chat and plaintext API).
+When provisioning or replacing an account, check this in
+[privacy settings](https://openrouter.ai/settings/privacy) and separately verify
+**ZDR only** for Safety Retention under both Google and All other models.
+API Sealed uses Tinfoil directly and bypasses these settings.
 
 ## Project Frame
 
@@ -59,9 +63,9 @@ Two distinct properties, often conflated:
 
 - **ZDR (zero data retention)** is a *retention* property: data is processed
   transiently and not persisted. It is the floor for the whole platform. Every
-  inference path routes only to provider endpoints that contract not to retain
-  prompts or completions (and never train on them); they keep only request
-  metadata. BayLeaf applies ZDR to *itself* as well: the API proxy stores no
+  path must exclude routine content retention and training. Verified ZDR adds
+  assurance about the provider's commitments. See [PRIVACY.md](PRIVACY.md#subprocessors)
+  for OpenRouter's exceptions. BayLeaf applies ZDR to *itself* as well: the API proxy stores no
   prompt or completion content.
 - **ZOA (zero operator access)**, as articulated in the
   [AWS Mantle design](https://aws.amazon.com/blogs/machine-learning/exploring-the-zero-operator-access-design-of-mantle/),

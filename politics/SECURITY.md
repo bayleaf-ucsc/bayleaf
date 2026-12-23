@@ -51,8 +51,12 @@ technical enablement checklist for that lane.
 
 ### 2.1 What is not retained
 
-- **No message content retained by active inference providers.** OpenRouter-routed
-  providers receive prompts, generate responses, and discard both under ZDR.
+- **Inference content.** BayLeaf enables [Verified ZDR Only](https://openrouter.ai/blog/announcements/verified-zdr/)
+  account-wide for Chat and plaintext API inference. OpenRouter sees plaintext
+  and accepts either quarterly independent audits or Stripe's vendor security
+  assessment as evidence. The badge alone establishes neither an audit of
+  every provider nor exclusion of Safety Retention. Review both model-group
+  settings separately and account for [OpenRouter's legal exceptions](../PRIVACY.md#subprocessors).
   Disabled lanes do not receive production traffic. Sealed request and response
   bodies, including the requested model, are encrypted to the enclave and remain
   opaque to BayLeaf; Tinfoil's attested workload processes them transiently when

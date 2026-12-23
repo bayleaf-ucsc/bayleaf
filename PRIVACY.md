@@ -173,8 +173,9 @@ ITS-operated or ITS-supported one.
 - **Prompt and completion traffic (API and Chat):** not stored by BayLeaf.
   Ordinary requests are streamed through OpenRouter to LLM providers operating
   under [zero-data-retention](https://openrouter.ai/docs/guides/features/zdr),
-  which means they do not log or train on your prompts and completions, and
-  retain only request metadata. Requests made through the API's optional Sealed
+  which prohibits routine storage of prompts and responses and their use for
+  training. See [OpenRouter's exceptions below](#subprocessors).
+  Requests made through the API's optional Sealed
   route are encrypted by your client directly to a verified Tinfoil secure
   enclave; BayLeaf relays ciphertext and cannot read the prompt or completion.
   The [BayLeaf API](https://api.bayleaf.dev) goes further: it keeps no copy of
@@ -454,9 +455,16 @@ request, which can include prior conversation context. BayLeaf does not verify
 its retention policy, and BayLeaf's inference ZDR promise does not cover it.
 Use only endpoints you trust and are authorized to send that data to.
 
-- [OpenRouter](https://openrouter.ai/): LLM request routing. BayLeaf restricts
-  upstream traffic to ZDR providers; see
-  [provider data retention details](https://openrouter.ai/docs/guides/privacy/provider-logging#data-retention--logging).
+- [OpenRouter](https://openrouter.ai/): LLM request routing. OpenRouter can read
+  prompts and responses in transit. BayLeaf enables
+  [Verified ZDR Only](https://openrouter.ai/blog/announcements/verified-zdr/)
+  across its account. Providers can qualify through a quarterly independent
+  audit or Stripe's vendor security assessment. Verification concerns the
+  evidence behind a provider's commitments. A separate **Safety Retention**
+  setting governs whether providers may keep even unflagged content for abuse
+  prevention. [OpenRouter's policy](https://openrouter.ai/docs/guides/features/zdr)
+  also allows retention of suspected child sexual abuse material for review,
+  reporting and legal preservation, even under ZDR.
   OpenRouter receives model, token-count, and timing metadata. For keyed API
   users it also receives the email in each request for rate limiting, but does
   not retain that field under ZDR.

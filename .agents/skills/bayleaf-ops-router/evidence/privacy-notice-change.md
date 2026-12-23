@@ -3,6 +3,10 @@
 Dated record of past runs of [`privacy-notice-change.md`](../playbooks/privacy-notice-change.md), newest first unless noted.
 Consult for diagnosis; current procedure lives in the linked file.
 
+- 2026-12-22: Operator reported enabling Verified ZDR Only across BayLeaf's OpenRouter
+  account. Documented the control; account settings, both Safety Retention choices
+  and production routing were not independently checked.
+
 - 2026-11-11 (Rooms #159): New opt-in content store; drafted with the facet and approved
   as drafted, no user email (no existing data affected). Disclosed the Durable Object
   30-day PITR residual and that owners can keep extending expiry 90 days at a time.

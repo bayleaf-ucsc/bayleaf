@@ -388,7 +388,7 @@ See START HERE section above.
 
 - **DigitalOcean**: App Platform, Managed PostgreSQL 17, Spaces. Holds user accounts, conversation histories, file uploads. Under DO's published DPA.
 - **Cloudflare**: Workers, D1, KV, DNS, TLS. Holds API key mappings; all traffic transits Cloudflare's edge. Under Cloudflare's published DPA.
-- **OpenRouter**: LLM gateway. Prompts/completions in transit. ZDR providers only, enforced by the OpenRouter account's ZDR-only setting; the API additionally overwrites `provider.zdr: true` and `data_collection: "deny"` on every forwarded request, regardless of caller input, so the guarantee is visible in source.
+- **OpenRouter**: LLM gateway with plaintext access in transit. BayLeaf enables [Verified ZDR Only](https://openrouter.ai/blog/announcements/verified-zdr/) account-wide for Chat and plaintext API inference. Providers qualify by quarterly independent audit or Stripe vendor security assessment. The API also forces `provider.zdr: true` and `provider.data_collection: "deny"` regardless of caller input. Source review verifies those fields only. Assessors must separately confirm the account setting and Safety Retention exclusions for Google and all other models. See [policy exceptions](../PRIVACY.md#subprocessors).
 - **Tinfoil**: Active API Sealed confidential inference. The compatible client
   verifies attestation and encrypts the requested model and body; BayLeaf relays
   ciphertext and cannot inspect either. Non-streaming usage metadata may reveal
