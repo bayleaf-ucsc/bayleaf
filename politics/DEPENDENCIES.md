@@ -23,7 +23,7 @@ procurement contract with a 5-year renewal and no exit clause.
 | LLM inference (institutional) | [NRP / SDSC](https://nrp.ai/documentation/userdocs/ai/llm-managed/) | NSF-funded, operated by SDSC (UC San Diego) | Public research infrastructure. Open-weight models served via what NRP documents as Envoy AI Gateway (now Agent Router) on NRP Nautilus with CILogon auth. Configured as a BayLeaf backend but disabled. NRP's [Acceptable Use Policy](https://nrp.ai/NRP-AUP.pdf) forbids introducing FERPA, HIPAA, PII, CUI or other statute- or agreement-protected data to any NRP resource, and reserves operational logging until it ages out. That data ceiling is below what BayLeaf users may send, so a no-logging endpoint alone would not make NRP eligible. BayLeaf instead documents NRP as a direct integration that users reach with their own NRP access (`llms.txt`, [`DIRECT-INTEGRATIONS.md`](../DIRECT-INTEGRATIONS.md)). | Technically integrated, but not a current exit for the BayLeaf API: it would require an agreement covering protected data, not only a retention change. | Low technically; blocked by policy |
 | LLM inference (institutional commercial path) | Google Vertex AI | Alphabet (NASDAQ: GOOGL) | UC/UCSC has negotiated Google Cloud data-protection agreements, but coverage of BayLeaf's operator-controlled project is not confirmed. Disabled because Google did not grant or confirm the Abuse Monitoring opt-out required for ZDR parity. | Bedrock for overlapping models, OpenRouter ZDR endpoints, or an ITS-managed GCP project with confirmed coverage and retention settings. | Moderate |
 | LLM inference (institutional commercial path) | Amazon Bedrock (mantle) | Amazon (NASDAQ: AMZN) | UC has institutional AWS/BAA arrangements, but BayLeaf's POC credential is from the operator's personal account and is uncovered. The account was tested in retention mode `none`; the lane remains disabled pending an institutional credential and an enforceable open-weight listing policy. | Vertex for overlapping models, OpenRouter ZDR endpoints, or a UCSC enterprise AWS account satisfying the enablement checklist. | Moderate |
-| LLM inference (confidential) | [Tinfoil](https://tinfoil.sh/) | Private, venture-funded startup (Y Combinator S25) | Open-weight models inside hardware-isolated enclaves. A correctly verifying client encrypts content to the attested workload, architecturally excluding BayLeaf, Tinfoil, and infrastructure operators from plaintext access. Tinfoil still receives identity-linked key metadata, timing, model, token counts, and billing data. Security depends on TEE hardware and firmware, attestation roots, reproducible builds, an approved-measurement policy, and correct client verification. | [NEAR AI Cloud](https://near.ai/) offers a close architectural alternative using TDX + NVIDIA confidential computing, open verification tooling, and direct per-model endpoints. Its contractual ZDR language and independent evidence remain less settled; run the same conformance suite before switching. | Moderate |
+| LLM inference (confidential) | [Tinfoil](https://tinfoil.sh/) | Private, venture-funded startup (Y Combinator S25) | Open-weight models inside hardware-isolated enclaves. A correctly verifying client encrypts content to the attested workload, architecturally excluding BayLeaf, Tinfoil, and infrastructure operators from plaintext access. Tinfoil still receives identity-linked key metadata, timing, model, token counts, and billing data. Security depends on TEE hardware and firmware, attestation roots, reproducible builds, an approved-measurement policy, and correct client verification. | [NEAR AI Cloud](https://near.ai/) and [Chutes](https://chutes.ai/docs/core-concepts/security-architecture/) are conditional Sealed alternatives. Consider only TEE models with client-verified end-to-end encryption. | Moderate |
 | Web search and page extraction tool | Tavily | Nebius Group (ex-Yandex, $275M acquisition 2026) | Yandex successor entity. Microsoft $17B infrastructure deal. Now serving both web search (`/search`) and page-content extraction (`/extract`) endpoints. | Swap to SearXNG + Trafilatura, Brave Search + Reader, Exa, or similar. | Low |
 | Code sandboxes | Daytona | VC-funded ($31M, FirstMark et al.) | Dev-infra startup. Moved its production code to closed source on 2026-06-11, citing AI-assisted vulnerability discovery ([announcement](https://www.daytona.io/dotfiles/updates/daytona-is-going-closed-source)); the public repository is archived at `v0.190.0`. BayLeaf can no longer read the code behind its sandbox and preview boundary, only probe it: the 2026-10-27 preview-proxy findings (default credentialed any-origin CORS, capability hostname appended to `X-Forwarded-Host`) came from live tests. | Any container orchestration platform. The archived open-source release is a self-hosting fork point, unmaintained. | Moderate |
 | LMS integration | Canvas (Instructure) | KKR ($4.8B acquisition 2024) | PE-owned edtech. PE optimizes for extraction on 5–7 year cycles. Deeply embedded in claim flow and course configuration. This is the institution's dependency, not BayLeaf's: UCSC chose Canvas; BayLeaf inherited it. | Hard to replace. | High |
@@ -83,15 +83,27 @@ that actually enforce verification. Tinfoil also remains an ordinary processor o
 identity and usage metadata. [Issue #55](https://github.com/bayleaf-ucsc/bayleaf/issues/55)
 tracks the evidence and the deliberately fail-closed route design.
 
-**NEAR AI Cloud is the closest current exit path, but not yet an interchangeable
-one.** Its direct TEE endpoints, response signatures, client-side verification, and
-field-level encryption are close enough to exercise with the same conformance rubric.
-That architecture may expose model and output-budget fields to a relay while keeping
-content encrypted, which would improve cost control. However, NEAR mixes confidential
-endpoints with conventional third-party model routes, its public contractual ZDR
-language is less specific than Tinfoil's, and the available independent evidence has
-gaps. A switch therefore requires explicit endpoint allowlisting, fresh evidence
-review, and the same downgrade and tamper tests rather than a base-URL change.
+**Sealed alternatives.** Allowlist individual TEE endpoints. Require clients to
+pin a reviewed workload, verify hardware attestation and the workload's binding
+to the encryption key, and refuse downgrades. Before switching, run Sealed
+conformance tests, including tampering and fallback, and confirm per-key spend
+settlement for both streaming and non-streaming requests.
+
+**NEAR AI Cloud** offers direct Intel TDX and NVIDIA endpoints, response
+signatures and client verification. Field-level encryption may expose model
+and output budgets for cost control. NEAR also routes to conventional providers.
+Its contractual ZDR terms and independent evidence need further review.
+
+**Chutes** uses independent Bittensor operators with Intel TDX and NVIDIA GPUs.
+[Chutes Chat verifies attestation in the browser](https://chutes.ai/docs/core-concepts/security-architecture/);
+the Python transport and local proxy alone do not. [Privacy §6.3](https://chutes.ai/privacy/)
+excludes end-to-end encrypted content from its retention exceptions. Usage and
+billing metadata remain visible. [Terms §9.3](https://chutes.ai/terms/) requires
+a separate written agreement for standalone inference redistribution. Before
+adoption, confirm BayLeaf's permission in writing and resolve §9.2 obligations,
+including the required end-user waiver of claims against Chutes and model
+providers. The 2026-12-22 review covered public documentation and the catalog
+only. Live attestation, inference and per-key settlement remain unverified.
 
 **Google is no longer the identity layer.** As of March 2026, authentication flows
 through CILogon (InCommon Federation) rather than Google Workspace directly. Users
