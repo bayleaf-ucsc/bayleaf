@@ -4,6 +4,8 @@
 
 **Exhibit updated:** 2026-12-22
 
+**Review:** AI agents via OpenCode, supervised by Adam Smith.
+
 ## Scope of campus review
 
 UCSC's Chief Information Security Officer and ITS security team cleared BayLeaf
@@ -22,6 +24,11 @@ and [FERPA analysis](FERPA.md).
 data or personal information classified at P4. BayLeaf has no business associate
 agreement it relies on for active inference. Selecting Sealed does not
 change these limits.
+
+<a name="1-architecture"></a>
+<a name="2-data-handling"></a>
+<a name="21-what-is-not-retained"></a>
+<a name="23-zdr-boundary-disclosure"></a>
 
 ## Who can read prompts and responses?
 
@@ -63,6 +70,9 @@ repository and rejects unverifiable models with HTTP 403. Sealed relies on
 Tinfoil's catalog: BayLeaf cannot independently enforce an open-weight rule
 on an encrypted model selection.
 
+<a name="23a-zero-operator-access-posture-api"></a>
+<a name="7-design-principles"></a>
+
 ### Sealed: limits on operator access
 
 Standard has no standing operator access to content in transit, but no
@@ -75,6 +85,12 @@ at the relay. Its zero operator access claim depends on the following:
   dependency. The extension and other local plugins can read prompts before
   encryption. BayLeaf's standard remote configuration can add plugins.
   See [client setup](../OPENCHAMBER.md) and [configuration details](../api/src/routes/llms.ts).
+- **Who supplies instructions.** BayLeaf remote configurations deliver hosted
+  skills. The extension fetches skills automatically, and the Sandbox
+  configuration supplies a plugin. These can influence the agent before
+  encryption. To limit that authority, review and pin the configuration locally.
+  For Sealed, a manually configured provider with a pinned encryption plugin
+  can run without the extension or BayLeaf remote configuration.
 - **Conflict of interest.** BayLeaf's operator also maintains the encryption
   plugin. Build provenance lets reviewers check a release against public
   source. Users still trust the author unless they review the code themselves.
@@ -97,6 +113,14 @@ per person, cached-token counts can confirm that another user recently sent a
 guessed prompt prefix. A default secret shared within one process or browser
 page may cover several people. See [Sealed traffic and caching](../api/RETENTION.md#sealed-traffic-sealed-enabled).
 
+<a name="post-quantum-migration"></a>
+
+Hybrid TLS negotiation is independent of Sealed's application encryption.
+See [outbound compatibility and rollback](../api/SERVICE-OPERATIONS.md#post-quantum-migration).
+
+<a name="22-what-is-retained"></a>
+<a name="24-retention-and-deletion"></a>
+
 ## Stored data and deletion
 
 The administrator can access the stores below. Encryption at rest protects
@@ -107,6 +131,7 @@ storage can precede expiry of provider recovery copies.
 |---|---|
 | [Chat](../chat/RETENTION.md) | DigitalOcean encrypted PostgreSQL holds accounts, settings, group grants and conversations. Users can delete conversations immediately. Daily cleanup removes active and archived conversations after 30 days of inactivity, subject to records holds. Database recovery copies can last seven more days. |
 | Chat uploads | DigitalOcean Spaces encrypts files at rest. Deleting a conversation leaves attachments for a separate daily sweep of unreferenced files at least 24 hours old. |
+| Model eligibility | Cloudflare KV caches definite eligibility verdicts for 24 hours. Unknown verdicts and request content stay out of this cache. |
 | [API accounts](../api/RETENTION.md) | Cloudflare D1 holds identity, tokens, provider credentials, access records and sandbox references. Chat and API accounts have separate 18-calendar-month inactivity rules, subject to holds and exemptions. Profile data can last as long as the account. |
 | API allowances | Cloudflare Durable Objects hold current spend windows, request markers and billing identifiers, without prompts or responses. Account retirement triggers meter erasure and deletion of the D1 reset audit log. Campus Pass meters expire an hour after the week ends. Recovery history can last another 30 days. |
 | [Sandboxes](../api/RETENTION.md#code-sandbox-daytona) | Daytona hosts persistent files. Daily cleanup deletes the sandbox and its filesystem after 30 days without recorded activity. Revoking an API key alone leaves the sandbox intact. |
@@ -114,12 +139,18 @@ storage can precede expiry of provider recovery copies.
 | [Rooms](../rooms/DESIGN.md) | Cloudflare stores shared entries and access metadata. Every link holder can export the whole room. Default expiry is 30 days; owners can extend it up to 90 days ahead at a time. Recovery copies can last 30 days after deletion. |
 | [Operational telemetry](../telemetry/README.md) | Private Cloudflare D1 records include public page arrivals and aggregate service metrics. Live access ends within 90 days of observation. Physical deletion can lag, followed by up to 30 days of recovery history. |
 
+<a name="4-subprocessors"></a>
+
+See [subprocessors](../PRIVACY.md#subprocessors), [GitHub extension downloads](../PRIVACY.md#what-stays-on-my-device)
+and the [dependency inventory](DEPENDENCIES.md).
 Web tools send queries, URLs and page content to Tavily. Sandbox code and
 files are accessible to Daytona. Review [direct integrations](../DIRECT-INTEGRATIONS.md)
 separately when a local agent can access campus records. On service shutdown,
 the operator will destroy BayLeaf databases and object storage. The operator
 commits to at least 90 days' advance notice to UCSC. Users can export chats
 during that time, subject to ordinary deletion schedules.
+
+<a name="6-credential-management"></a>
 
 ### Credential custody
 
@@ -130,6 +161,15 @@ during that time, subject to ordinary deletion schedules.
 | Cloudflare Worker secrets | CILogon, Daytona, OpenRouter provisioning and inference, Tinfoil administration and inference, campus pools and any configured credentials for disabled backends |
 | Cloudflare D1 | BayLeaf key mappings and per-user OpenRouter and Tinfoil credentials |
 | [Daytona Secrets](../api/SANDBOX-CREDENTIALS.md) | Sandbox-specific API credentials. Older installations may hold managed copies of ordinary keys until migration. |
+
+<a name="3-authentication-and-access-control"></a>
+<a name="31-chat"></a>
+<a name="32-api-two-access-modes"></a>
+<a name="33-model-access-control"></a>
+<a name="5-rate-limiting-and-abuse-prevention"></a>
+<a name="chat"></a>
+<a name="api"></a>
+<a name="sandboxes"></a>
 
 ## Access and spending controls
 
@@ -162,6 +202,9 @@ address. BayLeaf reads per-request cost from the passing Standard response
 or Sealed usage header and estimates missing costs for successful requests.
 See [metering logic](../api/src/allowances.ts), [Standard](../api/src/routes/proxy.ts)
 and [Sealed](../api/src/routes/sealed.ts) enforcement.
+
+<a name="8-limitations-and-honest-disclosures"></a>
+<a name="9-contact"></a>
 
 ## Accountability and incident reporting
 

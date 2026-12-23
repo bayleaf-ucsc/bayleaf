@@ -25,8 +25,8 @@ certify BayLeaf.
 
 - `../chat/DESIGN.md`: full architectural backup (OIDC config, group sync,
   model access control, tool/function architecture, recovery procedure).
-- `SECURITY.md` (this directory): security exhibit (architecture, data flows,
-  subprocessor inventory, credential management, limitations).
+- [Security exhibit](SECURITY.md): operator access, credential custody and
+  limitations. See also [subprocessors](../PRIVACY.md#subprocessors).
 - `FERPA.md`: campus correspondence, comparison with UC's Google
   agreements and the historical draft designation memo (§ 8).
 - `DEPENDENCIES.md`: dependency audit with exit paths.

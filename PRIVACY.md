@@ -133,8 +133,8 @@ counts and content-free diagnostics, never identifiers.
 ## Who can read my API requests?
 
 The [BayLeaf API](https://api.bayleaf.dev) streams Standard requests through
-OpenRouter to model providers, as Chat does for BayLeaf's ordinary models.
-Neither service keeps a separate copy of this traffic. The API disables request
+OpenRouter to model providers. Chat saves conversations. The API keeps no
+copy of prompts or replies. It disables request
 tracing and gives the operator no interface to read content in transit. This
 design draws on [zero operator access](https://aws.amazon.com/blogs/machine-learning/exploring-the-zero-operator-access-design-of-mantle/).
 The operator could still change the code that handles plaintext requests.
@@ -264,7 +264,9 @@ plugin version in your settings. You can check it against its public source,
 and BayLeaf cannot swap that pin remotely. A manual provider configuration
 can load an unpinned version if the pin is missing. The optional OpenChamber
 extension and other plugins, including those added through Standard's remote
-configuration, can read chats before encryption. See the
+configuration, can read chats before encryption. The extension also downloads
+instructions called skills from BayLeaf automatically. Those instructions
+can influence what your agent does with your data. See the
 [security assessment](politics/SECURITY.md).
 
 ### Who hosts the services and handles sign-in?
@@ -574,6 +576,11 @@ keeps the full public history of the retention policies and
 [this notice](https://github.com/bayleaf-ucsc/bayleaf/commits/main/PRIVACY.md).
 
 ### Changelog
+
+- **2026-12-22:** BayLeaf enabled Verified ZDR Only for all OpenRouter models
+  and confirmed all Safety Retention exceptions and Data Training options are
+  off. This revision clarifies sandbox credential migration and moves detailed
+  schedules to [Privacy details](PRIVACY-DETAILS.md).
 
 - **2026-12-12:** BayLeaf no longer removes Tinfoil's cached and uncached
   prompt-token counts from Campus Pass Sealed usage headers; everyone using

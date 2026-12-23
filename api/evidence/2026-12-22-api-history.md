@@ -1,8 +1,17 @@
 # API history through 2026-12-22
 
-Collected from the API agent guide. Dates refer to the original observations.
+Collected from the API agent guide and security exhibit. Dates refer to the original observations.
 Use [current procedures](../AGENTS.md) for operations and
 [allowance rollback](../ALLOWANCES.md#rolling-back) for recovery.
+
+## TLS endpoint checks
+
+On 2026-12-02 direct OpenSSL probes negotiated TLS 1.3 `X25519MLKEM768`
+with the API, Chat, Sandboxes and Chat's public DigitalOcean ingress.
+`cilogon.org`, `api.daytona.com` and `api.tavily.com` negotiated classical
+TLS 1.3 but failed when offered only `X25519MLKEM768`. These probes covered
+public endpoints only. Production Worker and origin connections negotiate
+independently. See [Cloudflare's hybrid TLS coverage](https://developers.cloudflare.com/ssl/post-quantum-cryptography/pqc-cloudflare-products/).
 
 ## Provider checks
 

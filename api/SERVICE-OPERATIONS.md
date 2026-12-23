@@ -1,5 +1,21 @@
 # API service operations
 
+## Post-quantum migration
+
+Keep outbound TLS negotiation automatic. Cloudflare's
+[Post-quantum hybrid requirement](https://developers.cloudflare.com/ssl/origin-configuration/automatic-key-exchange/)
+also applies to Worker `fetch()` calls. Incompatible hosts can return HTTP 525.
+Before enforcing it, test login, Standard and Sealed inference, sandbox control
+and data paths, and web tools from non-production Workers with the same policy.
+Include dynamic sandbox toolbox and Tinfoil enclave hosts. To roll back, remove
+the requirement and restore the previous negotiation settings.
+
+Separately test streaming and non-streaming responses through the
+[EHBP](https://docs.tinfoil.sh/resources/ehbp) relay with X25519 and hybrid
+MLKEM768-X25519 encapsulations. Hybrid support depends on both client and
+verified enclave. V3, TLS negotiation and attestation signatures alone cannot
+establish which format a request used. See [endpoint observations](evidence/2026-12-22-api-history.md#tls-endpoint-checks).
+
 ## Maintenance keys
 
 **Operator maintenance keys** live in `api/.env` (gitignored), separate from the
