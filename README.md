@@ -93,7 +93,8 @@ every issue is read.
 All active LLM inference uses **zero-data-retention (ZDR)** providers. Chat and
 the API's Standard inference use [OpenRouter](https://openrouter.ai/); API Sealed
 uses Tinfoil, with the requested model and body encrypted from BayLeaf. No LLM
-provider stores prompts or completions. Vertex AI, AWS Bedrock, and NRP are
+provider routinely stores prompts or completions; see [PRIVACY.md](PRIVACY.md#subprocessors)
+for exceptions. Vertex AI, AWS Bedrock, and NRP are
 disabled and carry no traffic. Non-AI features that require persistent storage,
 such as the Daytona-backed Code Sandbox, store user files by necessity.
 
