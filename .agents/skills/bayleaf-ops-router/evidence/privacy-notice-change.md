@@ -3,9 +3,12 @@
 Dated record of past runs of [`privacy-notice-change.md`](../playbooks/privacy-notice-change.md), newest first unless noted.
 Consult for diagnosis; current procedure lives in the linked file.
 
-- 2026-12-22: Operator reported enabling Verified ZDR Only across BayLeaf's OpenRouter
-  account. Documented the control; account settings, both Safety Retention choices
-  and production routing were not independently checked.
+- 2026-12-22: Operator enabled “All models, Verified ZDR only” for BayLeaf.
+  The operator's OpenRouter screenshot showed Safety Retention exceptions off
+  for All other models, Google and OpenAI, and all four Data Training options off.
+  Production routing was not tested. Reorganized the notice and corrected
+  the sandbox deployment status. The routing restriction and documentation
+  corrections leave existing data unchanged; no user notification required.
 
 - 2026-11-11 (Rooms #159): New opt-in content store; drafted with the facet and approved
   as drafted, no user email (no existing data affected). Disclosed the Durable Object
@@ -105,9 +108,3 @@ Consult for diagnosis; current procedure lives in the linked file.
   (GitHub-served markdown). Section 602.3 ACR weight moves off BayLeaf pages;
   `landing/` replaced `docs/` as the Pages source. Steps updated blindly,
   never yet guided a run.
-
-## Moved from the playbook body
-
-```text
-- Since 2026-09-16 the notice is GitHub-served markdown (`PRIVACY.md`): push
-```

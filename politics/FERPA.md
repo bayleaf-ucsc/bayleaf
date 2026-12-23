@@ -1066,14 +1066,14 @@ The structural claim depends on correct client verification of the attested
 workload; identity, timing, byte counts, billing metadata, and the executed
 model reported in non-streaming usage metadata remain outside that encrypted
 content boundary. BayLeaf does not independently enforce the composition of
-Tinfoil's catalog. See `SECURITY.md §2.3a`.
+Tinfoil's catalog. See [Sealed access limits](SECURITY.md#sealed-limits-on-operator-access).
 
 BayLeaf applies this same no-retention standard to **itself** on the
 intermediary hops. The BayLeaf API (Cloudflare) stores no prompt or
 completion content, disables request tracing, and exposes no operator
 interface to read request content in flight: a zero-operator-access
 *posture* in the sense of the [AWS Mantle design](https://aws.amazon.com/blogs/machine-learning/exploring-the-zero-operator-access-design-of-mantle/),
-though not a hardware-attested guarantee (`SECURITY.md §2.3a`). BayLeaf
+though not a hardware-attested guarantee ([operator access](SECURITY.md#who-can-read-prompts-and-responses)). BayLeaf
 Chat is the deliberate exception: it stores conversation history so users
 can carry chats across devices, and that history sits in an
 administrator-readable database outside the ZDR boundary. The ZDR/ZOA

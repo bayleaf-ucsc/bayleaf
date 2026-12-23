@@ -8,52 +8,44 @@
 
 ## Framing memo for the reviewer
 
-HECVAT is written for a third-party commercial vendor selling a product to
-a higher-ed institution. BayLeaf does not fit that shape. It is a
-**faculty-operated service** offered to the UCSC campus community at no
-cost, built and run by Adam Smith (Associate Professor, Computational
-Media) in his institutional capacity as a UCSC school official under 34
-CFR § 99.31(a)(1)(i)(A). There is no vendor counterparty, no
-procurement event, no sales cycle, and no corporate structure. The
-operator is already bound by UC policy (IS-3, the UC Electronic
-Communications Policy, UCSC Administrative Procedures Applying to
-Disclosure of Information from Student Records, etc.) as a condition of
-employment.
+The date above records the original response. This copy incorporates later
+policy and configuration changes through 2026-12-22.
 
-Several HECVAT questions (e.g. SOC 2 audit, DRP testing, 24×7 SOC,
-enterprise IR team, formal BCP, SDLC documents, "parent and subsidiary
-relationships") presume an enterprise vendor posture. Those answers are
-"no" here, and the *Additional Information* field on each explains the
-honest substitute, typically either (a) the posture of the upstream
-platform provider (DigitalOcean, Cloudflare, CILogon/InCommon,
-OpenRouter) whose SOC 2s and controls BayLeaf rides on, or (b) the UCSC
-institutional controls that already apply to the operator.
+Adam Smith runs BayLeaf at no charge to the UCSC community in his capacity
+as a faculty member and school official under 34 CFR § 99.31(a)(1)(i)(A).
+His appointment binds him to UC IS-3, the UC Electronic Communications
+Policy and UCSC's procedures for disclosing student records.
+
+There is no vendor contract between UCSC and BayLeaf. Where HECVAT asks
+about a vendor's staff, audits or controls, *Additional Information*
+identifies what UCSC and upstream providers cover. Their audits do not
+certify BayLeaf.
 
 **Supporting documents (in-repo):**
 
 - `../chat/DESIGN.md`: full architectural backup (OIDC config, group sync,
   model access control, tool/function architecture, recovery procedure).
-- `SECURITY.md` (this directory): security exhibit (architecture, data flows,
-  subprocessor inventory, credential management, honest disclosures).
-- `FERPA.md`: full FERPA analysis, contract-stack comparison
-  against UC's Google agreements, and draft designation memo (§ 8) for
-  the proposed approval pathway.
+- [Security exhibit](SECURITY.md): operator access, credential custody and
+  limitations. See also [subprocessors](../PRIVACY.md#subprocessors).
+- `FERPA.md`: campus correspondence, comparison with UC's Google
+  agreements and the historical draft designation memo (§ 8).
 - `DEPENDENCIES.md`: dependency audit with exit paths.
 - `ACCOUNTS.md`: account/credential handover plan.
 - `../SECURITY.md` (repo root, <https://github.com/bayleaf-ucsc/bayleaf/blob/main/SECURITY.md>): vulnerability-reporting policy.
 
-**Scope of this HECVAT:** Both user surfaces as a single solution:
+**Scope of this HECVAT:** The original assessment covers
 BayLeaf Chat (`chat.bayleaf.dev`, Open WebUI on DigitalOcean App
 Platform) and BayLeaf API (`api.bayleaf.dev`, Cloudflare Worker).
 
-**Current approval posture:** BayLeaf is **not** on the UCSC
-AI-Council-published list of tools approved for Protection Level 3
-(FERPA-protected) data as of this writing. Users handling P3 content
-should use Workspace-Gemini or NotebookLM per existing campus guidance.
-This HECVAT is part of the process of changing that posture. `FERPA.md §8`
-contains a draft designation memo (§ 99.31(a)(1)(i)(B)) that, combined
-with the architectural choices described below, would support adding
-BayLeaf to the P3-approved list.
+**Current approval posture:** In April 2026 BayLeaf was absent
+from the AI Council's published P3 list. In June, UCSC's CISO and team
+reviewed this questionnaire and cleared BayLeaf on technical security
+grounds for data up to Protection Level 3 (P3). That review did not confer
+ITS support or blanket permission to process regulated records. No
+platform-wide Registrar approval is pending. Users must establish that
+each use of student records complies with FERPA and other applicable
+rules. Never enter P4 data. See [the privacy notice](../PRIVACY.md) and
+[the Registrar's response](FERPA.md).
 
 ---
 
@@ -66,7 +58,7 @@ BayLeaf to the P3-approved list.
 
 **Answer:** Adam Smith (in institutional capacity as UCSC faculty).
 
-**Additional Information:** There is no commercial entity. BayLeaf is a faculty-operated service under the operator's existing UCSC appointment. See framing memo above.
+**Additional Information:** Smith operates BayLeaf under his UCSC appointment. There is no separate commercial entity.
 
 ---
 
@@ -84,9 +76,9 @@ BayLeaf to the P3-approved list.
 
 **Q:** Solution Description
 
-**Answer:** BayLeaf is a curated, campus-scoped generative-AI service for the UCSC community. Chat is an Open WebUI deployment offering a separately curated catalog of frontier proprietary and open-weight LLMs via OpenRouter (zero-data-retention routing only), with curated workspace models, invite-code-gated groups, per-user sandbox VMs for agentic coding, and rate limiting. API is an OpenRouter-compatible endpoint providing keyless on-campus access and key-based off-campus access, with spending caps and revocation at the proxy layer. API plaintext OpenRouter inference is limited to models with verified Hugging Face provenance; API Sealed provides confidential inference through Tinfoil, whose current catalog lists only open-weight models.
+**Answer:** BayLeaf provides generative AI to the UCSC community. Chat uses Open WebUI with proprietary and open-weight models, invite-code groups, per-user coding sandboxes and request limits. Chat and standard API inference use OpenRouter zero-data-retention (ZDR) routing. The API requires verifiable Hugging Face provenance for standard models and offers confidential Sealed inference through Tinfoil. Standard and Sealed share an allowance per account or, for keyless Campus Pass, per network address. Users can revoke API keys.
 
-**Additional Information:** Purpose: give UCSC faculty, staff, and students access to current AI tools with meaningful contractual protections (ZDR), SSO, and group-based access, as an alternative to consumer AI tools that carry weaker commitments. See `../chat/DESIGN.md` for architectural detail and `SECURITY.md` for the security exhibit.
+**Additional Information:** Campus Pass works on the campus network. A BayLeaf key also works off campus. See `../chat/DESIGN.md` and `SECURITY.md` for authentication, model access and data flows.
 
 ---
 
@@ -96,7 +88,7 @@ BayLeaf to the P3-approved list.
 
 **Answer:** Adam Smith
 
-**Additional Information:** Sole operator. Reversibility noted: if the operator leaves UCSC, retires, or discontinues the service, BayLeaf will be wound down per `SECURITY.md §2.4` (databases and object storage destroyed, not transferred).
+**Additional Information:** If Smith leaves UCSC, retires or discontinues BayLeaf, he will [wind down the service](SECURITY.md#stored-data-and-deletion) and destroy its databases and object storage.
 
 ---
 
@@ -167,7 +159,7 @@ BayLeaf to the P3-approved list.
 
 **Answer:** Not applicable: BayLeaf is not a business. It is a service operated by a UCSC faculty member in his institutional capacity. There is no parent entity, no subsidiary, no equity structure. The operator's employer is the Regents of the University of California, and campus-level governance flows from UCSC.
 
-**Additional Information:** No offshoring. No multinational relationships. All subprocessors are documented in `SECURITY.md §4` and `DEPENDENCIES.md`.
+**Additional Information:** See the [subprocessor list](../PRIVACY.md#subprocessors) and `DEPENDENCIES.md` for commercial providers and their roles.
 
 ---
 
@@ -177,7 +169,7 @@ BayLeaf to the P3-approved list.
 
 **Answer:** Substantially yes, with minor exceptions.
 
-**Additional Information:** The service runs on DigitalOcean App Platform and Cloudflare Workers; disruptions that have occurred in the past 12 months have been correlated with upstream provider incidents (DigitalOcean regional events, Cloudflare edge incidents) rather than BayLeaf-originated failures. There is no formal SLA; the operator addresses issues on a best-effort basis. No formal uptime monitoring is published.
+**Additional Information:** The April 2026 response associated disruptions in the preceding year with DigitalOcean regional and Cloudflare edge incidents. BayLeaf now publishes [synthetic monitoring results](https://status.bayleaf.dev). Support is best effort, with no formal SLA.
 
 ---
 
@@ -198,11 +190,11 @@ BayLeaf to the P3-approved list.
 **Answer:** Key points for the reviewer:
 
 1. **Operator status.** Adam Smith is a tenured UCSC faculty member and an existing school official under 34 CFR § 99.31(a)(1)(i)(A). He is bound by UC Electronic Communications Policy, UC IS-3, UCSC Administrative Procedures Applying to Disclosure of Information from Student Records (§IX.C written-form requirement), and other UC policies as a condition of employment.
-2. **Inference posture.** Chat and API plaintext use OpenRouter restricted to zero-data-retention (ZDR) provider endpoints; Chat has a separately curated proprietary/open-weight catalog, while API plaintext permits only models with a nonempty OpenRouter `hugging_face_id` whose Hugging Face repository resolves, denying unknown or unverifiable models with HTTP 403. API Sealed is active through Tinfoil's current open-weight catalog: a compatible client verifies attestation and encrypts the requested model and body from BayLeaf, while non-streaming usage metadata may reveal the executed model. BayLeaf does not independently enforce Tinfoil's catalog composition. The BayLeaf API stores no prompt or completion content and disables request tracing (see `SECURITY.md §2.3a`). Vertex, Bedrock, and NRP are disabled.
-3. **Data retained.** User accounts (email, name, OAuth tokens), conversation histories, group memberships, and uploaded files are stored in DigitalOcean Managed PostgreSQL 17 and DO Spaces (AES-256 at rest). API key mappings are stored in Cloudflare D1 (encrypted at rest). Conversation data and sandbox content are automatically deleted after 30 days of inactivity (effective 2026-11-14; 90 days before then) per a published, automated retention policy (`chat/RETENTION.md`, `api/RETENTION.md`). See `SECURITY.md §2.2`.
-4. **Authentication.** SSO-only via CILogon/InCommon (OIDC); no password login. Direct signup disabled. MFA inherited from the UCSC IdP.
-5. **Documentation.** Full security exhibit at `SECURITY.md`. Full FERPA analysis with draft designation memo at `FERPA.md`. Dependency audit at `DEPENDENCIES.md`. Vulnerability reporting policy at repo-root `SECURITY.md`.
-6. **Approval posture.** BayLeaf is not currently on the UCSC AI Council's P3-approved list. This HECVAT is part of the process to change that.
+2. **Inference.** BayLeaf routes managed Chat and standard API requests through OpenRouter ZDR. Chat offers proprietary and open-weight models. The standard API rejects unverifiable Hugging Face provenance (HTTP 403). Sealed clients verify Tinfoil's attestation and encrypt the model and body. Usage metadata can reveal the executed model. BayLeaf does not control Tinfoil's catalog. The API stores no prompts or completions and disables request tracing. See [operator access](SECURITY.md#who-can-read-prompts-and-responses).
+3. **Data retained.** Chat stores accounts, conversation histories, group memberships and uploads in encrypted DigitalOcean PostgreSQL and Spaces. The administrator can read stored chats. Cloudflare D1 holds API key mappings and Durable Objects hold allowance meters. Daily jobs delete eligible conversations and sandboxes after 30 days of inactivity (90 before 2026-11-14). Account cleanup has a separate 18-calendar-month clock (`../chat/RETENTION.md`, `../api/RETENTION.md`).
+4. **Authentication.** Interactive sign-in uses CILogon/InCommon (OIDC) and UCSC's MFA policy. Password login and direct signup are disabled. Eligible campus networks also have keyless API access through Campus Pass.
+5. **Documentation.** See `SECURITY.md`, `FERPA.md`, `DEPENDENCIES.md` and the vulnerability reporting policy in `../SECURITY.md`.
+6. **Permitted use.** UCSC's June 2026 technical security review cleared BayLeaf through P3. Users remain responsible for FERPA compliance in each use. P4 data is prohibited.
 
 **Additional Information:**
 
@@ -252,7 +244,7 @@ BayLeaf to the P3-approved list.
 
 **Q:** Does your solution process protected health information (PHI) or any data covered by the Health Insurance Portability and Accountability Act (HIPAA)?
 
-**Answer:** No. not designed for PHI. No BAA is in place with any subprocessor.
+**Answer:** No. BayLeaf excludes PHI and has no BAA with any subprocessor.
 
 **Additional Information:** Users are directed (via campus guidance and the Help model) not to enter PHI into BayLeaf. PHI use cases at UCSC should be served by campus-approved HIPAA-covered tools, not BayLeaf.
 
@@ -282,9 +274,9 @@ BayLeaf to the P3-approved list.
 
 **Q:** Does your solution have access to personal or institutional data?
 
-**Answer:** Yes, with scope-limiting architectural choices; see below.
+**Answer:** Yes. BayLeaf handles account details, user submissions and data from authorized tools.
 
-**Additional Information:** BayLeaf does **not** automatically ingest institutional data from campus systems (no direct SIS/Canvas/HR feeds). Two ways institutional data can enter the system: (a) users pasting content into prompts, which is processed by a ZDR model provider and returned, with conversation history stored in the OWUI database; (b) course-specific provisioning workflows (documented in `../chat/DESIGN.md §1b`) that pull Canvas rosters (student email + name) to create placeholder OWUI accounts before students log in. The latter handles FERPA-adjacent directory-level data. BayLeaf is not currently on the UCSC AI Council's P3-approved list; the proposed path to approval is in `FERPA.md §8`.
+**Additional Information:** BayLeaf has no standing SIS, Canvas or HR feed. Chat stores conversation history, which can include pasted records and tool results. Course provisioning can use Canvas roster names and emails to create accounts before students sign in (`../chat/DESIGN.md §1b`). UCSC cleared BayLeaf through P3 on technical grounds. Each disclosure of education records still requires a lawful basis under FERPA.
 
 ---
 
@@ -303,7 +295,7 @@ See START HERE section above.
 
 **Answer:** No formal annually-tested BCP at the BayLeaf layer.
 
-**Additional Information:** The operator-level BCP is implicit: because BayLeaf is operated by a single faculty member, continuity of the service depends on the operator. `SECURITY.md §2.4` and `ACCOUNTS.md` (in repo) document the wind-down and handover plan. Platform-layer continuity is provided by DigitalOcean and Cloudflare, both of which maintain tested BCPs as part of their SOC 2 programs.
+**Additional Information:** Continuity depends on one faculty operator. See [wind-down](SECURITY.md#stored-data-and-deletion) and [handover](ACCOUNTS.md). DigitalOcean and Cloudflare maintain tested continuity plans as part of their SOC 2 programs.
 
 ---
 
@@ -343,7 +335,7 @@ See START HERE section above.
 
 **Answer:** Yes.
 
-**Additional Information:** `SECURITY.md §1` (architecture table) and §2 (data handling) document the component inventory and data flows. `FERPA.md §5` contains ASCII data-flow diagrams for the current OpenRouter-ZDR and Tinfoil Sealed paths and preserves the proposed direct Google Cloud comparison as historical analysis. `../chat/DESIGN.md` documents the full OWUI deployment including model, tool, filter, and skill architecture. Formal boxed diagrams can be produced on request.
+**Additional Information:** The [security exhibit](SECURITY.md) describes data access and storage. `FERPA.md §5` diagrams OpenRouter and Tinfoil flows and the historical Google Cloud proposal. [Chat design](../chat/DESIGN.md) covers models, tools, filters and skills.
 
 ---
 
@@ -351,7 +343,7 @@ See START HERE section above.
 
 **Q:** Does your organization have a data privacy policy?
 
-**Answer:** Yes. A user-facing privacy notice is published at <https://github.com/bayleaf-ucsc/bayleaf/blob/main/PRIVACY.md>, linked from the bayleaf.dev landing page (footers and privacy question). The canonical retention policies it summarizes (`../chat/RETENTION.md`, `../api/RETENTION.md`) and the underlying security posture (`SECURITY.md §2`, `FERPA.md`) are version-controlled in this repository. BayLeaf operates within UCSC's published privacy policies and UC's Statement of Privacy Values and Privacy Principles.
+**Answer:** Yes. The landing page links to the [privacy notice](../PRIVACY.md). This repository tracks the [Chat](../chat/RETENTION.md) and [API](../api/RETENTION.md) schedules, [security exhibit](SECURITY.md) and [FERPA analysis](FERPA.md). UCSC privacy policies and UC's Statement of Privacy Values and Privacy Principles apply.
 
 **Additional Information:**
 
@@ -363,7 +355,7 @@ See START HERE section above.
 
 **Answer:** Not applicable at the BayLeaf layer (sole operator); yes at the institutional layer.
 
-**Additional Information:** The operator's UCSC onboarding/offboarding follows standard UCSC HR processes. If the operator offboards from UCSC, the service is wound down per `SECURITY.md §2.4` and `ACCOUNTS.md`.
+**Additional Information:** UCSC HR processes apply. If the operator leaves UCSC, the [wind-down](SECURITY.md#stored-data-and-deletion) and [handover plan](ACCOUNTS.md) apply.
 
 ---
 
@@ -384,22 +376,23 @@ See START HERE section above.
 
 **Answer:** Yes. under each subprocessor's standard commercial terms and DPA.
 
-**Additional Information:** Complete subprocessor list with data exposure per party is at `SECURITY.md §4`. Summary:
+**Additional Information:** See [the privacy notice](../PRIVACY.md#subprocessors) for provider access and terms.
 
 - **DigitalOcean**: App Platform, Managed PostgreSQL 17, Spaces. Holds user accounts, conversation histories, file uploads. Under DO's published DPA.
-- **Cloudflare**: Workers, D1, KV, DNS, TLS. Holds API key mappings; all traffic transits Cloudflare's edge. Under Cloudflare's published DPA.
-- **OpenRouter**: LLM gateway with plaintext access in transit. BayLeaf enables [Verified ZDR Only](https://openrouter.ai/blog/announcements/verified-zdr/) account-wide for Chat and plaintext API inference. Providers qualify by quarterly independent audit or Stripe vendor security assessment. The API also forces `provider.zdr: true` and `provider.data_collection: "deny"` regardless of caller input. Source review verifies those fields only. Assessors must separately confirm the account setting and Safety Retention exclusions for Google and all other models. See [policy exceptions](../PRIVACY.md#subprocessors).
+- **Cloudflare**: Workers, D1, Durable Objects, KV, R2, DNS and TLS. Handles API traffic, key mappings, allowance meters and first-party telemetry under Cloudflare's published DPA.
+- **OpenRouter** can read plaintext in transit and receives keyed API users' email for rate limiting. BayLeaf enables [Verified ZDR Only](https://openrouter.ai/blog/announcements/verified-zdr/) account-wide for managed Chat and standard API inference. Providers qualify through a quarterly independent audit or Stripe vendor security assessment. Source review verifies only that the API forces `provider.zdr: true` and `provider.data_collection: "deny"`.
+  Assessors must confirm **All models, Verified ZDR only** and separately check **Safety Retention**. Keep every exception off (ZDR only for Google, OpenAI, All other models and any new groups). These exceptions can allow abuse-prevention retention even for unflagged content. Keep all Data Training options off, including publication and discounts. OpenRouter still permits retention of suspected child sexual abuse material for review, reporting and legal preservation. See [policy exceptions](../PRIVACY.md#subprocessors).
 - **Tinfoil**: Active API Sealed confidential inference. The compatible client
   verifies attestation and encrypts the requested model and body; BayLeaf relays
   ciphertext and cannot inspect either. Non-streaming usage metadata may reveal
   the executed model. Tinfoil's current catalog lists only open-weight models,
   but BayLeaf does not independently enforce its composition.
 - **CILogon / InCommon**: OIDC federation (email, name, eduPerson affiliation claim). Under InCommon federation terms that UCSC is already party to.
-- **Daytona**: Per-user code-sandbox VMs (for the Lathe toolkit). Sandbox file contents only.
+- **Daytona** hosts per-user sandboxes and can access files, managed agent history, credentials and proxy traffic. Sealed content remains encrypted in transit.
 - **Tavily**: Search queries and URLs submitted from tool-use (web search and page-content extraction).
-- **DeepInfra**: Inference endpoint via OpenRouter routing; also directly used by the DeepInfra-key-generator toolkit to mint time-limited scoped keys.
-- **GitHub (Microsoft)**: Code hosting and issue tracking. Public repo only; no user data. One container-build-time dependency fetches a script from GitHub (documented and reviewed).
-- **Google**: Only invoked when an end user voluntarily authorizes the optional `gws_toolkit` for their own Workspace data within a single chat. Tokens are ephemeral, in-process, keyed by `(user_id, chat_id)`, and never persisted.
+- **DeepInfra**: Inference provider via OpenRouter. Chat retired its direct key generator on 2026-09-24.
+- **GitHub (Microsoft)** hosts code, issues and a build dependency. OpenChamber extension downloads and version checks expose network request metadata to GitHub.
+- **Google** participates in campus sign-in through CILogon and hosts the shared Brace Drive identity. The optional `gws_toolkit` uses per-chat consent for personal Workspace access. Tokens stay in process memory, keyed by `(user_id, chat_id)`.
 
 No custom DPAs or FERPA addenda are in place with these parties beyond their standard commercial terms. `FERPA.md §5` analyzes the contract stack in detail, including the UC-signed agreements already in force with Google that would govern a proposed direct Google Cloud integration.
 
@@ -683,7 +676,7 @@ No custom DPAs or FERPA addenda are in place with these parties beyond their sta
 
 **Answer:** Yes.
 
-**Additional Information:** Design principles from `SECURITY.md §7`: proxy indirection (users never hold raw provider keys), fail-closed multi-backend inference, a fail-closed open-weight model policy for API plaintext, reliance on Tinfoil's current open-weight Sealed catalog, caller-controlled API instructions, provider-agnostic OIDC, screen-sharing safety (API keys never displayed in plaintext), single-administrator model. Secrets never committed; TLS and at-rest encryption by default; SSO-only with no password login; per-model tool binding to limit which tools are exposed on which models.
+**Additional Information:** The proxy keeps provider keys from users and rejects unverifiable plaintext model provenance. Tinfoil controls the Sealed catalog. Callers control API instructions. Chat uses SSO and per-model tool bindings. One administrator manages credentials outside the repository. See [access controls](SECURITY.md#access-and-spending-controls).
 
 ---
 
@@ -758,7 +751,7 @@ See START HERE section.
 
 **Q:** Does your solution support single sign-on (SSO) protocols for user and administrator authentication?*
 
-**Answer:** Yes. required, not optional.
+**Answer:** Yes. Interactive sign-in requires SSO. The API also accepts credentials and offers keyless Campus Pass on eligible networks.
 
 **Additional Information:** Chat uses OIDC via CILogon (InCommon Federation), with UCSC's IdP preselected (`urn:mace:incommon:ucsc.edu`). `ENABLE_LOGIN_FORM=false`: there is no password login for anyone, including the administrator. Administrator access uses the same OIDC flow.
 
@@ -820,7 +813,7 @@ See START HERE section.
 
 **Answer:** Yes, with caveats.
 
-**Additional Information:** OWUI's internal event log captures logins, logouts, and major user actions. DigitalOcean App Platform captures application and access logs including source IP. Cloudflare captures request-level logs for the API. Log retention is the platform default (~7 days for DO App Platform logs). Database-layer audit is available via DO Managed PostgreSQL.
+**Additional Information:** OWUI records authentication and user events. DigitalOcean retains application and access logs, including source IP, for roughly seven days. Cloudflare edge logs contain request metadata. BayLeaf disables API Worker observability and request tracing.
 
 ---
 
@@ -832,7 +825,7 @@ See START HERE section.
 
 (a) OWUI logs authentication events (OIDC login success/failure via CILogon), authorization changes (group membership changes, access-grant changes on models/tools/functions) via admin-panel events, and user actions (conversation creation/deletion, tool invocations, model selection).
 
-(b) No special configuration required; logging is default-on across the OWUI, DigitalOcean App Platform, and Cloudflare layers.
+(b) DigitalOcean and Cloudflare retain platform logs by default. API Worker observability is disabled. BayLeaf configures aggregate operational telemetry separately.
 
 (c) No SIEM or external log collector is integrated. Logs are retained at their respective platform defaults. If UCSC ITS requires forwarding to a campus SIEM, this is feasible via DO App Platform's log-forwarding integrations.
 
@@ -846,7 +839,7 @@ See START HERE section.
 
 **Answer:**
 
-- **Retention:** Default platform retention. Approximately 7 days for DO App Platform live application logs; longer for Cloudflare Workers analytics; DO Managed PostgreSQL backups per DO's managed-backup schedule.
+- **Retention:** Approximately seven days for DigitalOcean application logs and 72 hours for Cloudflare edge logs. Separate first-party operational telemetry has a 90-day active maximum.
 - **Protection:** Logs are accessible only to the operator via authenticated DO and Cloudflare admin interfaces. DO and Cloudflare encrypt logs at rest as part of their SOC 2 program.
 - **Institution access:** UCSC ITS/ISO can be granted visibility on request. There is no general customer log portal today because there is only one institutional customer (UCSC) and one administrator (the operator).
 
@@ -920,7 +913,7 @@ See START HERE section.
 
 **Answer:** Yes. OWUI enforces JWT session timeouts per `WEBUI_SECRET_KEY`-signed tokens.
 
-**Additional Information:** Session tokens expire per OWUI's default lifetime and must be re-issued via OIDC. API tokens (`sk-bayleaf-*`) do not expire on inactivity but are revocable at any time via the D1 `revoked` flag (see `SECURITY.md §3.2`).
+**Additional Information:** OWUI sessions expire and require OIDC renewal. API browser cookies last 24 hours. API keys are independently revocable and are removed at account retirement, normally eligible after 18 calendar months of inactivity (`../api/RETENTION.md`).
 
 ---
 
@@ -974,9 +967,9 @@ See START HERE section.
 
 **Q:** Will the institution's data be available within the system for a period of time at the completion of this contract?*
 
-**Answer:** Per-user data is exportable by the user at any time via OWUI's built-in chat-export feature. Retention is governed by a published rolling inactivity policy (`../chat/RETENTION.md`; `../api/RETENTION.md`): 30 days effective 2026-11-14, 90 days before then. The original policy had an announced sunrise grace period (announced 2026-04-28, expired 2026-07-27) that gave every user a full 90-day window to export data after its introduction; the shortening to 30 days on 2026-11-14 was applied the same day without a grace period. On service decommission, data is destroyed per `SECURITY.md §2.4`.
+**Answer:** Users can export surviving conversations through Open WebUI. The operator commits to giving UCSC at least 90 days' notice before shutdown. Ordinary retention continues during that period, including deletion after 30 days of chat inactivity unless a hold applies.
 
-**Additional Information:** There is no "contract" in the vendor sense. If the service ends, there is no intermediate transfer period; the operator destroys databases and object storage.
+**Additional Information:** Users must export before shutdown. The operator then [destroys databases and object storage](SECURITY.md#stored-data-and-deletion).
 
 ---
 
@@ -1096,7 +1089,7 @@ See START HERE section.
 
 **Answer:** The sole operator has administrative access to the OWUI database (conversation histories, user accounts, access grants) and to Cloudflare D1 (API key mappings) for operational reasons: troubleshooting, abuse response, and incident handling.
 
-**Additional Information:** Access is used only for operational purposes and only when needed. The operator does not routinely browse user content. See `SECURITY.md §7` (design principle 6: single-administrator model).
+**Additional Information:** The sole administrator accesses user content only when needed for operations.
 
 ---
 
@@ -1134,7 +1127,7 @@ See START HERE section.
 
 **Q:** In the event of imminent bankruptcy, closing of business, or retirement of service, will you provide 90 days for customers to get their data out of the system and migrate applications?
 
-**Answer:** Yes. the operator commits to providing at least 90 days' notice to UCSC before final wind-down, during which users can export their data via OWUI's chat-export UI.
+**Answer:** Yes. The operator commits to at least 90 days' notice to UCSC before shutdown. Users can export remaining chats in Open WebUI during that period. Ordinary retention continues.
 
 **Additional Information:**
 
@@ -1146,7 +1139,7 @@ See START HERE section.
 
 **Answer:** Yes, via DigitalOcean managed-database backups.
 
-**Additional Information:** DO managed-PostgreSQL backup cadence applies (daily full + continuous WAL, with point-in-time recovery available per DO's default retention window). User-deleted records and records expired under the rolling retention policy (`../chat/RETENTION.md`) age out of these backups on DO's schedule. The operator does not perform manual backup scrubs. Retention periods end-to-end: conversations, 30 days from last activity (90 before 2026-11-14); sandbox content, 30 days from last recorded activity (90 before 2026-11-14); revoked API keys, persist indefinitely for reject-on-use behavior (with a pending improvement to scrub `or_key_secret` after a grace period, see `../api/RETENTION.md`); session cookies, 24 hours; Cloudflare edge logs, ~72 hours.
+**Additional Information:** DigitalOcean uses daily PostgreSQL backups and continuous write-ahead logs for point-in-time recovery. Deleted rows can remain in recovery copies for seven days. The operator does not scrub backups manually. Conversations and sandboxes expire after 30 inactive days (90 before 2026-11-14). API account retirement removes active and revoked keys after eligibility checks at 18 calendar months of inactivity. API session cookies last 24 hours and Cloudflare edge logs about 72 hours. See `../chat/RETENTION.md` and `../api/RETENTION.md`.
 
 ---
 
@@ -1156,7 +1149,7 @@ See START HERE section.
 
 **Answer:** Yes, in the form of platform-native secret management at each layer.
 
-**Additional Information:** See `SECURITY.md §6` for the full credential inventory:
+**Additional Information:** See [credential custody](SECURITY.md#credential-custody):
 
 - **DigitalOcean encrypted environment variables** for: `WEBUI_SECRET_KEY` (session signing), `OAUTH_CLIENT_SECRET`, `S3_ACCESS_KEY_ID`/`S3_SECRET_ACCESS_KEY`, `DATABASE_URL`.
 - **Cloudflare Worker secrets** for: OpenRouter provisioning key, Tinfoil inference/admin keys, CILogon client secret, Daytona API key, campus-pool OpenRouter key.
@@ -1313,7 +1306,7 @@ See START HERE section.
 
 **Q:** Select your hosting option.
 
-**Answer:** Public cloud (IaaS/PaaS): DigitalOcean App Platform (SFO region) for Chat; Cloudflare Workers (US edge) for API; DO Spaces (SFO2) for object storage; DO Managed PostgreSQL for relational storage; Cloudflare D1 for API key mappings.
+**Answer:** Public cloud (IaaS/PaaS): DigitalOcean App Platform (SFO region) for Chat, Spaces (SFO2) for uploads and Managed PostgreSQL for relational storage. The API uses Cloudflare Workers, D1 for key mappings and Durable Objects for allowance meters.
 
 **Additional Information:** BayLeaf operates no datacenters. All DCTR answers rely on the SOC 2 Type 2 audits of the upstream providers.
 
@@ -1333,7 +1326,7 @@ See START HERE section.
 
 **Q:** Are you generally able to accommodate storing each institution's data within its geographic region?
 
-**Answer:** Yes. all storage is in US regions (SFO/SFO2) today. BayLeaf is a single-institution service; all data stays in the US.
+**Answer:** Partially. Chat uses DigitalOcean's US regions (SFO/SFO2). BayLeaf serves UCSC and does not guarantee US residency across all providers.
 
 **Additional Information:**
 
@@ -1587,7 +1580,7 @@ See START HERE section.
 
 **Answer:** Partial. vulnerability reporting is formalized in the repo-root `SECURITY.md` (<https://github.com/bayleaf-ucsc/bayleaf/blob/main/SECURITY.md>), with published acknowledgment and response SLAs (3 business days for acknowledgment, 10 business days for substantive response). A broader formal IR plan does not exist at the BayLeaf layer; incidents are handled by the operator with escalation to UCSC ISO as appropriate.
 
-**Additional Information:** `SECURITY.md §8` discloses this limitation explicitly.
+**Additional Information:** See [incident reporting](SECURITY.md#accountability-and-incident-reporting).
 
 ---
 
@@ -1728,7 +1721,7 @@ See START HERE section.
 
 **Q:** Web Link to Accessibility Statement or VPAT
 
-**Answer:** No dedicated BayLeaf VPAT/ACR exists. The primary web UI is Open WebUI upstream (<https://openwebui.com>); accessibility conformance at that layer is determined by OWUI's maintainers.
+**Answer:** [BayLeaf accessibility reports](VPAT-overview.md) link to working drafts for Chat, the API and the landing page.
 
 **Additional Information:**
 
@@ -1738,7 +1731,7 @@ See START HERE section.
 
 **Q:** Has a VPAT or ACR been created or updated for the solution and version under consideration within the past 12 months?*
 
-**Answer:** No.
+**Answer:** Yes. The unsigned [Chat draft](VPAT-chat.md) includes a 2026-12-17 evaluation of Open WebUI v0.13.5.
 
 **Additional Information:**
 
@@ -1778,7 +1771,7 @@ See START HERE section.
 
 **Q:** Do you have documentation to support the accessibility features of your solution?
 
-**Answer:** Upstream-dependent; no BayLeaf-specific accessibility documentation beyond what OWUI publishes.
+**Answer:** Yes. The [Chat](VPAT-chat.md), [API](VPAT-api.md) and [landing page](VPAT-pages.md) drafts document tested features, barriers and gaps in coverage.
 
 **Additional Information:**
 
@@ -1798,7 +1791,7 @@ See START HERE section.
 
 **Q:** Do you have a documented and implemented process for verifying accessibility conformance?
 
-**Answer:** No formal process at the BayLeaf layer.
+**Answer:** Partially. BayLeaf documents automated checks and keyboard testing in its [draft reports](VPAT-overview.md). Chat testing has yet to include a person using a screen reader.
 
 **Additional Information:**
 
@@ -1894,7 +1887,7 @@ See START HERE section.
 
 **Answer:** Informally, yes: aligned with NIST AI RMF concepts and with UCSC AI Council guidance.
 
-**Additional Information:** `SECURITY.md` and `FERPA.md` capture the substantive risk analysis (data flows, contractual protections, ZDR boundary, confidential-inference boundary, model provenance, subprocessor political profile). Specific risk categories addressed: model-provider data retention (mitigated by ZDR routing or Sealed confidential inference); API plaintext use of proprietary or unverifiable models (denied by the Hugging Face provenance check); Sealed catalog composition (currently open-weight, monitored as a provider dependency rather than enforced by BayLeaf); prompt-injection via tool-using models (partially mitigated by per-model tool binding, per-chat per-capability OAuth consent for GWS with a read-only capability ceiling, and confirmation for Canvas submission; the residual GWS-plus-web-extraction exfiltration risk is disclosed to users); environmental cost (disclosed in `DEPENDENCIES.md`); vendor lock-in (dependency audit with documented exit paths); over-reliance on upstream model providers with divergent political profiles (documented in `DEPENDENCIES.md`).
+**Additional Information:** `SECURITY.md` and `FERPA.md` examine data flows, contracts, inference retention and model provenance. The standard API checks Hugging Face provenance. BayLeaf relies on Tinfoil for the Sealed catalog. Chat limits tools by model, requires per-chat consent for each read-only Workspace capability and asks before submitting to Canvas. Prompt injection can still leak Workspace data through web extraction (`../GETTING-STARTED.md`). `DEPENDENCIES.md` covers environmental costs, providers' political commitments, lock-in and exit options.
 
 ---
 
@@ -1927,7 +1920,7 @@ See START HERE section.
 - **Text generation:** conversational and instruction-following LLM responses.
 - **Code generation and agentic coding:** via the Code Sandbox (Lathe) toolkit, which backs LLM-issued `bash`, `read`, `write`, `edit`, etc. calls with per-user Daytona sandbox VMs.
 - **Vision / visual interpretation:** select models accept images (uploaded via OWUI).
-- **Structured tool calling:** curated toolkits (web search, web reader, Google Workspace per-user OAuth, Canvas for course-specific models, DeepInfra key minting, YouTube stub, campus directory, date conversion, random choice, Lathe code sandbox).
+- **Structured tool calling:** web search and extraction, Google Workspace with per-user OAuth, Canvas for course-specific models, campus directory, date conversion, random choice and the Lathe code sandbox.
 - **Not capabilities:** no image generation, no audio/video generation, no speech recognition at the BayLeaf layer, no predictive analytics.
 
 **Additional Information:** See `../chat/DESIGN.md §2` (workspace models) and §3 (tools) for the full catalog.
@@ -1940,7 +1933,7 @@ See START HERE section.
 
 **Answer:** Partial.
 
-**Additional Information:** BayLeaf does not perform automated DLP-style input inspection. Protections: (a) ZDR at the provider level ensures data sent to the inference layer is not retained beyond response generation; (b) user guidance (in the Help model and in campus-facing documentation) directs users not to enter P3/PHI/PCI content; (c) model-level system prompts instruct the model on campus-appropriate behavior. True DLP filtering of user inputs is not implemented.
+**Additional Information:** BayLeaf relies on user guidance and model instructions. It does not inspect inputs for sensitive data. UCSC's technical clearance extends through P3; each use must comply with applicable rules, including FERPA. Users must exclude P4 data, including PHI and payment card data. ZDR limits routine inference retention after submission.
 
 ---
 
@@ -2000,7 +1993,7 @@ See START HERE section.
 
 **Q:** If sensitive data is introduced to your solution's AI model, can the data be removed from the AI model by request?*
 
-**Answer:** Not applicable in the usual sense: BayLeaf does not train or fine-tune any model on user data. OpenRouter ZDR terms prohibit retention after the response; Tinfoil Sealed processing is transient and its encrypted bodies are opaque to BayLeaf. Conversation history in the OWUI database can be deleted by the user or by the administrator on request; see DATA-09.
+**Answer:** BayLeaf does not train or fine-tune models on user data. OpenRouter ZDR bars routine retention and training, subject to [policy exceptions](../PRIVACY.md#subprocessors). Sealed clients encrypt content to a verified Tinfoil enclave. Users or the administrator can delete stored Chat history from the live database (DATA-09).
 
 **Additional Information:**
 
@@ -2020,7 +2013,7 @@ See START HERE section.
 
 **Q:** Do you provide logging for your solution's AI feature(s) that includes user, date, and action taken?*
 
-**Answer:** Yes. OWUI logs user identity (OIDC `sub` / email), timestamp, and action (model invocation, tool call). DigitalOcean App Platform retains application logs at platform defaults (~7 days). Cloudflare Worker logs are retained per Cloudflare platform defaults. Logs are administrator-accessible; see AAAI-09..11.
+**Answer:** Partially. Chat records user identity, time and actions such as model and tool calls. The administrator can access DigitalOcean application logs for roughly seven days. API Worker request tracing is disabled. Platform edge logs and allowance meters do not provide a complete user action history.
 
 **Additional Information:**
 
@@ -2036,7 +2029,7 @@ See START HERE section.
 - **Request-schema validation:** the API validates OpenAI-compatible chat request schemas before forwarding.
 - **Prompt-injection resistance (partial):** Google Workspace access via `gws_toolkit` requires a per-chat OAuth consent for each capability (`gws_authorize`), bounded by an admin capability ceiling (`enabled_capabilities`, configured read-only); after consent the model acts without per-action confirmation. Canvas submissions via `brace3_submit_action` require an explicit user confirmation modal. A chat with both GWS read access and web extraction enabled can still be steered by injected content into sending data to an attacker-chosen URL; this "lethal trifecta" risk is disclosed to users in `../GETTING-STARTED.md` rather than mitigated in code. (The legacy Brace2 action was retired on 2026-09-30.)
 - **Tool-exposure minimization:** tools are bound per workspace model via `toolIds` and gated by per-tool access grants (see `../chat/DESIGN.md §3a`); the earlier "stealth toolkit" filter injection is retired. Tools that expose internal state (groups, access grants) are bound to the Help model and enforce their own access checks at invocation time.
-- **Rate limiting:** the `rate_limit_filter` caps requests per user (10/min, 50/hr, 100/3hr) and applies globally.
+- **Rate limiting:** Chat pools each user's requests across models, including for administrators. The settings verified on 2026-10-27 were 10 per minute, 100 per hour and 1,000 per 60 hours, all sliding windows (`../chat/DESIGN.md`).
 - **Not implemented:** automated DLP scanning of user prompts for sensitive content.
 
 **Additional Information:**
@@ -2099,7 +2092,7 @@ See START HERE section.
 
 **Answer:** Yes for consequential actions.
 
-**Additional Information:** Google Workspace actions (drafting emails, creating/editing calendar events, writing to Sheets) require per-chat OAuth consent via an in-chat modal and are scoped to the capabilities the user grants; capabilities are also capped by the operator's `enabled_capabilities` admin valve. Canvas write-back actions (`brace3_submit_action`, replacing the retired Brace2 action) require an explicit user button press and confirmation. Read-only tool calls do not require per-call confirmation. Authorization depends on the integration: Google Workspace uses the user's OAuth permissions, while Brace3 uses course-authorized tool invocation and operator-configured credentials, including a shared Brace Drive identity.
+**Additional Information:** Personal Google Workspace access requires per-chat OAuth consent and is capped at read-only by the operator's `enabled_capabilities` setting. Read-only calls need no per-call confirmation. Brace3 uses course-authorized tools and operator-configured credentials, including a shared Brace Drive identity. Canvas submission (`brace3_submit_action`) requires a button press and confirmation.
 
 ---
 
@@ -2109,7 +2102,7 @@ See START HERE section.
 
 **Answer:** Informally.
 
-**Additional Information:** OWUI permits a model to call multiple tools across a single turn; tool-loop iteration is bounded implicitly by model output-token limits and by the `rate_limit_filter`. No explicit "tool-calls-per-turn" hard limit is configured at the BayLeaf layer.
+**Additional Information:** OWUI permits multiple tool calls in one turn. Chat counts requests at the filter inlet. Internal continuations can bypass that inlet, so the request limit does not bound tool calls per turn. BayLeaf sets no separate per-turn tool limit.
 
 ---
 
@@ -2117,9 +2110,9 @@ See START HERE section.
 
 **Q:** Do you limit your solution's LLM resource use per request, per step, and per action?
 
-**Answer:** Yes. Per-user rate limits apply globally (see HFIH). Per-API-key spending caps apply on the API side. Sandbox VM resource use is bounded by Daytona's plan. Lathe `bash` invocations are bounded by a 2-minute default timeout and output truncation (2000 lines / 50 KB).
+**Answer:** Yes, with limits at different levels. Chat limits requests per user across models. Standard and Sealed API inference share a $7.50 allowance per five-hour session, $25 per week and four concurrent requests per account. Campus Pass applies the same limits per network address (IPv4 or IPv6 /64), so users behind one address share them. Daytona's plan limits sandbox resources. Lathe `bash` defaults to a two-minute timeout and truncates output at 2,000 lines or 50 KB.
 
-**Additional Information:**
+**Additional Information:** BayLeaf enabled these meters on 2026-12-12. The first admitted request starts a session. Weeks start Monday at 00:00 Pacific. Costs can post after a request finishes, so spending can exceed the threshold before new requests stop. The $50 weekly OpenRouter key cap is a separate backstop. See `../api/wrangler.jsonc` and `../api/src/allowances.ts`.
 
 ---
 
@@ -2140,9 +2133,9 @@ See START HERE section.
 
 **Q:** Does your solution process FERPA-related data?
 
-**Answer:** Not by design, but possibly via user-pasted content or the course-roster pre-provisioning workflow.
+**Answer:** Yes. Canvas roster provisioning, authorized course tools and user submissions can involve student education records.
 
-**Additional Information:** See `FERPA.md` for the full FERPA analysis. Current posture: BayLeaf is **not** on the UCSC AI Council's P3-approved list, and users handling FERPA-protected content are directed to UCSC-approved Workspace-Gemini or NotebookLM instead. Proposed path: `FERPA.md §8` contains a draft § 99.31(a)(1)(i)(B) designation memo; approval via that path would make BayLeaf a designated school official and permit FERPA-covered use.
+**Additional Information:** UCSC's June 2026 review cleared BayLeaf through P3 on technical security grounds. The Registrar's office explained that FERPA restricts particular disclosures. No platform-wide Registrar approval is pending. Users must assess each use of education records. [FERPA.md](FERPA.md) documents the correspondence and preserves the April proposal in § 8 for historical comparison.
 
 ---
 
@@ -2172,7 +2165,7 @@ See START HERE section.
 
 **Answer:** Yes. users can paste arbitrary content into prompts.
 
-**Additional Information:** See AISC-04 and REQU-08. No input DLP. Contract and design controls (ZDR, SSO-only, per-user isolation) are the mitigations.
+**Additional Information:** BayLeaf does not screen prompts for sensitive data. Account access controls and inference retention terms cannot prevent a user from submitting prohibited P4 data.
 
 ---
 
@@ -2203,11 +2196,11 @@ See START HERE section.
 
 **Answer:** Key points (also summarized for end users at <https://github.com/bayleaf-ucsc/bayleaf/blob/main/PRIVACY.md>):
 
-1. Chat and API plaintext inference route to ZDR-contracted provider endpoints via OpenRouter. API Sealed routes encrypted model identifiers and bodies to Tinfoil confidential inference. Prompts and completions are not retained by active inference providers.
-2. BayLeaf itself retains conversation histories, user profiles, and uploaded files in encrypted databases, accessible only to the sole administrator, who uses that access only for operational purposes.
+1. Managed Chat and standard API inference use OpenRouter ZDR, which bars routine content retention and training [with limited exceptions](../PRIVACY.md#subprocessors). Sealed clients encrypt the model and body to a verified Tinfoil enclave.
+2. Chat stores histories, profiles and uploads in encrypted storage. The sole administrator can read them for operations. The API stores allowance metadata without storing prompts or completions.
 3. No data is sold, shared with advertisers, used for training, or exposed to data brokers.
-4. No cross-user content sharing, no cross-institution sharing, no analytics pixels, no third-party trackers embedded in the UI.
-5. Deletion initiated by the user is honest: records are removed from the database, not soft-deleted; they age out of DO managed backups on DO's schedule. Conversation and sandbox data is additionally subject to automatic inactivity-based deletion (30 days from 2026-11-14; 90 days before then) under the published retention policy (`chat/RETENTION.md`, `api/RETENTION.md`), with records-hold exemption via `hold:*` groups for litigation/audit/CPRA scenarios.
+4. BayLeaf collects first-party operational measurements without visitor identifiers or third-party trackers. Users can deliberately share content through features such as Rooms.
+5. User deletion removes chats from the live database. Backup copies can persist for seven days. Daily jobs delete eligible conversations and sandboxes after 30 days of inactivity (90 before 2026-11-14). Records holds exempt affected users from scheduled cleanup (`../chat/RETENTION.md`, `../api/RETENTION.md`).
 
 **Additional Information:**
 
@@ -2217,9 +2210,9 @@ See START HERE section.
 
 **Q:** Have you had any violations of your internal privacy policies or violations of applicable privacy law in the past 36 months?
 
-**Answer:** No.
+**Answer:** The April 2026 response reported none.
 
-**Additional Information:**
+**Additional Information:** On 2026-12-10 BayLeaf [disclosed provider incidents](../PRIVACY.md#provider-incidents-reported-by-openrouter) involving MiniMax, Together and Prime Intellect. The disclosure describes which BayLeaf requests may have been affected and what remains unknown. It makes no finding of a legal violation.
 
 ---
 
@@ -2341,7 +2334,7 @@ See START HERE section.
 
 **Q:** Is institutional data coming into or going out of the United States at any point during collection, processing, storage, or archiving?
 
-**Answer:** No. All subprocessors are US-based. Institutional data collected, processed, stored, and archived by the service remains in US regions throughout its lifecycle. Edge traffic may transit Cloudflare points-of-presence outside the US in flight, but storage and processing endpoints are US-resident.
+**Answer:** Yes, potentially. Users abroad and Cloudflare edge routing can move data across US borders. Chat storage is in the US, but BayLeaf cannot guarantee US-only processing and storage across all providers.
 
 **Additional Information:**
 
@@ -2351,7 +2344,7 @@ See START HERE section.
 
 **Q:** Do you capture device information (e.g., IP address, MAC address)?
 
-**Answer:** IP address is captured for logging and for the Campus Pass IP-range check on the API. No MAC address.
+**Answer:** Yes. Platform logs include IP addresses. Campus Pass checks network eligibility and names allowance meters with a weekly keyed hash of the IPv4 address or IPv6 /64. Arrival telemetry retains only a coarse network category. BayLeaf collects no MAC address.
 
 **Additional Information:**
 
@@ -2361,7 +2354,7 @@ See START HERE section.
 
 **Q:** Does any part of this service/project involve a web/app tracking component?
 
-**Answer:** No. No third-party analytics pixels, no tracking cookies, no ad-network tags. OWUI uses session cookies for authentication and to persist UI state; these are first-party.
+**Answer:** Yes. First-party telemetry counts public-page arrivals by service, time, referring hostname and coarse network category. It stores no visitor IDs, IP addresses or referrer paths. Active retention is at most 90 days. BayLeaf uses first-party session cookies for sign-in and UI state, with no tracking cookies, third-party analytics pixels or ad tags.
 
 **Additional Information:**
 
@@ -2392,7 +2385,7 @@ See START HERE section.
 
 **Q:** Do you have a documented privacy management process?
 
-**Answer:** Documented in `SECURITY.md §2` and `FERPA.md`.
+**Answer:** See [stored data and deletion](SECURITY.md#stored-data-and-deletion) and [FERPA analysis](FERPA.md).
 
 **Additional Information:**
 
@@ -2404,11 +2397,11 @@ See START HERE section.
 
 **Answer:** Yes. Key privacy-by-design choices:
 
-- SSO-only with no password login.
+- Interactive sign-in uses SSO without local passwords. Campus Pass permits keyless API use on eligible networks.
 - ZDR-only inference routing on plaintext paths; client-verified confidential inference on API Sealed.
 - Fail-closed open-weight model policy on API plaintext: models require a resolvable Hugging Face repository. Tinfoil's current Sealed catalog lists only open-weight models, but BayLeaf does not independently enforce its composition.
 - Raw OpenRouter keys (`sk-or-*`) are rejected rather than passed through.
-- No cross-user data sharing by architecture.
+- Chat histories are private to the user by default. The administrator can read the database.
 - Ephemeral OAuth tokens for optional Workspace integration (in-process memory, keyed by `(user, chat)`, lost on restart).
 - API key masking in the UI (never displayed in plaintext) to protect users during screen-share.
 - Stealth-toolkit pattern to limit tool exposure on general models.
@@ -2532,7 +2525,7 @@ See START HERE section.
 
 **Q:** Will data be collected from or processed in or stored in the European Economic Area (EEA)?
 
-**Answer:** Only incidentally. Data is stored in US regions; if a user is located in the EEA when they access BayLeaf, their request traverses Cloudflare's edge (which may be in the EEA) before reaching US storage. No subprocessor processes or stores institutional data in the EEA.
+**Answer:** EEA processing is possible. A user in the EEA may reach a local Cloudflare edge. Chat storage is in the US; BayLeaf has no service-wide exclusion of EEA processing.
 
 **Additional Information:**
 
@@ -2583,7 +2576,7 @@ See START HERE section.
 
 **Q:** Have you performed a Data Privacy Impact Assessment for the solution/project?
 
-**Answer:** Yes. documented across `SECURITY.md`, `FERPA.md`, and `DEPENDENCIES.md`. These are substantive, not checkbox, DPIA-equivalent analyses.
+**Answer:** The operator treats the analyses in `SECURITY.md`, `FERPA.md` and `DEPENDENCIES.md` as the equivalent of a DPIA.
 
 **Additional Information:**
 
@@ -2593,7 +2586,7 @@ See START HERE section.
 
 **Q:** Do you provide an end-user privacy notice about privacy policies and procedures that identify the purpose(s) for which personal information is collected, used, retained, and disclosed?
 
-**Answer:** Yes. Published at <https://github.com/bayleaf-ucsc/bayleaf/blob/main/PRIVACY.md>, with the canonical retention schedule and security posture documented in `../chat/RETENTION.md`, `../api/RETENTION.md`, `SECURITY.md §2`, and `FERPA.md`.
+**Answer:** Yes. See the [privacy notice](../PRIVACY.md), [Chat](../chat/RETENTION.md) and [API](../api/RETENTION.md) schedules, [security exhibit](SECURITY.md) and [FERPA analysis](FERPA.md).
 
 **Additional Information:**
 
@@ -2623,7 +2616,7 @@ See START HERE section.
 
 **Q:** Do you have a documented list of personal data your service maintains?
 
-**Answer:** Yes. `SECURITY.md §2.2` is the canonical inventory; the user-facing version is in the "What gets collected" section of <https://github.com/bayleaf-ucsc/bayleaf/blob/main/PRIVACY.md>:
+**Answer:** Yes. See [stored data and deletion](SECURITY.md#stored-data-and-deletion) and the [privacy notice](../PRIVACY.md):
 
 - User accounts: email, display name, OIDC `sub`, OAuth tokens.
 - Conversation histories: user's prompts, LLM completions, tool-call results.
@@ -2631,6 +2624,10 @@ See START HERE section.
 - Uploaded files.
 - API key mappings (email ↔ `sk-bayleaf-*` ↔ cached OpenRouter/Tinfoil credentials).
 - Sandbox file contents (per-user Daytona VM state).
+- Preview owners, access policies, encrypted access URLs and installation mappings.
+- Allowance windows, billing identifiers, request markers and reset records.
+- Inboxes messages, headers and search indexes; Rooms entries and access metadata.
+- Permanent account-generation identifiers and retirement timestamps used to block reactivation and retry cleanup.
 
 **Additional Information:**
 
@@ -2644,9 +2641,11 @@ See START HERE section.
 
 **Additional Information:** Retention is documented and automated at both service layers:
 
-- **Chat** (`../chat/RETENTION.md`): 30-day rolling retention on conversations (active and archived) keyed on `updated_at`, effective 2026-11-14 (90 days before then). Enforced by a daily scheduled cleanup job (DO App Platform Job, `chat/retention_cleanup.py`) that calls the OWUI admin API. Uploaded files are not deleted by the conversation deletion itself; they become orphans and are reclaimed by a second sweep in the same daily job, after a 24-hour grace window, so an attachment outlives its conversation by up to roughly 48 hours. User-initiated deletion of a conversation is immediate and permanent in the live database; deleted rows persist in managed-database backups until those age out on the provider's schedule. A published sunrise grace period (announced 2026-04-28, expires 2026-07-27) gave every user a full 90-day window from policy announcement to export; the shortening to 30 days on 2026-11-14 had no grace period, and an operator-attended run that day deleted the backlog of conversations inactive 30–90 days in one pass. Records-hold via `hold:*` group membership exempts users under litigation/audit/CPRA hold (protected from OAuth clobbering via `OAUTH_BLOCKED_GROUPS`). Uniform basis: UCSC Records Retention guidance classifying chat/IM as non-records to be deleted "promptly, or as soon as no longer immediately useful," plus data minimization for a single-operator service. Chat is a working surface, not a system of record (course work such as Brace is submitted to Canvas).
-- **API** (`../api/RETENTION.md`): LLM proxy traffic is not stored. Plaintext traffic uses OpenRouter ZDR; Sealed traffic relays Tinfoil ciphertext opaque to BayLeaf. D1 account records persist while active. Revoked key rows retained for reject-on-use behavior (future scrub of `or_key_secret` on revoked rows under consideration). Session cookies expire in 24 hours. Cloudflare edge logs retained ~72 hours per platform default.
-- **Code Sandbox (Lathe)**: per-user persistent Daytona VMs are deleted by the API's daily reaper after 30 days without Daytona-recorded activity (effective 2026-11-14; 90 days before then). Daytona's own auto-delete is disabled. No persistent volume. Aligns with the conversation retention window.
+- **Chat** (`../chat/RETENTION.md`): The daily job deletes active and archived conversations after 30 days without an update. The original 90-day policy allowed exports from 2026-04-28 through 2026-07-27 before enforcement. On 2026-11-14 the operator applied the shorter window immediately, clearing the 30–90-day backlog. Records holds exempt affected users. UCSC guidance calls for deleting non-record chat promptly; course submissions belong in Canvas. User deletion removes live conversations immediately. Unreferenced uploads at least 24 hours old are swept daily, normally within about 48 hours of conversation deletion. Recovery copies can retain rows for seven days. Accounts, including profiles and settings, are scheduled for deletion after 18 calendar months of inactivity, except administrators and held accounts.
+- **API** (`../api/RETENTION.md`): The proxy stores no prompts or completions. Daily cleanup considers accounts after 18 calendar months without authenticated activity, measured from creation or later activity. Holds, exemptions, uncertain dates and outstanding resources can delay or prevent cleanup. Retirement removes active and revoked keys, reset records and allowance meters, with retries for provider revocation and meter erasure. Account meters keep the latest session and week, with no series of past windows. Campus Pass meters expire one hour after the week ends. Cloudflare recovery history for meters and resets can last 30 more days. Session cookies last 24 hours and edge logs about 72 hours.
+- **Code Sandbox (Lathe)**: The API's daily job deletes persistent Daytona VMs after 30 days without recorded activity (90 before 2026-11-14). Daytona auto-delete is disabled. No separate volume survives deletion.
+- **Previews:** [Temporary access records expire](../api/RETENTION.md#transient-previews-bounded-poc). Name reservations and installation mappings persist to prevent reassignment.
+- **Inboxes and Rooms:** Inbox messages expire after 90 days. Rooms default to 30 days; owners can extend expiry up to 90 days ahead each time. After API identity deletion, delivery or participant access can continue until the service acknowledges retirement. Cleanup retries until acknowledged. Opaque retirement IDs and timestamps persist permanently. Database recovery copies can last another 30 days after deletion. See [Inboxes](../PRIVACY.md#what-happens-to-mail-and-webhooks-in-inboxes) and [Rooms](../PRIVACY.md#who-can-see-a-shared-room).
 
 ---
 
@@ -2674,7 +2673,7 @@ See START HERE section.
 
 **Q:** Do you protect personal information against unauthorized access (both physical and logical)?
 
-**Answer:** Yes. Logical: SSO-only authentication, role-based authorization, encrypted at rest and in transit. Physical: delegated to DO and Cloudflare (SOC 2 Type 2).
+**Answer:** Yes. BayLeaf uses SSO for account sign-in, role-based access, API credentials and encryption at rest and in transit. DigitalOcean and Cloudflare manage physical security (SOC 2 Type 2).
 
 **Additional Information:**
 
@@ -2724,7 +2723,7 @@ See START HERE section.
 
 **Q:** Do you certify stop-processing requests, including any data that is processed by a third party on your behalf?
 
-**Answer:** Yes. the operator will certify stop-processing on request. OpenRouter ZDR and transient Tinfoil Sealed processing mean inference providers retain no prompt or completion content, so the primary retained surface is the OWUI database and uploads, both of which the operator controls.
+**Answer:** Yes. The operator will certify cessation of processing on request. The operator controls Chat records and uploads directly. Third-party processing is subject to provider terms, including [OpenRouter's retention exceptions](../PRIVACY.md#subprocessors).
 
 **Additional Information:**
 
@@ -2745,7 +2744,7 @@ See START HERE section.
 
 **Q:** Does your service use AI for the processing of institutional data?
 
-**Answer:** Yes. the primary function. See REQU-04, AIQU-02.
+**Answer:** Yes. BayLeaf's primary function is access to AI models.
 
 **Additional Information:**
 
@@ -2755,9 +2754,9 @@ See START HERE section.
 
 **Q:** Is any institutional data retained in AI processing?*
 
-**Answer:** At the inference layer, no: ZDR terms at OpenRouter-routed provider endpoints prohibit retention of prompts and completions beyond response generation, and Tinfoil Sealed processing is transient with encrypted bodies opaque to BayLeaf. At the application layer, conversation histories are stored in OWUI's encrypted PostgreSQL database and automatically deleted after 30 days of inactivity (effective 2026-11-14; 90 days before then) per the published retention policy (`../chat/RETENTION.md`), with records-hold exemption via `hold:*` group membership for litigation/audit/CPRA scenarios. User-initiated deletion is immediate and permanent.
+**Answer:** Yes. Chat stores history in encrypted PostgreSQL, readable by the administrator. ZDR covers managed inference only. OpenRouter prohibits routine content retention and training, subject to [policy exceptions](../PRIVACY.md#subprocessors). Sealed clients encrypt content to a verified Tinfoil enclave. The API retains allowance metadata without storing prompts or completions.
 
-**Additional Information:** The "ZDR is narrow" disclosure in `SECURITY.md §8` is preserved: ZDR covers inference only. Beyond the inference layer, the protections are (a) the rolling inactivity deletion policy (30 days from 2026-11-14; 90 days before then) enforced by an automated daily job calling the OWUI admin API, (b) at-rest AES-256 encryption, (c) single-administrator access, and (d) honest user-initiated deletion that removes records from the application database rather than soft-deleting.
+**Additional Information:** The daily Chat job deletes conversations after 30 inactive days (90 before 2026-11-14), subject to records holds. User deletion removes the live conversation immediately. Unreferenced uploads normally clear within about 48 hours and backup rows within seven days (`../chat/RETENTION.md`).
 
 ---
 
@@ -2795,7 +2794,7 @@ See START HERE section.
 
 **Q:** Will institutional data be used or processed by any shared AI services?
 
-**Answer:** Yes, in the sense that the underlying model weights are the same weights used by other customers of those model providers. ZDR means institutional data is not used to update those weights. No cross-customer sharing of data.
+**Answer:** Yes. Providers serve multiple customers with the same model weights. BayLeaf traffic is excluded from training. Campus Pass users share a Tinfoil key and can share a short-lived prompt cache. Without a distinct cache secret per user, cached-token counts can reveal that another user recently sent the same prefix (`../PRIVACY.md`).
 
 **Additional Information:**
 
@@ -2805,7 +2804,7 @@ See START HERE section.
 
 **Q:** Do you have safeguards in place to protect institutional data and data privacy from unintended AI queries or processing?
 
-**Answer:** Yes. OpenRouter ZDR contracts, Tinfoil Sealed confidential inference, the API's fail-closed open-weight policy, SSO-only access, per-user isolation, rate limiting, per-model tool binding, no cross-user memory, and explicit user consent for external-action tools (per-chat per-capability consent for GWS, per-action confirmation for Canvas submission).
+**Answer:** Yes. BayLeaf uses OpenRouter ZDR, Tinfoil confidential inference, standard API model provenance checks, SSO for account sign-in, request limits and API allowances. Chat restricts tools by model and requires consent for each Workspace capability per chat and confirmation for each Canvas submission.
 
 **Additional Information:**
 
@@ -2823,14 +2822,5 @@ See START HERE section.
 
 ## End of HECVAT
 
-This document is the honest answer to each HECVAT prompt given BayLeaf's current
-posture: a faculty-operated service; a separately curated Chat catalog over
-OpenRouter ZDR; open-weight-only API plaintext enforced by resolvable Hugging
-Face provenance; active Tinfoil Sealed inference over a currently open-weight
-catalog with the requested model and body encrypted from BayLeaf; Vertex, Bedrock, and NRP
-disabled; DigitalOcean and Cloudflare platforms; CILogon/InCommon SSO; and a
-documented subprocessor inventory. `FERPA.md` preserves earlier institutional
-backend and designation proposals as historical and comparative analysis.
-
-Further questions should be directed to `amsmith@ucsc.edu` or via the
-GitHub-based reporting channels in the repo-root `SECURITY.md`.
+Contact `amsmith@ucsc.edu` with questions. For vulnerability reports, use
+the [private reporting channels](../SECURITY.md).

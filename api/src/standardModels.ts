@@ -14,7 +14,7 @@ export function standardModelId(value: string): string | null {
 
 /** Existing Bedrock retention filter, shared by both model-listing surfaces.
  * This is NOT proof of published weights. Bedrock remains disabled until its
- * documented enablement gates are met (api/AGENTS.md and wrangler.jsonc). */
+ * documented enablement gates are met (api/INFERENCE.md and wrangler.jsonc). */
 export async function fetchBedrockModels(env: Bindings): Promise<any[]> {
   if (!isBackendEnabled(env, 'bedrock')) return [];
   try {

@@ -577,7 +577,7 @@ metadata in `service_login_flows` and `service_sessions`:
 | Data | Retention |
 |---|---|
 | Login transaction ID, verifier/broker/code digests, stage, and authorized email/name | Ten-minute transaction; an issued code expires within 60 seconds; successful exchange consumes the row |
-| Opaque session-token digest, email/name, account generation, expiry | 24 hours; logout deletes it; API key rotation/revocation does not invalidate it (issue #90 implementation, rollout pending) |
+| Opaque session-token digest, email/name, account generation, expiry | 24 hours; logout deletes it; API key rotation/revocation does not invalidate it |
 | Sandbox-host session cookie | Secure, HttpOnly, host-only, SameSite=Lax; 24 hours |
 | Sandbox transaction and API broker/return cookies | Secure, HttpOnly, host-only, SameSite=Lax; at most ten minutes |
 
@@ -689,7 +689,13 @@ platform-log or provider retention schedules.
 | Edge logs | Cloudflare | ~72 hours (platform default) |
 | Approved public model artifacts (no request data) | Cloudflare R2 `bayleaf-hf-artifacts` | While approved; deleted by hand after revocation |
 | Operational telemetry (rolling out) | Separate private Cloudflare Worker/D1 | 90-day live maximum from observation; bounded purge delay; paid-plan recovery up to 30 additional days after physical deletion; reports/exports share source expiry |
-## Sandbox credentials (issue #90, rollout pending)
+
+<a name="sandbox-credentials-issue-90-rollout-pending"></a>
+
+## Sandbox credentials
+
+[Deployed on Daytona v2](SANDBOX-CREDENTIALS.md). Existing installations
+can retain managed copies of ordinary keys until their apps migrate.
 
 D1 stores a random credential ID, owner email, exact sandbox ID, SHA-256 bearer
 verifier, Daytona secret name/ID and placeholder, state and timestamps. It never
